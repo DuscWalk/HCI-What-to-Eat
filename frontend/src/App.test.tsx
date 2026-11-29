@@ -1,0 +1,54 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { expect, it, vi } from 'vitest';
+import { App } from './App';
+import { defaultSettings } from './test/settingsFixture';
+
+it('retries a failed bootstrap, then switches between settings and the A/B/C placeholders', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new TypeError('offline'))
+    .mockImplementation(async (path) => Response.json({
+      data: path === '/api/v1/session' ? { expiresAt: '2026-12-29T00:00:00.000Z' } : defaultSettings,
+    }));
+  vi.stubGlobal('fetch', fetch);
+  render(<StrictMode><App /></StrictMode>);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('初始化会话失败');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][0]).toBe('/api/v1/session');
+  fireEvent.click(screen.getByRole('button', { name: '重试会话' }));
+  expect(await screen.findByRole('heading', { name: '数据授权' })).toBeVisible();
+  expect(fetch.mock.calls.map(([path]) => path).slice(0, 3)).toEqual(['/api/v1/session', '/api/v1/session', '/api/v1/me/settings']);
+  expect(screen.getByLabelText('匿名会话已连接')).toBeVisible();
+  expect(screen.getByRole('heading', { name: '个性化' })).toBeVisible();
+
+  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+  expect(nav.getByRole('button', { name: '个性化' })).toHaveAttribute('aria-current', 'page');
+  for (const [name, owner] of [
+    ['首页', '模块 A · 首页与推荐'],
+    ['候选', '模块 B · 候选与选定'],
+    ['记录', '模块 C · 记录与记忆'],
+  ]) {
+    fireEvent.click(nav.getByRole('button', { name }));
+    expect(screen.getByRole('heading', { name })).toBeVisible();
+    expect(screen.getByText('模块待接入')).toBeVisible();
+    expect(screen.getByText(owner)).toBeVisible();
+    expect(screen.queryByRole('heading', { name: '数据授权' })).not.toBeInTheDocument();
+    expect(nav.getByRole('button', { name })).toHaveAttribute('aria-current', 'page');
+  }
+  fireEvent.click(nav.getByRole('button', { name: '个性化' }));
+  expect(screen.getByRole('heading', { name: '数据授权' })).toBeVisible();
+  expect(fetch.mock.calls.every(([path]) => path === '/api/v1/session' || path === '/api/v1/me/settings')).toBe(true);
+});
+
+it('renders the mobile viewport frame and no business data while placeholders are pending', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValue(Response.json({ data: { expiresAt: '2026-12-29T00:00:00.000Z' } })));
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: '个性化' })).toBeVisible();
+  expect(document.querySelector('.app-frame')).not.toBeNull();
+  expect(screen.getByText('今天吃什么')).toBeVisible();
+  expect(screen.queryByText('少纠结一会儿，好好吃顿饭')).not.toBeInTheDocument();
+  expect(document.querySelector('.stage-caption')).toBeNull();
+  expect(screen.queryByText(/优惠券|下单|支付|演示工具|重置演示/)).not.toBeInTheDocument();
+});
