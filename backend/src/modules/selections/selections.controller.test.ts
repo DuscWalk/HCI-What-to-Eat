@@ -10,6 +10,7 @@ test('selection API can be registered without candidate catalog or candidate rou
   const token = generateSessionToken();
   await db.session.create({ data: { id: randomUUID(), userId, tokenHash: hashSessionToken(token), createdAt: NOW, expiresAt: LATER } });
   const app = buildApp({ prisma: db, now: () => clock.now,
+    candidates: false,
     selections: { catalog: { getShop: catalog.getShop, getShopListing: catalog.getShopListing }, records },
   });
   const headers = { cookie: `wte_session=${token}`, origin: 'http://localhost:5173' };

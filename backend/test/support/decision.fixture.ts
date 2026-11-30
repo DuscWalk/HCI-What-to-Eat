@@ -8,7 +8,7 @@ import { PrismaClient, type Prisma } from '@prisma/client';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { CandidatesService, type CandidateCatalog } from '../../src/modules/candidates/index.js';
 import { SelectionsService, type SelectionCatalog, type SelectionRecords } from '../../src/modules/selections/index.js';
-import type { DishDTO } from '../../src/contracts/catalog.js';
+import type { DishDTO } from '../../src/modules/catalog/index.js';
 import type { RecordDTO } from '../../src/contracts/records.js';
 import { buildApp } from '../../src/app.js';
 import { generateSessionToken, hashSessionToken } from '../../src/common/auth.js';
@@ -102,7 +102,7 @@ export function setupDecisionTests() {
         shop: { id: shopId, name: `Shop ${index}`, imageUrl: null, category: null, distanceMeters: null, source: 'MOCK',
           platformListings: [{ id: listingId, shopId, platformCode: 'MEITUAN', availability: 'AVAILABLE', etaMinutes: null,
             deliveryFeeCents: null, ratingTenths: null, salesCount: null, negativeReviewRatePermille: null }] },
-        offers: [{ id: offerId, shopListingId: listingId, platformCode: 'MEITUAN', availability: 'AVAILABLE', etaMinutes: null,
+        offers: [{ id: offerId, shopListingId: listingId, platformCode: 'MEITUAN', availability: 'AVAILABLE', etaMinutes: null, salesCount: null,
           priceStatus: 'INCOMPLETE', priceIssueCode: null, price: { currency: 'CNY', scope: 'SINGLE_DISH', estimated: true,
             components: { dishCents: null, packagingCents: null, deliveryCents: null, discountCents: null }, totalCents: null,
             missingComponents: ['DISH', 'PACKAGING', 'DELIVERY', 'DISCOUNT'] } }],

@@ -1,0 +1,228 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { DiscoveryPreview } from './DiscoveryPreview';
+import { fetchDiscovery, fetchDishRecommendations } from '../api/discovery';
+import { shops } from './catalog';
+
+vi.mock('../api/discovery', async () => {
+  const { shops } = await import('./catalog');
+  const { rankPreviewDishes } = await import('./recommendations');
+  return {
+    fetchDiscovery: vi.fn(async ({ query, category, sort }) => shops.filter(shop =>
+      (category === '全部美食' || shop.category === category) && [shop.name, shop.category, ...shop.dishes.map(dish => dish.name)].some(text => text.includes(query.trim())))
+      .sort((a,b) => sort === '距离最近' ? a.distance-b.distance : sort === '评分优先' ? b.rating-a.rating : 0)),
+    fetchDishRecommendations: vi.fn(async (conditions, offset) => {
+      const all = rankPreviewDishes(shops, conditions);
+      return { items: all.slice(offset, offset+3), offset, pageSize: 3, total: all.length };
+    }),
+  };
+});
+
+beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+});
+
+it('adds the exact home dish, then preserves it through the candidates navigation without creating an order', async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  const dish = screen.getByRole('button', { name: '加入候选：田园鸡肉饭' });
+  expect(dish.textContent).toBe('');
+  fireEvent.click(dish);
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，1道菜' }));
+  const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
+  expect(panel.getByRole('heading', { name: '田园鸡肉饭' })).toBeVisible();
+  expect(panel.queryByRole('heading', { name: '招牌鲜蔬炒饭' })).not.toBeInTheDocument();
+  expect(panel.queryByRole('button', { name: /按价格|恢复加入顺序/ })).not.toBeInTheDocument();
+  fireEvent.click(panel.getByRole('button', { name: '去下单' }));
+  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+  expect(nav.getByRole('button', { name: '候选' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByText('已保留 1 道预览候选')).toBeVisible();
+  fireEvent.click(nav.getByRole('button', { name: '首页' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，1道菜' }));
+  expect(within(screen.getByRole('complementary', { name: '候选购物车' })).getByRole('heading', { name: '田园鸡肉饭' })).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('hides help in shop details and restores it when navigating home', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '进入小满食堂' }));
+  expect(screen.queryByRole('button', { name: '打开帮我选' })).not.toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '小满食堂商家页面' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '候选购物车，0道菜' })).toBeVisible();
+  fireEvent.click(within(screen.getByRole('navigation', { name: '主导航' })).getByRole('button', { name: '首页' }));
+  expect(screen.queryByRole('region', { name: '小满食堂商家页面' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
+});
+
+it('clears all candidates, resets dish buttons and disables checkout while leaving the panel open', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，2道菜' }));
+  const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
+  fireEvent.click(panel.getByRole('button', { name: '全部删除' }));
+  expect(panel.getByRole('heading', { name: '先放几道喜欢的' })).toBeVisible();
+  expect(panel.queryAllByRole('article')).toHaveLength(0);
+  expect(panel.getByRole('button', { name: '全部删除' })).toBeDisabled();
+  expect(panel.getByRole('button', { name: '去下单' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '候选购物车，0道菜' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(panel.getByRole('button', { name: '收起候选购物车' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
+  expect(screen.getByRole('button', { name: '候选购物车，1道菜' })).toBeVisible();
+});
+
+it('filters the new drinks category and allows returning from other categories with no results', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  const categories = within(screen.getByRole('group', { name: '商家分类' }));
+  expect(categories.getAllByRole('button')[1]).toHaveAccessibleName('奶茶咖啡');
+  fireEvent.click(categories.getByRole('button', { name: '奶茶咖啡' }));
+  expect(await screen.findByRole('button', { name: '进入茶间咖啡' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '进入小满食堂' })).not.toBeInTheDocument();
+  fireEvent.click(categories.getByRole('button', { name: '日韩料理' }));
+  expect(await screen.findByRole('heading', { name: '暂时没找到这个味道' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '查看全部商家' }));
+  expect(await screen.findByRole('button', { name: '进入小满食堂' })).toBeVisible();
+});
+
+it('updates recommendations immediately and pages through six eligible dishes without repeats', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  const dialog = within(screen.getByRole('dialog', { name: '帮你选一顿好饭' }));
+  const results = within(dialog.getByRole('region', { name: '推荐结果' }));
+  const names = () => results.getAllByRole('heading', { level: 4 }).map((node) => node.textContent);
+  expect(names()).toHaveLength(3);
+  fireEvent.click(dialog.getByRole('button', { name: '20元内' }));
+  fireEvent.click(dialog.getByRole('button', { name: '25分钟内' }));
+  await screen.findByText('第 1 / 2 批');
+  expect(names()).toEqual(['招牌鲜蔬炒饭', '莓果酸奶杯', '田园水果沙拉']);
+  expect(results.getByText('第 1 / 2 批')).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: '换一批' }));
+  await screen.findByText('第 2 / 2 批');
+  expect(names()).toEqual(['经典拿铁', '茉莉鲜奶茶', '冰美式']);
+  expect(results.getByText('第 2 / 2 批')).toBeVisible();
+  expect(dialog.getByRole('button', { name: '换一批' })).toBeDisabled();
+  expect(results.getByRole('status')).toHaveTextContent('已看完符合条件的菜品');
+  fireEvent.click(dialog.getByRole('button', { name: '清淡' }));
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
+  expect(results.getByText('第 1 / 1 批')).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: '香辣' }));
+  await screen.findByRole('heading', { name: '这次暂时没有合适的' });
+  expect(results.queryAllByRole('article')).toHaveLength(0);
+  expect(results.getByRole('heading', { name: '这次暂时没有合适的' })).toBeVisible();
+  expect(dialog.getByRole('button', { name: '换一批' })).toBeDisabled();
+});
+
+it('keeps a short final batch instead of repeating dishes to fill three slots', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  const dialog = within(screen.getByRole('dialog'));
+  const results = within(dialog.getByRole('region', { name: '推荐结果' }));
+  // Ten clear dishes cost at most 30: batches 3/3/3/1.
+  fireEvent.click(dialog.getByRole('button', { name: '清淡' }));
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  fireEvent.click(dialog.getByRole('button', { name: '30元内' }));
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  const seen = new Set<string>();
+  let lastSize = 0;
+  do {
+    const names = results.getAllByRole('heading', { level: 4 }).map((node) => node.textContent!);
+    names.forEach((name) => { expect(seen.has(name)).toBe(false); seen.add(name); });
+    lastSize = names.length;
+    const button = dialog.getByRole('button', { name: '换一批' });
+    if (button.hasAttribute('disabled')) break;
+    fireEvent.click(button);
+    await screen.findByRole('heading', { name: '推荐菜品' });
+  } while (true);
+  expect(seen.size).toBe(10);
+  expect(lastSize).toBe(1);
+});
+
+it('opens sorting from its arrow, applies the option and dismisses on escape or outside click', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  const trigger = screen.getByRole('button', { name: '商家排序：综合推荐' });
+  fireEvent.click(trigger.querySelector('svg:last-child')!);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(within(screen.getByRole('group', { name: '商家排序选项' })).getByRole('button', { name: '距离最近' }));
+  const current = screen.getByRole('button', { name: '商家排序：距离最近' });
+  await screen.findByRole('button', { name: '进入茶间咖啡' });
+  expect(current).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('region', { name: '商家列表' }).querySelector('.merchant-identity')).toHaveAccessibleName('进入茶间咖啡');
+  fireEvent.click(current);
+  expect(within(screen.getByRole('group', { name: '商家排序选项' })).getByRole('button', { name: '距离最近' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.keyDown(current, { key: 'Escape' });
+  expect(current).toHaveFocus();
+  expect(current).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(current);
+  fireEvent.pointerDown(screen.getByRole('textbox', { name: '搜索商家或菜品' }));
+  expect(screen.queryByRole('group', { name: '商家排序选项' })).not.toBeInTheDocument();
+});
+
+it('collapses the nonmodal drawer while preserving conditions, batch and selected dishes', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  const panel = screen.getByRole('dialog', { name: '帮你选一顿好饭' });
+  expect(panel).toHaveAttribute('aria-modal', 'false');
+  expect(panel).not.toHaveAttribute('inert');
+  const drawer = within(panel);
+  fireEvent.click(drawer.getByRole('button', { name: '20元内' }));
+  fireEvent.click(drawer.getByRole('button', { name: '25分钟内' }));
+  await screen.findByText('第 1 / 2 批');
+  fireEvent.click(drawer.getByRole('button', { name: '换一批' }));
+  await screen.findByText('第 2 / 2 批');
+  fireEvent.click(drawer.getByRole('button', { name: '加入候选：经典拿铁' }));
+  fireEvent.click(drawer.getByRole('button', { name: '收起' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(panel).toHaveAttribute('inert');
+  expect(screen.getByRole('button', { name: '打开帮我选' })).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  expect(drawer.getByRole('button', { name: '20元内' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await drawer.findByText('第 2 / 2 批')).toBeVisible();
+  expect(drawer.getByRole('button', { name: '已加入：经典拿铁' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: '主导航' })).getByRole('button', { name: '候选' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('shows an API failure without fake cards and can retry', async () => {
+  vi.mocked(fetchDiscovery).mockRejectedValueOnce(new Error('offline'));
+  render(<DiscoveryPreview />);
+  expect(await screen.findByRole('heading', { name: '商家暂时加载失败' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '进入小满食堂' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '重试加载' }));
+  expect(await screen.findByRole('button', { name: '进入小满食堂' })).toBeVisible();
+});
+
+it('ignores an older recommendation response after the user changes conditions', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  let resolveOld!: (value: Awaited<ReturnType<typeof fetchDishRecommendations>>) => void;
+  vi.mocked(fetchDishRecommendations).mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+  const drawer = within(screen.getByRole('dialog'));
+  fireEvent.click(drawer.getByRole('button', { name: '20元内' }));
+  expect(drawer.queryAllByRole('article')).toHaveLength(0);
+  fireEvent.click(drawer.getByRole('button', { name: '25元内' }));
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  const current = drawer.getAllByRole('article').map((node) => node.textContent);
+  await act(async () => { resolveOld({ items: [{ shop: shops[0]!, dish: { ...shops[0]!.dishes[0]!, name: '过时结果' } }], offset: 0, pageSize: 3, total: 1 }); });
+  expect(drawer.getAllByRole('article').map((node) => node.textContent)).toEqual(current);
+  expect(drawer.queryByRole('heading', { name: '过时结果' })).not.toBeInTheDocument();
+});

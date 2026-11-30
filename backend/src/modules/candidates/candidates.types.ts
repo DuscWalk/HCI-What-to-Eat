@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import type { Availability, DishDTO } from '../../contracts/catalog.js';
+import type { Availability, DishDTO } from '../catalog/index.js';
 
 export type CandidateStatus = 'ACTIVE' | 'DELETED' | 'EXPIRED';
 export type CandidateDTO = {

@@ -4,10 +4,13 @@ import fastify, { type FastifyPluginAsync } from 'fastify';
 import { registerErrorHandling } from './common/errors.js';
 import { BODY_LIMIT_BYTES, registerHttpValidation } from './common/http.js';
 import { createPrismaClient, initializeDatabase } from './db.js';
+import { catalogController, type CatalogDiagnostics } from './modules/catalog/index.js';
+import { candidatesController, createCandidateCatalog, normalizeCandidateExpiry, type CandidateCatalog } from './modules/candidates/index.js';
+import { selectionsController, createSelectionCatalog, type SelectionCatalog, type SelectionRecords } from './modules/selections/index.js';
 import { profileController } from './modules/profile/profile.controller.js';
 import type { BeforeCandidateLimitChange } from './modules/profile/index.js';
-import { candidatesController, normalizeCandidateExpiry, type CandidateCatalog } from './modules/candidates/index.js';
-import { selectionsController, type SelectionCatalog, type SelectionRecords } from './modules/selections/index.js';
+import { recommendationController, type RecommendationHistoryLoader, type RecommendationPolicy } from './modules/recommendation/index.js';
+import { validatePolicy } from './modules/recommendation/recommendation.policy.js';
 
 type ApiDependencies = {
   prisma: PrismaClient;
@@ -20,11 +23,15 @@ export type BuildAppOptions = Partial<ApiDependencies> & {
   allowedOrigins?: readonly string[];
   registerApi?: FastifyPluginAsync<ApiDependencies>;
   onBeforeCandidateLimitChange?: BeforeCandidateLimitChange;
-  candidates?: { catalog: CandidateCatalog };
-  selections?: { catalog: SelectionCatalog; records: SelectionRecords };
+  candidates?: false | { catalog?: CandidateCatalog };
+  selections?: { catalog?: SelectionCatalog; records: SelectionRecords };
+  diagnoseInvalidOffer?: CatalogDiagnostics;
+  loadRecommendationHistory?: RecommendationHistoryLoader;
+  recommendationPolicy?: RecommendationPolicy;
 };
 
 export function buildApp(options: BuildAppOptions = {}) {
+  if (options.recommendationPolicy) validatePolicy(options.recommendationPolicy);
   const prisma = options.prisma ?? createPrismaClient(options.databaseUrl);
   const app = fastify({ bodyLimit: BODY_LIMIT_BYTES, logger: false });
   const allowedOrigins = options.allowedOrigins ?? ['http://localhost:5173'];
@@ -42,15 +49,25 @@ export function buildApp(options: BuildAppOptions = {}) {
     cookieSecure: options.cookieSecure ?? false,
     now: options.now ?? (() => new Date()),
   };
-  const onBeforeCandidateLimitChange: BeforeCandidateLimitChange | undefined = options.candidates
+  const candidateCatalog = options.candidates === false ? null
+    : options.candidates?.catalog ?? createCandidateCatalog(options.diagnoseInvalidOffer);
+  const onBeforeCandidateLimitChange: BeforeCandidateLimitChange | undefined = candidateCatalog
     ? async (tx, change) => {
       await normalizeCandidateExpiry(tx, change.userId, change.now);
       await options.onBeforeCandidateLimitChange?.(tx, change);
     }
     : options.onBeforeCandidateLimitChange;
   app.register(profileController, { ...apiOptions, onBeforeCandidateLimitChange });
-  if (options.candidates) app.register(candidatesController, { ...apiOptions, ...options.candidates });
-  if (options.selections) app.register(selectionsController, { ...apiOptions, ...options.selections });
+  if (candidateCatalog) app.register(candidatesController, { ...apiOptions, catalog: candidateCatalog });
+  if (options.selections) app.register(selectionsController, { ...apiOptions,
+    catalog: options.selections.catalog ?? createSelectionCatalog(), records: options.selections.records,
+  });
+  app.register(catalogController, { ...apiOptions, diagnoseInvalidOffer: options.diagnoseInvalidOffer });
+  app.register(recommendationController, { ...apiOptions,
+    diagnoseInvalidOffer: options.diagnoseInvalidOffer,
+    loadRecommendationHistory: options.loadRecommendationHistory,
+    recommendationPolicy: options.recommendationPolicy,
+  });
   if (options.registerApi) app.register(options.registerApi, apiOptions);
   return app;
 }

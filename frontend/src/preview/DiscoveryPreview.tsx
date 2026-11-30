@@ -1,0 +1,209 @@
+import { Check, ChefHat, ChevronDown, ChevronLeft, ChevronRight, Clock3, Coffee, CookingPot, Flame, Leaf, MapPin, Plus, Search, ShoppingBag, ShoppingCart, SlidersHorizontal, Soup, Sparkles, Star, Trash2, Utensils, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { distanceLabel, money } from './format';
+import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions } from '../api/discovery';
+import { MainNavigation, type TabId } from '../components/MainNavigation';
+import { PlaceholderTab } from '../components/PlaceholderTab';
+import { useRemoteData } from './useRemoteData';
+import './discovery.css';
+
+type Selection = { shop: PreviewShop; dish: PreviewDish };
+const categories = [
+  { label: '全部美食', Icon: Utensils }, { label: '奶茶咖啡', Icon: Coffee },
+  { label: '家常炒菜', Icon: CookingPot }, { label: '米饭快餐', Icon: CookingPot },
+  { label: '粉面饺子', Icon: Soup }, { label: '轻食沙拉', Icon: Leaf },
+  { label: '汉堡披萨', Icon: ChefHat }, { label: '甜品饮品', Icon: Coffee },
+  { label: '麻辣烫冒菜', Icon: Soup }, { label: '烧烤炸串', Icon: Flame }, { label: '日韩料理', Icon: ChefHat },
+];
+
+function FoodImage({ src, name, className = '', priority = false }: { src: string; name: string; className?: string; priority?: boolean }) {
+  return <img className={`food-photo ${className}`} src={src} alt={name} loading={priority ? 'eager' : 'lazy'} onError={(event) => {
+    event.currentTarget.onerror = null;
+    event.currentTarget.src = '/food/fallback.svg';
+  }} />;
+}
+
+export function DiscoveryPreview() {
+  const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [category, setCategory] = useState('全部美食');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('综合推荐');
+  const [sortOpen, setSortOpen] = useState(false);
+  const [detail, setDetail] = useState<PreviewShop | null>(null);
+  const [selected, setSelected] = useState<Selection[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [recommendation, setRecommendation] = useState({
+    conditions: { budget: 0, eta: 0, taste: '不限' } satisfies PreviewConditions,
+    batchIndex: 0,
+  });
+  const [toast, setToast] = useState('');
+  const drawer = useRef<HTMLElement>(null);
+  const helperButton = useRef<HTMLButtonElement>(null);
+  const cartButton = useRef<HTMLButtonElement>(null);
+  const detailPage = useRef<HTMLDivElement>(null);
+  const homeSurface = useRef<HTMLDivElement>(null);
+  const merchantList = useRef<HTMLElement>(null);
+  const homeScroll = useRef(0);
+  const sortControl = useRef<HTMLDivElement>(null);
+  const sortButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!sortControl.current?.contains(event.target as Node)) setSortOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [sortOpen]);
+
+  useEffect(() => {
+    document.body.classList.add('discovery-body');
+    return () => { document.body.classList.remove('discovery-body'); };
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = setTimeout(() => setToast(''), 2400);
+    return () => clearTimeout(timeout);
+  }, [toast]);
+  useEffect(() => {
+    drawer.current?.toggleAttribute('inert', !helpOpen);
+    if (helpOpen) drawer.current?.focus({ preventScroll: true });
+    else if (drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
+  }, [helpOpen]);
+  useEffect(() => {
+    homeSurface.current?.toggleAttribute('inert', Boolean(detail));
+    if (!detail) return;
+    setHelpOpen(false);
+    setSortOpen(false);
+    const previous = document.activeElement as HTMLElement | null;
+    detailPage.current?.focus();
+    return () => previous?.focus();
+  }, [detail]);
+  useEffect(() => {
+    // Keep the user's browsing position and selections across the shared tabs.
+    if (activeTab === 'home' && merchantList.current) merchantList.current.scrollTop = homeScroll.current;
+  }, [activeTab]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (helpOpen) setHelpOpen(false);
+      else if (cartOpen) { setCartOpen(false); cartButton.current?.focus(); }
+      else if (detail) setDetail(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [cartOpen, detail, helpOpen]);
+
+  const has = (dish: PreviewDish) => selected.some((item) => item.dish.id === dish.id);
+  function selectTab(tab: TabId) {
+    if (activeTab === 'home') homeScroll.current = merchantList.current?.scrollTop ?? 0;
+    setCartOpen(false); setHelpOpen(false); setSortOpen(false); setDetail(null); setActiveTab(tab);
+  }
+  function add(shop: PreviewShop, dish: PreviewDish) {
+    if (has(dish)) { setToast('这道菜已经在候选里啦'); return; }
+    setSelected((previous) => previous.some((item) => item.dish.id === dish.id) ? previous : [...previous, { shop, dish }]);
+    setToast(`已加入候选 · ${dish.name}`);
+  }
+  function clearAllCandidates() {
+    setSelected([]);
+    setToast('已删除全部候选');
+  }
+  function toggleCart() {
+    setHelpOpen(false);
+    setCartOpen((open) => !open);
+  }
+  function updateConditions(patch: Partial<PreviewConditions>) {
+    setRecommendation((previous) => {
+      const conditions = { ...previous.conditions, ...patch };
+      if (conditions.budget === previous.conditions.budget && conditions.eta === previous.conditions.eta
+        && conditions.taste === previous.conditions.taste) return previous;
+      return { conditions, batchIndex: 0 };
+    });
+  }
+  const { conditions, batchIndex } = recommendation;
+  const { budget, eta, taste } = conditions;
+  const homeData = useRemoteData(JSON.stringify([query.trim(), category, sort]), true,
+    (signal) => fetchDiscovery({ query, category, sort }, signal));
+  const visible = homeData.status === 'ready' ? homeData.data ?? [] : [];
+  const recommendationData = useRemoteData(JSON.stringify([conditions, batchIndex]), helpOpen,
+    (signal) => fetchDishRecommendations(conditions, batchIndex * 3, signal));
+  const result = recommendationData.status === 'ready' ? recommendationData.data?.items ?? [] : [];
+  const totalRecommendations = recommendationData.status === 'ready' ? recommendationData.data?.total ?? 0 : 0;
+  const hasMore = recommendationData.status === 'ready' && (batchIndex + 1) * 3 < totalRecommendations;
+  const batchCount = Math.ceil(totalRecommendations / 3);
+  const usedConditions = [budget ? `${budget}元以内` : '预算不限', eta ? `${eta}分钟内` : '时间不限', taste].join(' · ');
+  function nextBatch() {
+    if (hasMore) setRecommendation((previous) => ({ ...previous, batchIndex: previous.batchIndex + 1 }));
+  }
+  function addButton(shop: PreviewShop, dish: PreviewDish, compact = false, cartIcon = false) {
+    const added = has(dish);
+    return <button type="button" className={`pick-button ${compact ? 'pick-button--compact' : ''} ${added ? 'is-picked' : ''}`} aria-label={`${added ? '已加入' : '加入候选'}：${dish.name}`} aria-pressed={added} disabled={dish.offerId === null} onClick={() => add(shop, dish)}>
+      {added ? <Check size={16} /> : cartIcon ? <ShoppingCart size={16} /> : <Plus size={16} />}{!compact && (added ? '已加入' : '加入候选')}
+    </button>;
+  }
+
+  return <div className="discovery-app">
+    <div className="preview-ribbon">演示数据 <span>· 虚构商家菜品 · 价格含打包配送</span></div>
+    <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home'} aria-hidden={detail ? true : undefined}>
+    <header className="discovery-header">
+      <a href="/preview" className="discovery-brand"><span><Utensils size={22} /></span><div>今天吃什么</div></a>
+      <div className="discovery-location"><MapPin size={17} /><span>仙林生活圈</span></div>
+      <div className="discovery-search"><Search size={21} /><input aria-label="搜索商家或菜品" placeholder="搜索商家、菜品" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button aria-label="清空搜索" onClick={() => setQuery('')}><X size={17} /></button>}</div>
+      <button className="header-selection" aria-label="我的候选" onClick={toggleCart}><ShoppingBag size={19} /><span>我的候选</span>{selected.length > 0 && <b>{selected.length}</b>}</button>
+    </header>
+
+    <main className="discovery-main" aria-label="美食首页">
+      <section className="discovery-browse" aria-label="商家分类筛选">
+        <div className="food-categories" role="group" aria-label="商家分类">{categories.map(({ label, Icon }, index) => <button key={label} aria-pressed={category === label} className={`food-category category-${index % 6} ${category === label ? 'is-active' : ''}`} onClick={() => setCategory(label)}><span><Icon size={25} strokeWidth={1.65} /></span>{label}</button>)}</div>
+      </section>
+
+        <div className="shops-heading"><div><h2>{query ? '找到这些好味道' : category === '全部美食' ? '附近的好味道' : category}<small>{visible.length} 家商家</small></h2></div>
+          <div className="shop-sort" ref={sortControl} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSortOpen(false); }} onKeyDown={(event) => { if (event.key === 'Escape') { setSortOpen(false); sortButton.current?.focus(); } }}>
+            <button type="button" className="shop-sort-trigger" ref={sortButton} aria-label={`商家排序：${sort}`} aria-expanded={sortOpen} aria-controls="shop-sort-options" onClick={() => setSortOpen((open) => !open)}><SlidersHorizontal size={18} aria-hidden="true" /><span>{sort}</span><ChevronDown size={18} aria-hidden="true" /></button>
+            {sortOpen && <div id="shop-sort-options" className="shop-sort-options" role="group" aria-label="商家排序选项">{['综合推荐', '评分优先', '距离最近'].map((option) => <button type="button" key={option} aria-pressed={sort === option} onClick={() => { setSort(option); setSortOpen(false); sortButton.current?.focus(); }}><span>{option}</span>{sort === option && <Check size={16} aria-hidden="true" />}</button>)}</div>}
+          </div>
+        </div>
+      <section className="shops-section" ref={merchantList} tabIndex={0} aria-label="商家列表">
+        <div className="shop-grid">{visible.map((shop) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) setDetail(shop); }}>
+          <div className="merchant-top"><button className="merchant-identity" aria-label={`进入${shop.name}`} onClick={() => setDetail(shop)}><FoodImage src={shop.image} name={shop.name} /><div><h3>{shop.name}<ChevronRight size={16} /></h3><div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{(shop.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '时间未知' : `${shop.eta}分钟`}</span></div></div></button></div>
+          <div className="merchant-tags">{shop.tags.map((tag) => <span key={tag}>{tag}</span>)}<span className="merchant-category">{shop.category}</span></div>
+          <div className="merchant-dishes">{shop.dishes.map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => setDetail(shop)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><span>¥<b>{money(dish.price)}</b></span>{addButton(shop, dish, true, true)}</div></div>)}</div>
+          <div className="merchant-foot"><button onClick={() => setDetail(shop)}>进店逛逛 <ChevronRight size={14} /></button></div>
+        </article>)}</div>
+        {homeData.status === 'loading' && <div className="discovery-empty" role="status">正在加载商家…</div>}
+        {homeData.status === 'error' && <div className="discovery-empty"><h3>商家暂时加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重试加载</button></div>}
+        {homeData.status === 'ready' && !visible.length && <div className="discovery-empty"><Search size={32} /><h3>暂时没找到这个味道</h3><p>换个关键词，或看看全部商家吧。</p><button className="discovery-primary" onClick={() => { setQuery(''); setCategory('全部美食'); }}>查看全部商家</button></div>}
+      </section>
+    </main>
+    </div>
+
+    {activeTab !== 'home' && <main className="preview-secondary" aria-label="当前主页面">
+        <PlaceholderTab tab={activeTab} />
+        {activeTab === 'candidates' && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
+    </main>}
+
+    {detail && <div className="shop-detail-page" ref={detailPage} role="region" tabIndex={-1} aria-label={`${detail.name}商家页面`}>
+      <div className="detail-inner"><button className="detail-back" onClick={() => setDetail(null)}><ChevronLeft size={19} />返回首页</button>
+        <header className="detail-shop-header"><FoodImage src={detail.image} name={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '时间未知' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
+        <div className="detail-section-heading"><h2>店里的拿手菜</h2><span>{detail.dishes.length} 道好味道</span></div>
+        <div className="detail-dish-list">{detail.dishes.map((dish) => <article className="detail-dish" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div className="detail-dish-copy">{dish.tag && <span className="dish-label">{dish.tag}</span>}<h3>{dish.name}</h3><p>{dish.taste}口味 · 月售 {dish.sales ?? '未知'}</p><div className="detail-price"><span>¥<b>{money(dish.price)}</b></span>{addButton(detail, dish)}</div></div></article>)}</div>
+      </div>
+    </div>}
+
+    {activeTab === 'home' && !detail && <button ref={helperButton} className={`help-fab ${helpOpen ? 'help-fab--hidden' : ''}`} aria-label="打开帮我选" aria-haspopup="dialog" aria-expanded={helpOpen} aria-controls="recommend-drawer" onClick={() => { setCartOpen(false); setSortOpen(false); setHelpOpen(true); }}><Sparkles size={19} /><div>帮我选</div></button>}
+    {activeTab === 'home' && <button ref={cartButton} className={`cart-fab ${cartOpen ? 'is-open' : ''}`} aria-label={`候选购物车，${selected.length}道菜`} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={25} />{selected.length > 0 && <b>{selected.length}</b>}<span>候选</span></button>}
+
+    {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车"><header><div><h2>我的候选 <small>{selected.length}</small></h2></div><div className="candidate-header-actions"><button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button></div></header><div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>先放几道喜欢的</h3><p>点击推荐菜旁的购物车图标，<br />喜欢的菜就会出现在这里。</p></div> : selected.map(({ shop, dish }) => <article className="candidate-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h3>{dish.name}</h3><p>{shop.name}</p><span className="candidate-price">¥{money(dish.price)} <small>{shop.eta === null ? '时间未知' : `${shop.eta}分钟`}</small></span></div><button className="remove-candidate" aria-label={`移除${dish.name}`} onClick={() => setSelected((previous) => previous.filter((item) => item.dish.id !== dish.id))}><Trash2 size={16} /></button></article>)}</div><footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={!selected.length} onClick={clearAllCandidates}>全部删除</button></div><button className="discovery-primary" disabled={!selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer></aside>}
+
+    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
+      <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮你选一顿好饭</h2></div></header>
+        <div className="recommend-scroll"><section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达时间</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟内` : '不限'}</button>)}</div></fieldset><fieldset><legend>今天的口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
+          <section className="recommend-results" aria-label="推荐结果" aria-live="polite"><div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '这次暂时没有合适的'}</h3><span>{totalRecommendations ? `第 ${batchIndex + 1} / ${batchCount} 批` : '0 个推荐'}</span></div><p className="used-conditions">{usedConditions}</p>{recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重试推荐</button></div>}{recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>试试放宽预算、时间或口味条件。</p></div>}{result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p><small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '时间未知' : `${shop.eta}分钟`}</small><span>¥<b>{money(dish.price)}</b></span></div>{addButton(shop, dish, true)}</article>)}{result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已看完符合条件的菜品，可以调整条件继续看看。</p>}</section>
+        </div><footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>
+      </div>
+    </aside>
+    <MainNavigation active={activeTab} onSelect={selectTab} className="discovery-nav" />
+    {toast && <div className="discovery-toast" role="status"><Check size={17} />{toast}</div>}
+  </div>;
+}

@@ -8,6 +8,7 @@
 | --- | --- |
 | `candidates.controller.ts` | `/candidates` 全组路由、会话身份读取和请求校验 |
 | `candidates.service.ts` | 候选规则、事务编排与给 A/D 的业务函数 |
+| `candidates.catalog.ts` | 连接 A 的真实目录与统一报价，不复制价格算法 |
 | `candidates.schemas.ts` | 路径、分页、状态、替换与报价选择请求校验 |
 | `candidates.types.ts` | CandidateDTO、CandidateStatus 与 CandidateCatalog 交接接口 |
 | `index.ts` | 对外导出的服务、Controller 和类型 |
@@ -15,41 +16,40 @@
 | `candidates.controller.test.ts` | HTTP、模块独立注册、Cookie 隔离及设置联动检查 |
 | `candidates.migration.test.ts` | 从已有 D 数据库升级并保留数据 |
 
-跨模块通过 `index.ts` 导入。目录与报价 DTO 从 [contracts/catalog.ts](../../contracts/catalog.ts) 引用；不在候选和选定模块分别复制。B 的固定输入与记录替身集中于 `backend/test/support/decision.fixture.ts`，不参与生产构建。
+跨模块通过 `index.ts` 导入。目录与报价 DTO 直接复用 A 的 [catalog 模块](../catalog/index.ts)；不在候选和选定模块分别定义。`contracts/catalog.ts` 仅保留兼容类型转导出，没有第二套字段定义。B 的固定输入与记录替身集中于 `backend/test/support/decision.fixture.ts`，不参与生产构建。
 
 ## 应用接线
 
-下面代码示意位于 `backend/src/` 的组合入口，`prisma`、`candidateCatalog` 和可信身份由调用方提供，不是独立启动脚本：
+下面代码示意位于 `backend/src/` 的组合入口，`prisma` 和可信身份由调用方提供，不是独立启动脚本：
 
 ```typescript
 import { buildApp } from './app.js';
-import { CandidatesService } from './modules/candidates/index.js';
-import type { CandidateCatalog } from './modules/candidates/index.js';
+import { CandidatesService, createCandidateCatalog } from './modules/candidates/index.js';
 
 const app = buildApp({
   prisma,
-  candidates: { catalog: candidateCatalog },
+  // 默认已注册候选接口，并使用 A 的真实目录。
 });
 
-const candidates = new CandidatesService(prisma, candidateCatalog);
+const candidates = new CandidatesService(prisma, createCandidateCatalog());
 await candidates.add(trustedUserId, dishId); // A：加入候选
 await candidates.clear(trustedUserId);       // D：手动清空
 ```
 
-候选注册只需要 A 的 `CandidateCatalog`，不需要 C 的记录实现，也不会顺带注册 `/selections`。`buildApp` 自动把候选过期归一接入 D 的上限更新事务；额外的 `onBeforeCandidateLimitChange` 回调仍在同一事务中执行。
+默认服务已经使用 A 的真实目录注册候选接口，不需要 C 的记录实现，也不会顺带注册 `/selections`。测试仍可传入 `candidates: {catalog}` 覆盖目录，或者传 `candidates: false` 禁用候选路由。`buildApp` 自动把候选过期归一接入 D 的上限更新事务；额外的 `onBeforeCandidateLimitChange` 回调仍在同一事务中执行。
 
 单独注册 `candidatesController` 时使用一次 `/api/v1` prefix。若使用 D 的设置服务，须在其既有写事务内调用 `candidates.beforeLimitChange(tx, change)`，不要嵌套事务。所有跨模块调用只接受服务端可信身份；HTTP 身份来自 D 的 Cookie 会话。
 
 ## 交接接口
 
-A 实现 `CandidateCatalog` 中的两个函数：
+`createCandidateCatalog` 已实现 `CandidateCatalog` 适配，所有读取使用 B 传入的同一事务：
 
 | 函数 | 返回与约束 |
 | --- | --- |
 | `getDish(tx, dishId)` | 当前完整 DishDTO；菜品不存在返回 null。必须复用 A 的 `resolveDishOffers`，包括不可用、未知和无效报价，不能只返回可购买报价 |
 | `getOfferDishId(tx, offerId)` | 报价对应的逻辑菜品 ID；报价不存在返回 null，用于区分不存在与错菜报价 |
 
-二者必须使用传入事务；B 不自行读取价格列或复制报价公式。没有报价不等于菜品不存在，不排除该菜的 ACTIVE 候选或随机资格。
+其中 `getDish` 调用 A 的 `getDish`（内部使用统一报价解析），只将其 NOT_FOUND 转为 null；其他错误原样传播。`getOfferDishId` 只查询报价所属菜品 ID，不读取或计算价格。B 不自行读取价格列或复制报价公式。没有报价不等于菜品不存在，不排除该菜的 ACTIVE 候选或随机资格。
 
 D 复用 B 的 `clear` 和 `beforeLimitChange`。候选状态/计数变更与设置更新共用 `runSqliteWriteTransaction`：先取得 SQLite 写锁，再归一过期、读取配置与计数、校验及写入。降低上限不删除旧候选，满额或降低上限后仍超额时允许一换一。
 
@@ -79,6 +79,8 @@ npm test
 
 B 的测试辅助代码创建忽略的 `.npm-cache/` 和独立临时 SQLite 文件，不运行 seed。Windows Codex 沙箱的运行环境说明见 [后端 README](../../../README.md)。
 
-本次目录整理不修改 schema 或迁移。已有迁移包含候选外键所需目录结构，仍待 A 审核并与其迁移顺序对齐；若 A 已有相同目录表，需调整本分支尚未合并的迁移，不能重复建表。
+A 合并后，Shop/Dish/ShopListing/DishListing 模型、目录迁移、约束与触发器统一使用 A 的版本。B 原来尚未合并主线的 `20261201000100_candidates_catalog_contract` 已收窄为只创建 candidates 表及其约束/索引，不再重复创建目录表。已验证空库、D 旧库和已有 A 目录数据的升级。
 
-A 的真实目录与 C 的真实记录实现仍待接入。默认 `server.ts` 不注入测试替身；只有显式配置对应模块才注册接口。独立测试通过不代表四人全流程联调或 PR 合并完成。
+如果本机已应用旧版 B 的混合迁移，请使用新的独立本地 SQLite 文件进行本次联调，不要直接把旧 B 迁移历史当作 A 的迁移历史。现有数据库没有被自动迁移、重置或清空。
+
+A 的真实目录已经接通，并有 `candidates.catalog.integration.test.ts` 验证浏览/推荐→加入候选、最新报价、下架保留选择、空价随机及 D 设置/会话隔离。C 的真实记录实现仍待接入；默认 `server.ts` 不注入记录替身。A 的现有前端加候选仍为内存状态，B 候选页与前端 API 接线留待后续开发，本次未修改其前端逻辑。

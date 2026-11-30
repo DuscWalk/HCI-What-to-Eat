@@ -1,4 +1,4 @@
-import type { DishDTO } from '../../contracts/catalog.js';
+import type { DishDTO } from '../catalog/index.js';
 import { randomInt } from 'node:crypto';
 import type { Candidate, Prisma, PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';

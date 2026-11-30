@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import type { ShopDTO, ShopListingDTO } from '../../contracts/catalog.js';
+import type { ShopDTO, ShopListingDTO } from '../catalog/index.js';
 import type { RecordDTO } from '../../contracts/records.js';
 
 // A supplies shop-level data; this module never depends on candidate queries.

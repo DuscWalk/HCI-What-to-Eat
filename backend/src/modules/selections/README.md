@@ -6,27 +6,28 @@
 
 - `selections.controller.ts`：选定路由、会话身份与 HTTP 201/200 响应。
 - `selections.service.ts`：新操作校验、幂等重试与同事务记录调用。
+- `selections.catalog.ts`：调用 A 的真实店铺查询并适配平台 listing 查询。
 - `selections.schemas.ts`：选定请求和空查询参数校验。
 - `selections.types.ts`：SelectionCatalog、SelectionRecords、SelectionInput 和 SelectionResult 等协作类型。
 - `index.ts`：对外统一出口。
 - `selections.test.ts`、`selections.controller.test.ts`：业务与 HTTP 检查。
 
-目录 DTO 引用 [contracts/catalog.ts](../../contracts/catalog.ts)，RecordDTO 引用 [contracts/records.ts](../../contracts/records.ts)。不从候选模块导入内部实现或类型。
+目录 DTO 直接复用 A 的 [catalog 模块](../catalog/index.ts)，RecordDTO 引用 [contracts/records.ts](../../contracts/records.ts)。不从候选模块导入内部实现或类型。
 
 ## 应用接线
 
-位于 `backend/src/` 的组合入口示例，变量由 A/C 与应用组合层提供：
+位于 `backend/src/` 的组合入口示例，`prisma` 与 C 的 `records` 由应用组合层提供；A 目录适配已内置：
 
 ```typescript
 import { buildApp } from './app.js';
-import { SelectionsService } from './modules/selections/index.js';
+import { SelectionsService, createSelectionCatalog } from './modules/selections/index.js';
 
 const app = buildApp({
   prisma,
-  selections: { catalog: selectionCatalog, records },
+  selections: { records },
 });
 
-const selections = new SelectionsService(prisma, selectionCatalog, records);
+const selections = new SelectionsService(prisma, createSelectionCatalog(), records);
 const result = await selections.select(trustedUserId, {
   requestId, // 同次重试必须复用
   shopId,
@@ -34,13 +35,13 @@ const result = await selections.select(trustedUserId, {
 });
 ```
 
-选定可以独立注册，不依赖候选模块启用，也不要求店铺已在候选中。如需同时启用两个模块：
+选定在提供 C 的 records 后注册，默认复用 A 的真实目录适配；不要求店铺已在候选中。测试可传入 `catalog` 替身覆盖适配，也可设置 `candidates: false` 只启用选定。如需同时启用两个模块：
 
 ```typescript
 buildApp({
   prisma,
-  candidates: { catalog: candidateCatalog },
-  selections: { catalog: selectionCatalog, records },
+  // 候选默认使用 A 的真实目录；不需要额外配置。
+  selections: { records },
 });
 ```
 
@@ -53,7 +54,7 @@ buildApp({
 | `getShop(tx, shopId)` | 当前完整 ShopDTO；不存在返回 null |
 | `getShopListing(tx, listingId)` | 当前 ShopListingDTO；不存在返回 null |
 
-只需要店铺级查询，不要求实现候选的菜品查询接口。必须使用传入事务。新操作指定平台时，B 校验 listing 存在、属于该店且 AVAILABLE；不指定平台时只检查逻辑店存在。
+`createSelectionCatalog` 已提供真实适配：getShop 调用 A 的 getShop，只把 NOT_FOUND 转为 null；getShopListing 只查询其 shopId，再通过 A 的 getShop 取得校验后的平台 DTO。所有读取使用传入事务，其他错误原样传播。新操作指定平台时，B 校验 listing 存在、属于该店且 AVAILABLE；不指定平台时只检查逻辑店存在。
 
 ## C 的 SelectionRecords
 
@@ -72,4 +73,4 @@ B 先按当前用户与 requestId 找已有操作，再检查新操作的可用�
 
 选定默认是店铺级站内选择，不代表真实下单。不会清空候选，不会把其他候选自动记为未选，不写随机结果。菜品关联与未选形成时机仍由 B/C 后续对齐。
 
-C 的真实记录实现尚未接入，测试记录 sink 仅存在于 `backend/test/support/decision.fixture.ts` 创建的临时库。默认服务不注入这个替身，不能把测试通过视为 C 模块或完整联调已完成。
+A 的真实店铺/平台查询已接通；C 的真实记录实现尚未接入。集成测试只替换 C 的写入端口，不能视为 C 已联调。测试记录 sink 仅存在于 `backend/test/support/decision.fixture.ts` 创建的临时库。默认服务不注入这个替身，不能把测试通过视为 C 模块或完整联调已完成。
