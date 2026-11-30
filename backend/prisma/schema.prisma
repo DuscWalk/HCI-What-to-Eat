@@ -39,3 +39,78 @@ model UserSetting {
 
   @@map("user_settings")
 }
+
+model Shop {
+  id               String        @id @default(uuid())
+  name             String
+  imageUrl         String?       @map("image_url")
+  category         String?
+  distanceMeters   Int?          @map("distance_meters")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at")
+  dishes           Dish[]
+  platformListings ShopListing[]
+
+  @@map("shops")
+}
+
+model Dish {
+  id               String        @id @default(uuid())
+  shopId           String        @map("shop_id")
+  name             String
+  imageUrl         String?       @map("image_url")
+  category         String?
+  tasteTagsJson    String?       @map("taste_tags_json")
+  allergenTagsJson String?       @map("allergen_tags_json")
+  portion          String?
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at")
+  shop             Shop          @relation(fields: [shopId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  listings         DishListing[]
+
+  @@unique([id, shopId])
+  @@index([shopId])
+  @@map("dishes")
+}
+
+model ShopListing {
+  id                         String        @id @default(uuid())
+  shopId                     String        @map("shop_id")
+  platformCode               String        @map("platform_code")
+  availability               String        @default("UNKNOWN")
+  etaMinutes                 Int?          @map("eta_minutes")
+  deliveryFeeCents           Int?          @map("delivery_fee_cents")
+  ratingTenths               Int?          @map("rating_tenths")
+  salesCount                 Int?          @map("sales_count")
+  negativeReviewRatePermille Int?          @map("negative_review_rate_permille")
+  createdAt                  DateTime      @default(now()) @map("created_at")
+  updatedAt                  DateTime      @default(now()) @updatedAt @map("updated_at")
+  shop                       Shop          @relation(fields: [shopId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  dishListings               DishListing[]
+
+  @@unique([shopId, platformCode])
+  @@unique([id, shopId])
+  @@map("shop_listings")
+}
+
+model DishListing {
+  id                String      @id @default(uuid())
+  dishId            String      @map("dish_id")
+  shopId            String      @map("shop_id")
+  shopListingId     String      @map("shop_listing_id")
+  availability      String      @default("UNKNOWN")
+  priceCents        Int?        @map("price_cents")
+  packagingFeeCents Int?        @map("packaging_fee_cents")
+  discountCents     Int?        @map("discount_cents")
+  salesCount        Int?        @map("sales_count")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @default(now()) @updatedAt @map("updated_at")
+  dish              Dish        @relation(fields: [dishId, shopId], references: [id, shopId], onDelete: Restrict, onUpdate: Restrict)
+  shopListing       ShopListing @relation(fields: [shopListingId, shopId], references: [id, shopId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([dishId, shopListingId])
+  @@unique([id, dishId])
+  @@index([shopListingId, shopId])
+  @@index([shopId])
+  @@map("dish_listings")
+}

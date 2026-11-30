@@ -1,22 +1,20 @@
-import { ClipboardList, House, LoaderCircle, ShoppingBasket, SlidersHorizontal, Utensils, WifiOff } from 'lucide-react';
+import { LoaderCircle, Utensils, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ensureSession } from './api';
 import { PlaceholderTab } from './components/PlaceholderTab';
 import { SettingsPage } from './pages/SettingsPage';
 import { requestMessage } from './requestMessage';
-
-const tabs = [
-  { id: 'home', label: '首页', Icon: House },
-  { id: 'candidates', label: '候选', Icon: ShoppingBasket },
-  { id: 'records', label: '记录', Icon: ClipboardList },
-  { id: 'settings', label: '个性化', Icon: SlidersHorizontal },
-] as const;
-
-type TabId = (typeof tabs)[number]['id'];
+import { DiscoveryPreview } from './preview/DiscoveryPreview';
+import { MainNavigation, type TabId } from './components/MainNavigation';
 
 type SessionState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
 
 export function App() {
+  if (window.location.pathname.replace(/\/$/, '') === '/preview') return <DiscoveryPreview />;
+  return <ConnectedApp />;
+}
+
+function ConnectedApp() {
   const [active, setActive] = useState<TabId>('settings');
   const [session, setSession] = useState<SessionState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -79,25 +77,11 @@ export function App() {
 
         {session.kind === 'ready' && <div className="nav-fade" aria-hidden="true" />}
         {session.kind === 'ready' && (
-          <nav className="bottom-nav" aria-label="主导航">
-            {tabs.map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={active === id ? 'page' : undefined}
-                onClick={() => {
-                  if (active === id) return;
-                  setActive(id);
-                  if (main.current) main.current.scrollTop = 0;
-                }}
-              >
-                <span className="nav-icon" aria-hidden="true">
-                  <Icon size={20} strokeWidth={active === id ? 2.25 : 1.9} />
-                </span>
-                <span className="nav-label">{label}</span>
-              </button>
-            ))}
-          </nav>
+          <MainNavigation active={active} onSelect={(tab) => {
+            if (active === tab) return;
+            setActive(tab);
+            if (main.current) main.current.scrollTop = 0;
+          }} />
         )}
       </div>
     </div>

@@ -1,0 +1,68 @@
+import { apiRequest, ensureSession } from './http';
+
+type ListingDTO = { id: string; availability: string; etaMinutes: number | null; ratingTenths: number | null;
+  salesCount: number | null; negativeReviewRatePermille: number | null };
+type ShopDTO = { id: string; name: string; imageUrl: string | null; category: string | null; distanceMeters: number | null;
+  platformListings: ListingDTO[] };
+type OfferDTO = { id: string; shopListingId: string; availability: string; etaMinutes: number | null; salesCount: number | null;
+  priceStatus: string; price: { totalCents: number | null } | null };
+type DishDTO = { id: string; name: string; imageUrl: string | null; tasteTags: string[] | null;
+  shop: ShopDTO; offers: OfferDTO[]; lowestComparableOfferId: string | null };
+type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
+export type DisplayDish = { id: string; name: string; image: string; taste: string; price: number | null;
+  sales: number | null; offerId?: string | null; tag?: string };
+export type DisplayShop = { id: string; name: string; category: string; image: string; subtitle: string; tags: string[];
+  distance: number | null; eta: number | null; rating: number | null; sales: number | null;
+  negativeReviewRatePermille: number | null; dishes: DisplayDish[] };
+export type LiveConditions = { budget: number; eta: number; taste: string };
+export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish }[]; offset: number; pageSize: number; total: number };
+
+function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
+  const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE');
+  return { id: shop.id, name: shop.name, category: shop.category ?? '其他', image: shop.imageUrl ?? '/food/fallback.svg',
+    subtitle: '', tags: [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
+    rating: chosen?.ratingTenths == null ? null : chosen.ratingTenths / 10, sales: chosen?.salesCount ?? null,
+    negativeReviewRatePermille: chosen?.negativeReviewRatePermille ?? null, dishes: [] };
+}
+function displayDish(dish: DishDTO, offerId = dish.lowestComparableOfferId) {
+  const offer = dish.offers.find((item) => item.id === offerId && item.availability === 'AVAILABLE' && item.priceStatus === 'COMPLETE');
+  const value: DisplayDish = { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg',
+    taste: dish.tasteTags?.join('、') || '口味未提供', price: offer?.price?.totalCents == null ? null : offer.price.totalCents / 100,
+    sales: offer?.salesCount ?? null, offerId: offer?.id ?? null };
+  return { value, listing: dish.shop.platformListings.find((item) => item.id === offer?.shopListingId) };
+}
+
+export async function fetchDiscovery(input: { query: string; category: string; sort: string }, signal?: AbortSignal): Promise<DisplayShop[]> {
+  const params = new URLSearchParams({ pageSize: '100', sort: input.sort === '评分优先' ? 'RATING' : input.sort === '距离最近' ? 'DISTANCE' : 'QUALITY' });
+  if (input.query.trim()) params.set('q', input.query.trim());
+  if (input.category !== '全部美食') params.set('category', input.category);
+  const items: DisplayShop[] = [];
+  let total = 0;
+  for (let page = 1; page === 1 || items.length < total; page++) {
+    params.set('page', String(page));
+    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[] }>>(`/discovery?${params}`, { signal });
+    total = result.total;
+    for (const row of result.items) {
+      const converted = row.dishes.map((dish) => displayDish(dish));
+      items.push({ ...displayShop(row.shop, converted[0]?.listing), dishes: converted.map((dish) => dish.value) });
+    }
+    if (!result.items.length) break;
+  }
+  return items;
+}
+
+export async function fetchDishRecommendations(conditions: LiveConditions, offset: number, signal?: AbortSignal): Promise<RecommendationPage> {
+  await ensureSession();
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const data = await apiRequest<{ items: { dish: DishDTO; lowestMatchingOfferId: string | null }[];
+    offset: number; pageSize: number; total: number }>('/recommendations/dishes', { method: 'POST', signal, body: {
+    conditions: { ...(conditions.budget ? { maxPriceCents: Math.round(conditions.budget * 100) } : {}),
+      ...(conditions.eta ? { maxEtaMinutes: conditions.eta } : {}),
+      // Omitted means inherit authorized saved tastes; [] would explicitly erase them for this request.
+      ...(conditions.taste === '不限' ? {} : { tasteTags: [conditions.taste] }) }, offset,
+  } });
+  return { ...data, items: data.items.map(({ dish, lowestMatchingOfferId }) => {
+    const converted = displayDish(dish, lowestMatchingOfferId);
+    return { shop: displayShop(dish.shop, converted.listing), dish: converted.value };
+  }) };
+}

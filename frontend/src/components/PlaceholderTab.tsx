@@ -1,6 +1,6 @@
-import { ClipboardList, House, ShoppingBasket } from 'lucide-react';
+import { ClipboardList, House, ShoppingBasket, SlidersHorizontal } from 'lucide-react';
 
-type PlaceholderId = 'home' | 'candidates' | 'records';
+type PlaceholderId = 'home' | 'candidates' | 'records' | 'settings';
 
 const placeholders: Record<PlaceholderId, {
   label: string;
@@ -22,9 +22,14 @@ const placeholders: Record<PlaceholderId, {
     Icon: ClipboardList,
     owner: '模块 C · 记录与记忆',
   },
+  settings: {
+    label: '个性化',
+    Icon: SlidersHorizontal,
+    owner: '模块 D · 个性化与设置',
+  },
 };
 
-/** Deliberately empty: A/B/C replace this shell with their real page, no fake data in between. */
+/** Each module replaces its placeholder when explicitly integrated. */
 export function PlaceholderTab({ tab }: { tab: PlaceholderId }) {
   const { label, Icon, owner } = placeholders[tab];
   return (

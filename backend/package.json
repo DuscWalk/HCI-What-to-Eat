@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate deploy"
+    "seed:demo": "npm run build && node dist/demo/seed-cli.js",
+    "prisma:migrate": "node scripts/prisma-migrate.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "9.4.0",
