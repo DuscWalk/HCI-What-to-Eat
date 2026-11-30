@@ -6,6 +6,8 @@ import { BODY_LIMIT_BYTES, registerHttpValidation } from './common/http.js';
 import { createPrismaClient, initializeDatabase } from './db.js';
 import { profileController } from './modules/profile/profile.controller.js';
 import type { BeforeCandidateLimitChange } from './modules/profile/index.js';
+import { candidatesController, normalizeCandidateExpiry, type CandidateCatalog } from './modules/candidates/index.js';
+import { selectionsController, type SelectionCatalog, type SelectionRecords } from './modules/selections/index.js';
 
 type ApiDependencies = {
   prisma: PrismaClient;
@@ -18,6 +20,8 @@ export type BuildAppOptions = Partial<ApiDependencies> & {
   allowedOrigins?: readonly string[];
   registerApi?: FastifyPluginAsync<ApiDependencies>;
   onBeforeCandidateLimitChange?: BeforeCandidateLimitChange;
+  candidates?: { catalog: CandidateCatalog };
+  selections?: { catalog: SelectionCatalog; records: SelectionRecords };
 };
 
 export function buildApp(options: BuildAppOptions = {}) {
@@ -38,7 +42,15 @@ export function buildApp(options: BuildAppOptions = {}) {
     cookieSecure: options.cookieSecure ?? false,
     now: options.now ?? (() => new Date()),
   };
-  app.register(profileController, { ...apiOptions, onBeforeCandidateLimitChange: options.onBeforeCandidateLimitChange });
+  const onBeforeCandidateLimitChange: BeforeCandidateLimitChange | undefined = options.candidates
+    ? async (tx, change) => {
+      await normalizeCandidateExpiry(tx, change.userId, change.now);
+      await options.onBeforeCandidateLimitChange?.(tx, change);
+    }
+    : options.onBeforeCandidateLimitChange;
+  app.register(profileController, { ...apiOptions, onBeforeCandidateLimitChange });
+  if (options.candidates) app.register(candidatesController, { ...apiOptions, ...options.candidates });
+  if (options.selections) app.register(selectionsController, { ...apiOptions, ...options.selections });
   if (options.registerApi) app.register(options.registerApi, apiOptions);
   return app;
 }

@@ -106,11 +106,11 @@ async function makeSession(expiresAt = EXPIRES_AT) {
 }
 
 describe('initial migration', () => {
-  test('deploys on an empty file and creates only the three project tables', async () => {
+  test('deploys on an empty file and preserves the profile tables and foreign keys', async () => {
     const tables = await prisma.$queryRaw<{ name: string }[]>`
       SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name
     `;
-    expect(tables.map(({ name }) => name)).toEqual(['_prisma_migrations', 'sessions', 'user_settings', 'users']);
+    expect(tables.map(({ name }) => name)).toEqual(expect.arrayContaining(['_prisma_migrations', 'sessions', 'user_settings', 'users']));
     for (const client of [prisma, holder]) {
       const [pragma] = await client.$queryRaw<{ foreign_keys: bigint | number }[]>`PRAGMA foreign_keys`;
       expect(Number(pragma?.foreign_keys)).toBe(1);

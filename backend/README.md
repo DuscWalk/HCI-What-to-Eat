@@ -33,3 +33,25 @@ engine starts interactive transactions with `BEGIN IMMEDIATE`. Use
 effects outside its callback, since a lock conflict can replay the transaction.
 Preserve the custom `sessions` CHECK constraints in any migration that rebuilds
 that table.
+
+B's modules have separate public exports and can be enabled independently:
+[candidates](src/modules/candidates/README.md) uses
+`buildApp({ candidates: { catalog: candidateCatalog } })`;
+[selections](src/modules/selections/README.md) uses
+`buildApp({ selections: { catalog: selectionCatalog, records } })`.
+Supply both options to enable both route groups. Shared DTO declarations are in
+[contracts](src/contracts/README.md); B-only fixtures are in `test/support/` and
+are excluded from production builds. Tests use fixed catalog DTOs and a
+transaction-aware record test double; the default server never installs them.
+
+For this Windows Codex sandbox, the full suite was run with process-local settings
+so Prisma file URLs avoid `#` in the default temporary directory:
+
+```powershell
+$env:RUST_LOG = 'info'
+$testTempRoot = Join-Path (Get-Location) '.npm-cache/test-tmp'
+New-Item -ItemType Directory -Force $testTempRoot | Out-Null
+$env:TEMP = $testTempRoot
+$env:TMP = $testTempRoot
+npm test -- --maxWorkers=2 --minWorkers=1
+```
