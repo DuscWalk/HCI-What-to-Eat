@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ensureSession } from './api';
 import { PlaceholderTab } from './components/PlaceholderTab';
 import { SettingsPage } from './pages/SettingsPage';
+import { CandidatesPage } from './pages/CandidatesPage';
 import { requestMessage } from './requestMessage';
 import { DiscoveryPreview } from './preview/DiscoveryPreview';
 import { MainNavigation, type TabId } from './components/MainNavigation';
@@ -10,7 +11,7 @@ import { MainNavigation, type TabId } from './components/MainNavigation';
 type SessionState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string };
 
 export function App() {
-  if (window.location.pathname.replace(/\/$/, '') === '/preview') return <DiscoveryPreview />;
+  if (window.location.pathname.replace(/\/$/, '') === '/preview') return <DiscoveryPreview connectedCandidates />;
   return <ConnectedApp />;
 }
 
@@ -70,7 +71,8 @@ function ConnectedApp() {
           {session.kind === 'ready' && (
             <>
               <div hidden={active !== 'settings'}><SettingsPage /></div>
-              {active !== 'settings' && <PlaceholderTab tab={active} />}
+              {active === 'candidates' && <CandidatesPage onHome={() => { window.location.href = '/preview'; }} />}
+              {active !== 'settings' && active !== 'candidates' && <PlaceholderTab tab={active} />}
             </>
           )}
         </main>

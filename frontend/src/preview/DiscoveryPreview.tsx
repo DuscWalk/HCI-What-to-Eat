@@ -6,6 +6,11 @@ import { MainNavigation, type TabId } from '../components/MainNavigation';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
+import { ApiError, ensureSession } from '../api/http';
+import { addCandidate, fetchCandidates, removeCandidate, replaceCandidate, type Candidate } from '../api/candidates';
+import { clearCandidates } from '../api/profile';
+import { requestMessage } from '../requestMessage';
+import { CandidateDialog, CandidatesPage } from '../pages/CandidatesPage';
 
 type Selection = { shop: PreviewShop; dish: PreviewDish };
 const categories = [
@@ -23,7 +28,7 @@ function FoodImage({ src, name, className = '', priority = false }: { src: strin
   }} />;
 }
 
-export function DiscoveryPreview() {
+export function DiscoveryPreview({ connectedCandidates = false }: { connectedCandidates?: boolean }) {
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [category, setCategory] = useState('全部美食');
   const [query, setQuery] = useState('');
@@ -31,6 +36,30 @@ export function DiscoveryPreview() {
   const [sortOpen, setSortOpen] = useState(false);
   const [detail, setDetail] = useState<PreviewShop | null>(null);
   const [selected, setSelected] = useState<Selection[]>([]);
+  const [candidateRows, setCandidateRows] = useState<Candidate[]>([]);
+  const [replacement, setReplacement] = useState<Selection | null>(null);
+  const [replaceFrom, setReplaceFrom] = useState('');
+  const [candidateBusy, setCandidateBusy] = useState(false);
+  const candidateLock = useRef(false);
+  async function syncCandidates() {
+    const page = await fetchCandidates();
+    setCandidateRows(page.items);
+    setSelected(page.items.map(({ dish }) => {
+      const offer = dish.offers.find(o => o.id === dish.lowestComparableOfferId);
+      return { shop: { id: dish.shop.id, name: dish.shop.name, eta: offer?.etaMinutes ?? null } as PreviewShop,
+        dish: { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg', price: offer?.price?.totalCents == null ? null : offer.price.totalCents / 100 } as PreviewDish };
+    }));
+  }
+  useEffect(() => {
+    if (connectedCandidates && activeTab === 'home') void ensureSession().then(syncCandidates).catch(e => setToast(requestMessage(e)));
+  }, [connectedCandidates, activeTab]);
+  async function mutateCandidates(work: () => Promise<unknown>) {
+    if (candidateLock.current) return;
+    candidateLock.current = true; setCandidateBusy(true);
+    try { await ensureSession(); await work(); await syncCandidates(); }
+    catch (e) { setToast(requestMessage(e)); }
+    finally { candidateLock.current = false; setCandidateBusy(false); }
+  }
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [recommendation, setRecommendation] = useState({
@@ -102,12 +131,27 @@ export function DiscoveryPreview() {
   }
   function add(shop: PreviewShop, dish: PreviewDish) {
     if (has(dish)) { setToast('这道菜已经在候选里啦'); return; }
+    if (connectedCandidates) {
+      void mutateCandidates(async () => {
+        try { await addCandidate(dish.id); setToast(`已加入候选 · ${dish.name}`); }
+        catch (e) {
+          if (e instanceof ApiError && e.code === 'CANDIDATE_LIMIT_REACHED') { await syncCandidates(); setReplacement({ shop, dish }); setReplaceFrom(''); }
+          else throw e;
+        }
+      });
+      return;
+    }
     setSelected((previous) => previous.some((item) => item.dish.id === dish.id) ? previous : [...previous, { shop, dish }]);
     setToast(`已加入候选 · ${dish.name}`);
   }
   function clearAllCandidates() {
+    if (connectedCandidates) { void mutateCandidates(clearCandidates); return; }
     setSelected([]);
     setToast('已删除全部候选');
+  }
+  function remove(dishId: string) {
+    if (connectedCandidates) { void mutateCandidates(() => removeCandidate(dishId)); return; }
+    setSelected(previous => previous.filter(item => item.dish.id !== dishId));
   }
   function toggleCart() {
     setHelpOpen(false);
@@ -138,7 +182,7 @@ export function DiscoveryPreview() {
   }
   function addButton(shop: PreviewShop, dish: PreviewDish, compact = false, cartIcon = false) {
     const added = has(dish);
-    return <button type="button" className={`pick-button ${compact ? 'pick-button--compact' : ''} ${added ? 'is-picked' : ''}`} aria-label={`${added ? '已加入' : '加入候选'}：${dish.name}`} aria-pressed={added} disabled={dish.offerId === null} onClick={() => add(shop, dish)}>
+    return <button type="button" className={`pick-button ${compact ? 'pick-button--compact' : ''} ${added ? 'is-picked' : ''}`} aria-label={`${added ? '已加入' : '加入候选'}：${dish.name}`} aria-pressed={added} disabled={candidateBusy} onClick={() => add(shop, dish)}>
       {added ? <Check size={16} /> : cartIcon ? <ShoppingCart size={16} /> : <Plus size={16} />}{!compact && (added ? '已加入' : '加入候选')}
     </button>;
   }
@@ -179,8 +223,8 @@ export function DiscoveryPreview() {
     </div>
 
     {activeTab !== 'home' && <main className="preview-secondary" aria-label="当前主页面">
-        <PlaceholderTab tab={activeTab} />
-        {activeTab === 'candidates' && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
+        {activeTab === 'candidates' && connectedCandidates ? <CandidatesPage onHome={() => selectTab('home')} /> : <PlaceholderTab tab={activeTab} />}
+        {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}
 
     {detail && <div className="shop-detail-page" ref={detailPage} role="region" tabIndex={-1} aria-label={`${detail.name}商家页面`}>
@@ -194,7 +238,7 @@ export function DiscoveryPreview() {
     {activeTab === 'home' && !detail && <button ref={helperButton} className={`help-fab ${helpOpen ? 'help-fab--hidden' : ''}`} aria-label="打开帮我选" aria-haspopup="dialog" aria-expanded={helpOpen} aria-controls="recommend-drawer" onClick={() => { setCartOpen(false); setSortOpen(false); setHelpOpen(true); }}><Sparkles size={19} /><div>帮我选</div></button>}
     {activeTab === 'home' && <button ref={cartButton} className={`cart-fab ${cartOpen ? 'is-open' : ''}`} aria-label={`候选购物车，${selected.length}道菜`} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={25} />{selected.length > 0 && <b>{selected.length}</b>}<span>候选</span></button>}
 
-    {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车"><header><div><h2>我的候选 <small>{selected.length}</small></h2></div><div className="candidate-header-actions"><button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button></div></header><div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>先放几道喜欢的</h3><p>点击推荐菜旁的购物车图标，<br />喜欢的菜就会出现在这里。</p></div> : selected.map(({ shop, dish }) => <article className="candidate-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h3>{dish.name}</h3><p>{shop.name}</p><span className="candidate-price">¥{money(dish.price)} <small>{shop.eta === null ? '时间未知' : `${shop.eta}分钟`}</small></span></div><button className="remove-candidate" aria-label={`移除${dish.name}`} onClick={() => setSelected((previous) => previous.filter((item) => item.dish.id !== dish.id))}><Trash2 size={16} /></button></article>)}</div><footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={!selected.length} onClick={clearAllCandidates}>全部删除</button></div><button className="discovery-primary" disabled={!selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer></aside>}
+    {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车"><header><div><h2>我的候选 <small>{selected.length}</small></h2></div><div className="candidate-header-actions"><button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button></div></header><div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>先放几道喜欢的</h3><p>点击推荐菜旁的购物车图标，<br />喜欢的菜就会出现在这里。</p></div> : selected.map(({ shop, dish }) => <article className="candidate-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h3>{dish.name}</h3><p>{shop.name}</p><span className="candidate-price">¥{money(dish.price)} <small>{shop.eta === null ? '时间未知' : `${shop.eta}分钟`}</small></span></div><button className="remove-candidate" aria-label={`移除${dish.name}`} disabled={candidateBusy} onClick={() => remove(dish.id)}><Trash2 size={16} /></button></article>)}</div><footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={clearAllCandidates}>全部删除</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer></aside>}
 
     <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
       <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮你选一顿好饭</h2></div></header>
@@ -204,6 +248,7 @@ export function DiscoveryPreview() {
       </div>
     </aside>
     <MainNavigation active={activeTab} onSelect={selectTab} className="discovery-nav" />
+    {replacement && <CandidateDialog title="候选已满" onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>选择一个移出，加入「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend>替换哪个候选？</legend>{candidateRows.map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id); setReplacement(null); setToast('已替换候选'); })}>替换所选候选</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>暂不添加</button></CandidateDialog>}
     {toast && <div className="discovery-toast" role="status"><Check size={17} />{toast}</div>}
   </div>;
 }

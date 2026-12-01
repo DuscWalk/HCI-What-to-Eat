@@ -25,7 +25,6 @@ it('retries a failed bootstrap, then switches between settings and the A/B/C pla
   expect(nav.getByRole('button', { name: '个性化' })).toHaveAttribute('aria-current', 'page');
   for (const [name, owner] of [
     ['首页', '模块 A · 首页与推荐'],
-    ['候选', '模块 B · 候选与选定'],
     ['记录', '模块 C · 记录与记忆'],
   ]) {
     fireEvent.click(nav.getByRole('button', { name }));

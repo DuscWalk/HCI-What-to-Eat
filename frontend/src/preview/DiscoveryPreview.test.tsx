@@ -22,6 +22,27 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
+it('uses authoritative candidates in connected mode and retains them when removal fails', async () => {
+  const requests: { url: string; method: string }[] = [];
+  let added = false;
+  const dish = { id: 'rice-2', name: '田园鸡肉饭', imageUrl: null, shop: { id: shops[0].id, name: '小满食堂', platformListings: [] }, offers: [], lowestComparableOfferId: null };
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    requests.push({ url: String(url), method: init?.method ?? 'GET' });
+    if (init?.method === 'PUT') { added = true; return Response.json({ data: { dishId: dish.id, dish } }); }
+    if (init?.method === 'DELETE') return Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 });
+    return Response.json({ data: String(url).endsWith('/session') ? { expiresAt: '2026-12-29T00:00:00.000Z' } : { items: added ? [{ dishId: dish.id, dish }] : [], total: added ? 1 : 0, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
+  }));
+  render(<DiscoveryPreview connectedCandidates />);
+  fireEvent.click(await screen.findByRole('button', { name: '加入候选：田园鸡肉饭' }));
+  fireEvent.click(await screen.findByRole('button', { name: '候选购物车，1道菜' }));
+  const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
+  fireEvent.click(panel.getByRole('button', { name: '移除田园鸡肉饭' }));
+  expect(await screen.findByText('服务正忙，请稍后重试。')).toBeVisible();
+  expect(panel.getByRole('heading', { name: '田园鸡肉饭' })).toBeVisible();
+  expect(requests).toContainEqual({ url: `/api/v1/candidates/${encodeURIComponent(dish.id)}`, method: 'PUT' });
+  expect(requests.some(r => r.url.endsWith('/selections'))).toBe(false);
+});
+
 it('adds the exact home dish, then preserves it through the candidates navigation without creating an order', async () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
