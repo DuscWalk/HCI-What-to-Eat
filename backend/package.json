@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "acceptance": "tsx src/testing/acceptance.ts",
     "prisma:generate": "prisma generate",
     "seed:demo": "npm run build && node dist/demo/seed-cli.js",
     "prisma:migrate": "node scripts/prisma-migrate.mjs"

@@ -13,12 +13,12 @@ export async function deployMigrations(databaseUrl: string, schema?: string) {
   });
 }
 
-export async function createTestDatabase() {
+export async function createTestDatabase(schema?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'wte-catalog-'));
   const databaseUrl = `file:${join(directory, 'test.db')}`;
   const prisma = createPrismaClient(`${databaseUrl}?connection_limit=1`);
   try {
-    await deployMigrations(databaseUrl);
+    await deployMigrations(databaseUrl, schema);
     await initializeDatabase(prisma);
     return { directory, databaseUrl, prisma, async close() {
       await prisma.$disconnect();

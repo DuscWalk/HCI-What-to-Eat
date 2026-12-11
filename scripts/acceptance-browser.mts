@@ -1,0 +1,223 @@
+// No browser-automation dependency: use the installed Chrome/Chromium/Edge and native CDP.
+// Requires Node.js with global WebSocket (Node 22+). Override discovery with BROWSER_BIN.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, delimiter } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from '../frontend/node_modules/vite/dist/node/index.js';
+import { buildApp } from '../backend/src/app.js';
+import { createTestDatabase } from '../backend/src/testing/database.js';
+import { seedDemo } from '../backend/src/demo/seed.js';
+
+if (typeof WebSocket === 'undefined') throw new Error('Browser acceptance requires Node.js 22+ with native WebSocket.');
+const root = fileURLToPath(new URL('../', import.meta.url));
+const candidates = [process.env.BROWSER_BIN,
+  ...[process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean)
+    .flatMap(dir => [join(dir!, 'Google/Chrome/Application/chrome.exe'), join(dir!, 'Microsoft/Edge/Application/msedge.exe')]),
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ...(process.env.PATH ?? '').split(delimiter).flatMap(dir => ['google-chrome', 'chromium', 'chromium-browser'].map(name => join(dir, name))),
+];
+const browser = candidates.find(path => path && existsSync(path));
+if (!browser) throw new Error('Chrome/Chromium/Edge not found. Set BROWSER_BIN to its executable.');
+const output = join(root, '.local/acceptance-browser');
+await mkdir(output, { recursive: true });
+const database = await createTestDatabase(join(root, 'backend/prisma/schema.prisma'));
+const profile = await mkdtemp(join(tmpdir(), 'wte-browser-acceptance-'));
+const db = database.prisma;
+const app = buildApp({ prisma: db });
+const vite = await createServer({ root: join(root, 'frontend'), configFile: join(root, 'frontend/vite.config.ts') });
+let chrome: ReturnType<typeof spawn> | undefined;
+let ws: WebSocket | undefined;
+const results: { name: string; passed: boolean; error?: string }[] = [];
+let current = '初始化';
+function passed(name: string) { results.push({ name, passed: true }); console.log(`PASS ${name}`); }
+
+try {
+  await seedDemo(db);
+  await app.listen({ port: 3000, host: '127.0.0.1' });
+  await vite.listen();
+  chrome = spawn(browser!, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const debugUrl = await new Promise<string>((resolve, reject) => {
+    let output = '';
+    const timer = setTimeout(() => reject(new Error('Browser startup timed out.')), 20_000);
+    chrome!.stderr!.on('data', chunk => {
+      output += chunk;
+      const match = output.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (match) { clearTimeout(timer); resolve(match[1]); }
+    });
+    chrome!.on('error', error => { clearTimeout(timer); reject(error); });
+  });
+  const target = await (await fetch(`http://127.0.0.1:${new URL(debugUrl).port}/json/new?about:blank`, { method: 'PUT' })).json() as { webSocketDebuggerUrl: string };
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await once(ws, 'open');
+  let nextId = 0;
+  const pending = new Map<number, { resolve: (value: any) => void; reject: (reason: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
+  ws.addEventListener('message', event => {
+    const message = JSON.parse(String(event.data));
+    if (!message.id) return;
+    const call = pending.get(message.id); pending.delete(message.id);
+    if (!call) return;
+    clearTimeout(call.timer);
+    if (message.error) call.reject(message.error); else call.resolve(message.result);
+  });
+  function cdp(method: string, params: object = {}) {
+    return new Promise<any>((resolve, reject) => {
+      const id = ++nextId;
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 15_000);
+      pending.set(id, { resolve, reject, timer });
+      ws!.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async function evaluate(expression: string) {
+    const result = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  }
+  async function waitFor(expression: string) {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      if (await evaluate(expression)) return;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error(`Timed out: ${expression}\n${await evaluate('document.body.innerText')}`);
+  }
+  async function click(expression: string) {
+    // Real pointer events; check visibility, disabled state and overlay interception first.
+    await waitFor(`(() => { const el = ${expression}; if (!el || el.disabled) return false; el.scrollIntoView({block:'center', behavior:'instant'}); const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2)); })()`);
+    const { x, y } = await evaluate(`(() => { const r = (${expression}).getBoundingClientRect(); return { x:r.x+r.width/2, y:r.y+r.height/2 }; })()`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  }
+  const nav = (label: string) => click(`Array.from(document.querySelectorAll('nav[aria-label="主导航"] button')).find(b => b.textContent.trim() === ${JSON.stringify(label)})`);
+  const button = (scope: string, label: string) => `Array.from(document.querySelectorAll(${JSON.stringify(scope + ' button')})).find(b => b.textContent.trim() === ${JSON.stringify(label)})`;
+  const screenshot = async (name: string) => writeFile(join(output, name), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+  const offline = (value: boolean) => cdp('Network.emulateNetworkConditions', { offline: value, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const inputReason = (text: string) => evaluate(`(() => { const t = document.querySelector('dialog textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(text)}); t.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+
+  await cdp('Page.enable'); await cdp('Network.enable');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cdp('Page.navigate', { url: 'http://localhost:5173/preview' });
+  await waitFor("document.querySelectorAll('.merchant-card').length > 0");
+  current = 'B01 实际导航、空记录与自动会话';
+  await nav('记录'); await waitFor("document.body.innerText.includes('暂无记录')");
+  assert.equal(await db.user.count(), 1); passed(current);
+
+  current = 'B02 首页指针加入两道菜，候选页持久化显示';
+  await nav('首页');
+  for (let index = 0; index < 2; index++) {
+    await click(`document.querySelectorAll('.merchant-card')[0].querySelectorAll('.pick-button')[${index}]`);
+    await waitFor(`document.querySelectorAll('.merchant-card')[0].querySelectorAll('.pick-button')[${index}].getAttribute('aria-pressed') === 'true'`);
+  }
+  await nav('候选'); await waitFor("document.querySelectorAll('.b-card').length === 2"); passed(current);
+
+  current = 'B03 随机弹窗只建议、不生成记录';
+  await click(button('.b-footer', '帮我随机选一个'));
+  await waitFor("document.querySelector('.b-suggestion') !== null");
+  assert.equal(await db.record.count(), 0);
+  await click("document.querySelector('.b-dialog button[aria-label=关闭]')"); passed(current);
+
+  current = 'B04 多菜勾选、空选择禁用、确认一次只写一条记忆';
+  await click("document.querySelector('.b-pick')");
+  await waitFor("document.querySelectorAll('.b-dialog input[type=checkbox]').length === 2");
+  assert.equal(await evaluate("document.querySelectorAll('.b-dialog input[type=checkbox]:checked').length"), 1);
+  await click("document.querySelector('.b-dialog input[type=checkbox]:checked')");
+  assert.equal(await evaluate(`(${button('.b-dialog', '确认选定')}).disabled`), true);
+  for (let i = 0; i < 2; i++) await click(`document.querySelectorAll('.b-dialog input[type=checkbox]')[${i}]`);
+  await click(button('.b-dialog', '确认选定'));
+  await waitFor("!document.querySelector('.b-dialog') && document.body.innerText.includes('已记录本次选择')");
+  assert.equal(await db.record.count(), 1); assert.equal(await db.recordDish.count(), 2); passed(current);
+
+  current = 'B05 同店再次确认，记录按店铺/次数分层';
+  await click("document.querySelector('.b-pick')"); await click(button('.b-dialog', '确认选定'));
+  await waitFor("!document.querySelector('.b-dialog') && document.body.innerText.includes('已记录本次选择')");
+  await click(button('.b-notice', '查看记录'));
+  await waitFor("document.querySelector('.shop-summary') !== null");
+  await click("document.querySelector('.shop-summary')");
+  await waitFor("document.querySelectorAll('.memory').length === 2");
+  assert.equal(await evaluate("document.querySelectorAll('.memory .dishes li').length"), 3); passed(current);
+  const record = (await db.record.findMany({ include: { dishes: true } })).find(row => row.dishes.length === 2)!;
+
+  current = 'B06 手机宽度布局、编辑弹窗与取消不写入';
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  await waitFor("!document.querySelector('.discovery-toast')"); await screenshot('mobile-records.png');
+  const edit = "Array.from(document.querySelectorAll('.memory')).find(m => m.querySelectorAll('.dishes li').length === 2).querySelector('.edit-button')";
+  await click(edit); await waitFor("document.querySelector('dialog[open]') !== null");
+  await inputReason('取消后不能保存');
+  await click("document.querySelector('dialog button[aria-label=关闭编辑]')");
+  assert.equal((await db.record.findUniqueOrThrow({ where: { id: record.id } })).reason, null); passed(current);
+
+  current = 'B07 断网保存不假成功，输入保留并可恢复重试';
+  await click(edit); await waitFor("document.querySelector('dialog[open]') !== null");
+  await inputReason('断网不能保存'); await offline(true);
+  await click("document.querySelector('dialog button[type=submit]')");
+  await waitFor("document.querySelector('dialog .error')?.textContent.length > 0 && !document.querySelector('dialog button[type=submit]').disabled");
+  assert.equal((await db.record.findUniqueOrThrow({ where: { id: record.id } })).reason, null);
+  assert.equal(await evaluate("document.querySelector('dialog textarea').value"), '断网不能保存');
+  await screenshot('offline-save-error.png'); await offline(false); passed(current);
+
+  current = 'B08 原因/推荐开关保存，刷新后仍保持';
+  await inputReason('赶时间'); await click("document.querySelector('dialog input[type=checkbox]')");
+  await click("document.querySelector('dialog button[type=submit]')");
+  await waitFor("!document.querySelector('dialog') && document.body.innerText.includes('已更新')");
+  const edited = await db.record.findUniqueOrThrow({ where: { id: record.id } });
+  assert.equal(edited.reason, '赶时间'); assert.equal(edited.useForRecommendation, false);
+  await cdp('Page.reload'); await waitFor("document.querySelector('.merchant-card') !== null");
+  await nav('记录'); await waitFor("document.querySelector('.shop-summary') !== null");
+  await click("document.querySelector('.shop-summary')"); await waitFor("document.querySelectorAll('.memory').length === 2");
+  assert.equal(await evaluate("document.body.innerText.includes('赶时间') && document.body.innerText.includes('不用于推荐')"), true); passed(current);
+
+  current = 'B09 整次删除只移除本次多菜，其他次和候选保留';
+  await click(edit); await waitFor("document.querySelector('dialog[open]') !== null");
+  await click("document.querySelector('dialog .danger-text')");
+  await waitFor("document.querySelector('dialog button[type=submit]').textContent.includes('确认删除')");
+  await click("document.querySelector('dialog button[type=submit]')");
+  await waitFor("!document.querySelector('dialog') && document.body.innerText.includes('选定 1 次') && document.querySelectorAll('.memory').length === 1");
+  assert.ok((await db.record.findUniqueOrThrow({ where: { id: record.id } })).deletedAt);
+  assert.equal(await db.record.count({ where: { deletedAt: null } }), 1);
+  assert.equal(await db.candidate.count({ where: { status: 'ACTIVE' } }), 2); passed(current);
+
+  current = 'B10 类型筛选空状态、切回及重新进入正确店铺';
+  await click(button('.filters', '候选未选')); await waitFor("document.body.innerText.includes('暂无此类记录')");
+  await click(button('.filters', '全部记录')); await waitFor("document.querySelector('.shop-summary') !== null");
+  await click("document.querySelector('.shop-summary')");
+  await click(button('.shop-details', '重新选择这家店'));
+  await waitFor("document.querySelector('.shop-detail-page') !== null");
+  assert.equal(await evaluate("document.querySelector('.detail-shop-header h1').textContent"), record.shopNameSnapshot); passed(current);
+
+  current = 'B11 设置隐藏/显示随机工具，返回候选立即生效';
+  await nav('个性化'); await waitFor("Array.from(document.querySelectorAll('label')).some(l => l.textContent === '显示随机挑选按钮')");
+  await click("Array.from(document.querySelectorAll('label')).find(l => l.textContent === '显示随机挑选按钮')");
+  const user = await db.user.findFirstOrThrow();
+  for (let n = 0; n < 100; n++) {
+    const row = await db.userSetting.findUniqueOrThrow({ where: { userId: user.id } });
+    if (!JSON.parse(row.settingsJson).showRandom) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(JSON.parse((await db.userSetting.findUniqueOrThrow({ where: { userId: user.id } })).settingsJson).showRandom, false);
+  await nav('候选'); await waitFor("document.querySelectorAll('.b-card').length === 2");
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('.b-footer button')).some(b => b.textContent.includes('帮我随机选一个'))"), false);
+  await nav('个性化'); await waitFor("Array.from(document.querySelectorAll('label')).some(l => l.textContent === '显示随机挑选按钮')");
+  await click("Array.from(document.querySelectorAll('label')).find(l => l.textContent === '显示随机挑选按钮')");
+  await waitFor("document.querySelector('.toast') === null");
+  await nav('候选'); await waitFor("Array.from(document.querySelectorAll('.b-footer button')).some(b => b.textContent.includes('帮我随机选一个'))"); passed(current);
+
+  current = 'B12 桌面布局与最终截图';
+  await nav('记录'); await waitFor("document.querySelector('.shop-summary') !== null");
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  await screenshot('desktop-records.png'); passed(current);
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  results.push({ name: current, passed: false, error: message });
+  console.error(`FAIL ${current}: ${message}`); process.exitCode = 1;
+} finally {
+  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 12, results }, null, 2));
+  if (ws?.readyState === WebSocket.OPEN) ws.close();
+  chrome?.kill();
+  await vite.close(); await app.close(); await database.close();
+  await rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+}
