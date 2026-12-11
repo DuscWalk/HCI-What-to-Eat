@@ -1,0 +1,15 @@
+{
+  "name": "what-to-eat",
+  "private": true,
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "db:migrate": "npm --prefix backend run prisma:migrate",
+    "check": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "acceptance:http": "npm --prefix backend run acceptance",
+    "acceptance:browser": "node backend/node_modules/tsx/dist/cli.mjs scripts/acceptance-browser.mts",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build"
+  },
+  "engines": { "node": ">=18.18" }
+}
