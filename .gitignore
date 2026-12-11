@@ -18,3 +18,12 @@ Desktop.ini
 # Python cache for repository utilities
 __pycache__/
 *.py[cod]
+
+# Application dependencies and generated output
+node_modules/
+dist/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.tsbuildinfo

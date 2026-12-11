@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// Minimal shared prerequisites for C. A/D own the remaining catalog/profile fields.
+model User {
+  id        String    @id @default(uuid())
+  createdAt DateTime  @default(now()) @map("created_at")
+  records   Record[]
+  sessions  Session[]
+  settings  UserSettings?
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  createdAt DateTime @default(now()) @map("created_at")
+  expiresAt DateTime @map("expires_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model UserSettings {
+  userId          String   @id @map("user_id")
+  preferencesJson String   @map("preferences_json")
+  consentsJson    String   @map("consents_json")
+  settingsJson    String   @map("settings_json")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  @@map("user_settings")
+}
+
+model Shop {
+  id        String        @id @default(uuid())
+  name      String
+  dishes    Dish[]
+  listings  ShopListing[]
+  records   Record[]
+  @@map("shops")
+}
+
+model Dish {
+  id       String       @id @default(uuid())
+  shopId   String       @map("shop_id")
+  name     String
+  shop     Shop         @relation(fields: [shopId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  memories RecordDish[]
+  @@unique([id, shopId])
+  @@index([shopId])
+  @@map("dishes")
+}
+
+model ShopListing {
+  id           String   @id @default(uuid())
+  shopId       String   @map("shop_id")
+  platformCode String   @map("platform_code")
+  availability String   @default("UNKNOWN")
+  shop         Shop     @relation(fields: [shopId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  records      Record[]
+  @@unique([shopId, platformCode])
+  @@unique([id, shopId])
+  @@map("shop_listings")
+}
+
+model Record {
+  id                   String       @id @default(uuid())
+  userId               String       @map("user_id")
+  requestId            String       @map("request_id")
+  shopId               String       @map("shop_id")
+  shopListingId        String?      @map("shop_listing_id")
+  kind                 String
+  source               String
+  occurredAt           DateTime     @map("occurred_at")
+  shopNameSnapshot     String       @map("shop_name_snapshot")
+  reason               String?
+  useForRecommendation Boolean      @default(true) @map("use_for_recommendation")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+  deletedAt            DateTime?    @map("deleted_at")
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  shop                 Shop         @relation(fields: [shopId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  listing              ShopListing? @relation(fields: [shopListingId, shopId], references: [id, shopId], onDelete: Restrict, onUpdate: Restrict)
+  dishes               RecordDish[]
+  @@unique([userId, requestId])
+  @@unique([id, shopId])
+  @@index([userId, deletedAt, occurredAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, shopId, deletedAt, occurredAt(sort: Desc)])
+  @@index([shopListingId, shopId])
+  @@map("records")
+}
+
+model RecordDish {
+  recordId         String @map("record_id")
+  dishId           String @map("dish_id")
+  shopId           String @map("shop_id")
+  dishNameSnapshot String @map("dish_name_snapshot")
+  record           Record @relation(fields: [recordId, shopId], references: [id, shopId], onDelete: Cascade, onUpdate: Restrict)
+  dish             Dish   @relation(fields: [dishId, shopId], references: [id, shopId], onDelete: Restrict, onUpdate: Restrict)
+  @@id([recordId, dishId])
+  @@index([dishId, shopId])
+  @@index([recordId, shopId])
+  @@map("record_dishes")
+}

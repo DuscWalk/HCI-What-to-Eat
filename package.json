@@ -1,0 +1,15 @@
+{
+  "name": "what-to-eat",
+  "private": true,
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev:backend": "npm run dev -w backend",
+    "dev:frontend": "npm run dev -w frontend",
+    "db:migrate": "npm run db:migrate -w backend",
+    "check": "npm run check --workspaces",
+    "test": "npm run test -w backend",
+    "build": "npm run build -w frontend"
+  },
+  "engines": { "node": ">=22.12" },
+  "overrides": { "effect": "^3.22.5", "deepmerge-ts": "^8.0.2" }
+}
