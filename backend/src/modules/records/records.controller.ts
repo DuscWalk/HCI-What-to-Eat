@@ -1,15 +1,21 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyPluginAsync } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
+import { requireSession } from '../../common/auth.js';
 import { createRecordsService } from './records.service.js';
-import { listQuery, patchBody, recordParams, type RecordQuery } from './records.schemas.js';
+import { shopsQuery, recordsQuery, patchBody, recordParams, emptyQuery } from './records.schemas.js';
 
-export function registerRecords(app: FastifyInstance, db: PrismaClient) {
-  const service = createRecordsService(db);
-  app.get<{ Querystring: RecordQuery }>('/api/v1/records/shops', { schema: { querystring: listQuery(false) } }, async req => ({ data: await service.shops(req.userId, req.query) }));
-  app.get<{ Querystring: RecordQuery }>('/api/v1/records', { schema: { querystring: listQuery(true) } }, async req => ({ data: await service.list(req.userId, req.query) }));
-  app.patch<{ Params: { id: string }; Body: { reason?: string | null; useForRecommendation?: boolean } }>('/api/v1/records/:id', { schema: { params: recordParams, body: patchBody } }, async req => ({ data: await service.patch(req.userId, req.params.id, req.body) }));
-  app.delete<{ Params: { id: string } }>('/api/v1/records/:id', { schema: { params: recordParams } }, async (req, reply) => {
-    await service.remove(req.userId, req.params.id);
+export const recordsController: FastifyPluginAsync<{ prisma: PrismaClient; now: () => Date }> = async (app, { prisma, now }) => {
+  const service = createRecordsService(prisma);
+  const preHandler = requireSession(prisma, now);
+  app.get('/records/shops', { preHandler }, async req => ({ data: await service.shops(req.auth!.userId, shopsQuery.parse(req.query)) }));
+  app.get('/records', { preHandler }, async req => ({ data: await service.list(req.auth!.userId, recordsQuery.parse(req.query)) }));
+  app.patch('/records/:id', { preHandler }, async req => {
+    emptyQuery.parse(req.query);
+    return { data: await service.patch(req.auth!.userId, recordParams.parse(req.params).id, patchBody.parse(req.body)) };
+  });
+  app.delete('/records/:id', { preHandler }, async (req, reply) => {
+    emptyQuery.parse(req.query);
+    await service.remove(req.auth!.userId, recordParams.parse(req.params).id);
     return reply.code(204).send();
   });
-}
+};

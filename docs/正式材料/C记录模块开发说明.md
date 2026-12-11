@@ -1,82 +1,62 @@
 # C 记录模块：实现与交接
 
-## 已确定的粒度
+## 当前状态
 
-一次记忆 = 一家逻辑店铺 + 本次多道菜品。记录页先按店铺聚合，展开后看每次记忆和对应菜品。原因、推荐使用开关、删除均针对整次记忆，不把每道菜铺成独立记录，不把同店所有历史一起删除。SELECTED 是站内确认，不是真实订单。
+本分支已合并 `feat/candidates-core` 的 A/B/D 工程并接入 C。默认 `buildApp()` 注册真实记录与选定接口，推荐默认读取 C 的真实历史，不再需要手动注入生产适配器。共享身份、Origin、错误、事务和前端请求复用 D，不保留第二套宿主。
 
-records 保存本次记忆，record_dishes 保存菜品 ID 和名称快照。整次软删仅修改父记录；查询和推荐只从未删父记录装载明细，保留明细用于防重。没有提供单独删一道菜或修改历史选择事实的接口。
+一次记忆 = 一家逻辑店铺 + 本次多道菜品。记录页按店铺聚合，展开后按每次展示。原因、推荐使用开关和删除作用于整次记忆，同店其他次不受影响。SELECTED 表示站内选择，不是实际下单。
 
-候选未选的**生成时机待后续 B/C 对齐**。本次实现其类型、查询、聚合、编辑与删除，用临时测试库中的最小输入验证，不自动判定、不开放任意创建历史接口，不交付 seed。
+records 保存本次记忆，record_dishes 保存菜品及名称快照。软删父记录后，所有明细退出查询/聚合/推荐；明细保留用于防重。候选未选支持读取管理，**生成时机仍待 B/C 后续确认**，当前不自动产生。
 
 ## 启动
 
-要求 Node.js >=22.12，建议 Node.js 24（测试使用内置 node:sqlite）。在仓库根目录：
+沿用团队后端/前端各自的依赖锁文件，根目录脚本仅转发命令：
 
 ```sh
-npm install
+npm --prefix backend ci
+npm --prefix frontend ci
+npm --prefix backend run prisma:generate
+```
+
+将 backend/.env.example 复制为 backend/.env（本机配置不提交），然后：
+
+```sh
 npm run db:migrate
+npm --prefix backend run seed:demo
 npm run dev:backend
 ```
 
-另开终端：
+另开终端 `npm run dev:frontend`，访问 `http://localhost:5173/preview`。演示目录由 A 的显式命令生成，不自动创建记录。后端默认3000，Vite代理和 Origin 保持同源。根路径保留 D 的应用入口，其记录和候选标签也已接入真实页面。
 
-```sh
-npm run dev:frontend
-```
+候选里点“选这家”后，勾选本次明确要的同店菜品（默认只勾点击的那道），可选平台，确认后可直接查看记录。记录页“重新选择这家店”回到该店目录，重新选菜，不直接重放历史菜品。模拟平台只反馈站内选择，不声称实际跳转或下单。
 
-浏览器打开 `http://localhost:5173`，不要改为 IP 访问；默认允许的写请求 Origin 为这个地址。前端 /api/v1 经 Vite 同源代理到后端 3001。部署地址改变时，后端设置 APP_ORIGIN，并调整代理。页面自动调用 POST /session，使用 HttpOnly Cookie，不从 localStorage 读取用户或历史。
+## B / C 协作
 
-开发数据库为 backend/prisma/dev.db，不提交。默认空库显示空状态，不自动造历史。backend/src/app.ts 是独立运行的最小 A/D 集成宿主：会话、Origin、错误适配后续并入 D 的公共实现，不代表设置管理已完成。Shop/Dish/ShopListing 仅含 C 所需字段，A 后续追加迁移补全目录；不包含候选表和报价业务。
+- `POST /selections` 输入 `{requestId,shopId,dishIds,shopListingId?}`。dishIds 非空、不重复、全属该店；不直接把整店候选当本次菜品。
+- B 的 `SelectionsService` 编排 D 的 SQLite 写事务，调用 C 的 `selectionRecords.findByRequestId/createSelected`；C 不另开事务。
+- 同用户同 requestId 按店、归一平台、菜品 ID 集合（顺序无关）判重。同操作返回原记录；改店/平台/菜品集合409，已删410。重试先于平台当前可用性检查。
+- 记录和全部明细原子写入，不清候选，不判其他候选未选。
+- RecordDTO 使用 `dishes:[{dishId,dishNameSnapshot}]`，取消旧的单个 dishId/dishNameSnapshot。没有单独删一道菜的接口。
 
-依赖锁定在根 package-lock.json；Prisma 6.19.3 的传递依赖 effect/deepmerge-ts 使用修补版本 overrides。
+## A / C 协作
 
-## 对 B：同事务写入
+默认宿主已传入 C 的 `loadRecommendationHistory({tx,userId,now})`，在同一事务读取本人未删、允许推荐且非未来的记录。A 在总历史授权关闭时不调用它。
 
-```ts
-import { selectionTransaction, writeSelection } from './modules/records/records.service.js';
+内部推荐历史每条仍代表一次记忆，携带 dishIds[]，不能展开成多条从而把一次多菜误计为多次复购。保留 A 旧单菜测试输入的 nullable dishId 兼容；生产 C 使用 dishIds。两次合格 MOCK_HISTORY 才形成可靠复购；SELECTED 不冒充真实订单，缺失明细不能推断新品。
 
-const result = await selectionTransaction(db, tx => writeSelection(tx, trustedUserId, {
-  requestId, shopId, shopListingId: null, dishIds: selectedDishIds,
-}));
-// result = { record: RecordDTO, created: boolean }
-// B 的 POST /selections：created 为 true 返回201，否则200。
-```
+## 迁移与验证
 
-若 B 已有事务编排，直接在其事务里调用 writeSelection(tx,...)，不另开内层事务。涉及候选计数/上限时，仍由 B 先获得契约要求的写锁，不能将这里的记录事务包装当作候选锁实现。
-
-- dishIds 必填、非空、UUID、不重复且全部属于 shopId。仅传本次明确选择的菜，不把整店候选全推入。
-- 服务端生成发生时间和名称快照，不接客户端快照或身份覆盖。
-- userId+requestId 唯一；同店、同归一平台、同菜品集合重试返回原值，顺序无关。改店/平台/菜品集合409 REQUEST_ID_REUSED；同操作原记录已删410 RECORD_DELETED。
-- 重试先于当前平台可用性检查；父记录和全部明细原子写入，失败一起回滚。
-- selectionTransaction 对唯一冲突和数据库忙重跑整个回调，回调不能有 HTTP/通知等不可回滚副作用；有界重试耗尽503。
-- 当前未实现 B 所属 POST /selections 和模拟平台反馈。记录页提供可选 `onChooseShop(shopId)` 回调；集成方传入 B 的选菜/确认流程后显示“重新选择这家店”，独立运行时不显示未接通按钮。不能直接重放历史菜品当新选择。
-
-## 对 A：推荐可用历史
-
-createRecordsService(db).recommendationHistory(trustedUserId) 返回本人未删且 useForRecommendation=true 的 RecordDTO[]。证据取 dishes[]，无明细退化到店铺级；SELECTED 只证明选过，不证明吃过。A/D 必须先判断总 history 授权，关闭时不调用此函数、不装载历史；C 不代 D 管总授权。
-
-## 对 D：身份与共享请求
-
-registerRecords(app,db) 依赖共享 hook 设置可信 req.userId，无有效会话先401，写操作先校验 Origin。C 所有读写同时限定 userId，其他用户记录与不存在均404。前端 records.api.ts 是小型 fetch 适配，D 提供共享请求层后合并，不另存历史权威状态。
-
-## 验证
+C 迁移为 `20261201010000_records`，仅在 A/B/D 表上追加 records 和 record_dishes，不重建或重复创建公共表。独立开发检查点中的旧宿主迁移已从整合树移除；不要把旧独立库当团队共享迁移库使用，已有本机数据先备份。
 
 ```sh
 npm run check
 npm test
 npm run build
+python scripts/check_local_references.py
 ```
 
-临时 SQLite 库执行实际迁移 SQL，通过真实 Prisma、Fastify inject 和两个数据库连接验证：
+`backend/src/modules/records/records.integration.test.ts` 验证真实 A 浏览 → B 加候选与多菜确认 → C 查询/编辑/整次删除，并验证推荐按次数而非菜数计算、禁用/软删/总授权、跨用户隔离和错误参数。记录独立测试还覆盖快照、类型聚合、分页、双连接并发、防重和数据库外键/CHECK。
 
-- 一次多菜写入、快照、乱序重试、菜品集合改变409、下架后成功操作仍能重试。
-- 整次软删排除全部菜品，不影响同店另一次，重复删除204，旧请求不复活。
-- 类型筛店不截断其他类型计数，跨平台合店，最新快照、排序和分页。
-- 原因修改/清除、推荐禁用、参数校验、双会话隔离、Origin。
-- 事务回滚、菜店复合外键、类型来源 CHECK、平台不可换绑、双连接并发防重。
+另用本机 Chrome、临时数据库和实际前后端完成浏览/加菜/多菜确认/两次记忆/原因编辑/推荐开关/整次删除/重新进店检查，390px 无横向溢出。脚本和截图保存在忽略的 .local 下，不写开发库、不提交个人环境路径。
 
-结束移除临时库，不改开发数据库。另用本机 Chrome 和临时库验证空状态、多菜展开、原因保存、推荐开关及整次删除，390px 页面无横向溢出；浏览器检查脚本和截图在忽略的 .local 下，不作为公共工程依赖。跨模块联调仍待 A/B/D 实现，不以本模块验证替代。
-
-## 手动验收
-
-空库启动应能建立会话并显示空状态，切换类型正常。B 接入后确认同店两道菜，记录页只多一次记忆，展开显示两道菜。修改原因和推荐开关后刷新仍保持，删除后整次消失，同店其他次保留。两个独立 Cookie 会话互不可见。
+公共底座的 Fastify 4 / Zod 3 与测试工具仍有上游依赖审计告警；本次保留团队版本，没有为 C 接线跨大版本升级公共框架。

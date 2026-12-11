@@ -1,15 +1,13 @@
 {
   "name": "what-to-eat",
   "private": true,
-  "workspaces": ["backend", "frontend"],
   "scripts": {
-    "dev:backend": "npm run dev -w backend",
-    "dev:frontend": "npm run dev -w frontend",
-    "db:migrate": "npm run db:migrate -w backend",
-    "check": "npm run check --workspaces",
-    "test": "npm run test -w backend",
-    "build": "npm run build -w frontend"
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "db:migrate": "npm --prefix backend run prisma:migrate",
+    "check": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "test": "npm --prefix backend test && npm --prefix frontend test",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build"
   },
-  "engines": { "node": ">=22.12" },
-  "overrides": { "effect": "^3.22.5", "deepmerge-ts": "^8.0.2" }
+  "engines": { "node": ">=18.18" }
 }

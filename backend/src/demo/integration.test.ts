@@ -1,0 +1,83 @@
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { buildApp } from '../app.js';
+import { createTestDatabase } from '../testing/database.js';
+import { demoId, seedDemo } from './seed.js';
+
+let db: Awaited<ReturnType<typeof createTestDatabase>>;
+let app: ReturnType<typeof buildApp>;
+let cookie: string;
+const headers = { origin: 'http://localhost:5173', 'content-type': 'application/json' };
+beforeAll(async () => {
+  db = await createTestDatabase();
+  await seedDemo(db.prisma);
+  app = buildApp({ prisma: db.prisma });
+  await app.ready();
+  const session = await app.inject({ method: 'POST', url: '/api/v1/session', headers, payload: '{}' });
+  expect(session.statusCode).toBe(200);
+  cookie = `wte_session=${session.cookies[0]!.value}`;
+}, 60_000);
+afterAll(async () => { try { await app?.close(); } finally { await db?.close(); } });
+
+test('re-seeding is idempotent and preserves existing users and unrelated shops', async () => {
+  const extra = await db.prisma.shop.create({ data: { name: '非演示商家' } });
+  const users = await db.prisma.user.count();
+  expect(await seedDemo(db.prisma)).toEqual({ shops: 13, dishes: 39, shopListings: 26, dishListings: 78 });
+  expect(await db.prisma.shop.count()).toBe(14);
+  expect(await db.prisma.dish.count()).toBe(39);
+  expect(await db.prisma.dishListing.count()).toBe(78);
+  expect(await db.prisma.user.count()).toBe(users);
+  expect(await db.prisma.shop.findUnique({ where: { id: extra.id } })).not.toBeNull();
+});
+test('home searches names, categories and dish names and returns database prices and sales', async () => {
+  const home = await app.inject({ url: '/api/v1/discovery?sort=DISTANCE&pageSize=100' });
+  expect(home.statusCode).toBe(200);
+  expect(home.json().data.total).toBe(13);
+  expect(home.json().data.items[0].shop.name).toBe('米香便当');
+  for (const q of ['小满', '炒饭', '家常炒菜']) {
+    const result = await app.inject({ url: `/api/v1/discovery?q=${encodeURIComponent(q)}` });
+    expect(result.statusCode).toBe(200);
+    expect(result.json().data.items.some((item: { shop: { name: string } }) => item.shop.name === '小满食堂')).toBe(true);
+  }
+  const rice = (await app.inject({ url: `/api/v1/dishes/${demoId('dish:rice-1')}` })).json().data;
+  const offer = rice.offers.find((item: { id: string }) => item.id === rice.lowestComparableOfferId);
+  expect(offer.salesCount).toBe(826);
+  expect(offer.price.totalCents).toBe(2290); // 1990 + packaging 100 + delivery 200.
+  await expect(db.prisma.dishListing.update({ where: { id: offer.id }, data: { salesCount: -1 } })).rejects.toThrow();
+  expect((await app.inject({ url: '/api/v1/discovery?sort=BOGUS' })).statusCode).toBe(400);
+});
+async function recommend(conditions = {}, offset = 0) {
+  const response = await app.inject({ method: 'POST', url: '/api/v1/recommendations/dishes',
+    headers: { ...headers, cookie }, payload: JSON.stringify({ conditions, offset }) });
+  expect(response.statusCode).toBe(200);
+  return response.json().data;
+}
+test('dish recommendation pages cover all matches once in descending quality order', async () => {
+  const seen = new Set<string>();
+  let previous = Infinity;
+  for (let offset = 0; offset < 39; offset += 3) {
+    const page = await recommend({}, offset);
+    expect(page).toMatchObject({ total: 39, offset, pageSize: 3 });
+    expect(page.items).toHaveLength(3);
+    for (const item of page.items) {
+      expect(seen.has(item.dish.id)).toBe(false); seen.add(item.dish.id);
+      expect(item.qualityScore).toBeLessThanOrEqual(previous); previous = item.qualityScore;
+      expect(item.matchingOfferIds).toContain(item.lowestMatchingOfferId);
+    }
+  }
+  expect(seen.size).toBe(39);
+  expect((await recommend({}, 39)).items).toEqual([]);
+});
+test('budget and ETA apply to the same offer and explicit taste is a hard filter', async () => {
+  const conditions = { maxPriceCents: 2000, maxEtaMinutes: 25, tasteTags: ['清淡'] };
+  const page = await recommend(conditions);
+  expect(page.total).toBeGreaterThan(0);
+  for (const item of page.items) {
+    expect(item.dish.tasteTags).toContain('清淡');
+    const offer = item.dish.offers.find((offer: { id: string }) => offer.id === item.lowestMatchingOfferId);
+    expect(offer.price.totalCents).toBeLessThanOrEqual(2000);
+    expect(offer.etaMinutes).toBeLessThanOrEqual(25);
+  }
+  expect((await recommend({ maxPriceCents: 1 })).total).toBe(0);
+  expect((await app.inject({ method: 'POST', url: '/api/v1/recommendations/dishes', headers, payload: '{}' })).statusCode).toBe(401);
+  expect((await app.inject({ method: 'POST', url: '/api/v1/recommendations/dishes', headers: { ...headers, cookie }, payload: '{"offset":-1}' })).statusCode).toBe(400);
+});

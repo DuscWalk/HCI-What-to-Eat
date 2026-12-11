@@ -24,15 +24,12 @@ export interface ShopHistory {
 }
 export interface Page<T> { items: T[]; page: number; pageSize: number; total: number }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/v1${path}`, {
-    ...init, credentials: 'same-origin',
-    headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
-  });
-  if (response.status === 204) return undefined as T;
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error?.message ?? '请求失败，请稍后重试');
-  return body.data;
+import { apiRequest, type ApiRequestOptions } from '../../api/http';
+import { requestMessage } from '../../requestMessage';
+
+export async function request<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  try { return await apiRequest<T>(path, options); }
+  catch (error) { throw new Error(requestMessage(error)); }
 }
 
 export const labels: Record<RecordKind, string> = {

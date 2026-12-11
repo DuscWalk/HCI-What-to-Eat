@@ -19,11 +19,16 @@ Desktop.ini
 __pycache__/
 *.py[cod]
 
-# Application dependencies and generated output
+# Backend dependencies, build output, and local databases
 node_modules/
 dist/
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
-*.tsbuildinfo
+*.sqlite*
+
+# Local project materials and tools
+/data/
+/prototype/
+/.claude/

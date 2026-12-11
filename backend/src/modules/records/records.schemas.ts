@@ -1,28 +1,20 @@
+import { z } from 'zod';
+
 export const kinds = ['SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED'] as const;
 export type RecordKind = (typeof kinds)[number];
-export const uuid = { type: 'string', format: 'uuid' } as const;
+const pageNumber = (fallback: number, max: number) => z.string().regex(/^\d+$/).transform(Number)
+  .pipe(z.number().int().min(1).max(max)).optional().default(String(fallback));
 const paging = {
-  page: { type: 'integer', minimum: 1, default: 1 },
-  pageSize: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+  page: pageNumber(1, 2_147_483_647),
+  pageSize: pageNumber(20, 100),
+  kind: z.enum(kinds).optional(),
 };
-export const listQuery = (byShop: boolean) => ({
-  type: 'object', additionalProperties: false,
-  properties: { ...paging, kind: { type: 'string', enum: kinds }, ...(byShop ? { shopId: uuid } : {}) },
-});
-export const recordParams = {
-  type: 'object', additionalProperties: false, required: ['id'], properties: { id: uuid },
-};
-export const patchBody = {
-  type: 'object', additionalProperties: false, minProperties: 1,
-  properties: {
-    reason: { anyOf: [{ type: 'string', maxLength: 200 }, { type: 'null' }] },
-    useForRecommendation: { type: 'boolean' },
-  },
-};
-
-export interface RecordQuery {
-  page?: number;
-  pageSize?: number;
-  kind?: RecordKind;
-  shopId?: string;
-}
+export const shopsQuery = z.object(paging).strict();
+export const recordsQuery = z.object({ ...paging, shopId: z.string().uuid().optional() }).strict();
+export const recordParams = z.object({ id: z.string().uuid() }).strict();
+export const emptyQuery = z.object({}).strict();
+export const patchBody = z.object({
+  reason: z.string().max(200).nullable().optional(),
+  useForRecommendation: z.boolean().optional(),
+}).strict().refine(body => Object.keys(body).length > 0);
+export type RecordQuery = { page?: number; pageSize?: number; kind?: RecordKind; shopId?: string };

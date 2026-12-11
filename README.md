@@ -21,6 +21,21 @@ C 记录模块的启动、验证及 A/B/D 交接见 [C记录模块开发说明](
 
 具体命令与提交约定见 [协作指南](CONTRIBUTING.md)。
 
+## 开发与验证
+
+本地开发先按[后端说明](backend/README.md)安装依赖、配置环境、生成 Prisma 客户端、执行数据库迁移并启动后端，再按[前端说明](frontend/README.md)安装依赖、启动前端并验收。
+
+完成前后端依赖安装和 Prisma 客户端生成后，在仓库根目录依次执行：
+
+```sh
+npm --prefix backend run typecheck
+npm --prefix backend run build
+npm --prefix backend test
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+npm --prefix frontend test
+```
+
 ## 资料边界
 
 仓库保存可供小组共享的材料。个人文献库定位信息、绝对文件路径、账户配置、原始录音、联系方式和未脱敏的访谈记录保留在仓库外，或存放在已忽略的 `.local/`、`private/`、`data/raw/` 目录。

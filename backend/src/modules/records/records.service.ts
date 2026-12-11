@@ -1,5 +1,8 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { ApiError, invalid, notFound } from '../../errors.js';
+import { AppError } from '../../common/errors.js';
+import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
+import type { SelectionRecords } from '../selections/selections.types.js';
+import type { RecommendationHistoryLoader } from '../recommendation/recommendation.types.js';
 import { kinds, type RecordKind, type RecordQuery } from './records.schemas.js';
 
 const include = { dishes: { orderBy: { dishId: 'asc' as const } }, listing: true };
@@ -8,7 +11,7 @@ type FullRecord = Prisma.RecordGetPayload<{ include: typeof include }>;
 export function recordDTO(row: FullRecord) {
   return {
     id: row.id, requestId: row.requestId, shopId: row.shopId,
-    shopListingId: row.shopListingId, platformCode: row.listing?.platformCode ?? null,
+    shopListingId: row.shopListingId, platformCode: (row.listing?.platformCode ?? null) as 'MEITUAN' | 'ELEME' | null,
     dishes: row.dishes.map(d => ({ dishId: d.dishId, dishNameSnapshot: d.dishNameSnapshot })),
     kind: row.kind as RecordKind, source: row.source as 'USER_ACTION' | 'MOCK_HISTORY',
     occurredAt: row.occurredAt.toISOString(), shopNameSnapshot: row.shopNameSnapshot,
@@ -32,10 +35,10 @@ function normalized(input: SelectionInput) {
     || (input.shopListingId != null && !uuidPattern.test(input.shopListingId))
     || !Array.isArray(input.dishIds) || !input.dishIds.length
     || input.dishIds.some(id => typeof id !== 'string' || !uuidPattern.test(id))) {
-    throw invalid('选定需要有效的请求标识、店铺和至少一道菜品');
+    throw new AppError('VALIDATION_ERROR');
   }
   const dishIds = [...new Set(input.dishIds)].sort();
-  if (dishIds.length !== input.dishIds.length) throw invalid('菜品不能重复');
+  if (dishIds.length !== input.dishIds.length) throw new AppError('VALIDATION_ERROR');
   return { ...input, shopListingId: input.shopListingId ?? null, dishIds };
 }
 
@@ -43,9 +46,9 @@ function replay(row: FullRecord, input: ReturnType<typeof normalized>) {
   if (row.kind !== 'SELECTED' || row.shopId !== input.shopId
     || row.shopListingId !== input.shopListingId
     || JSON.stringify(row.dishes.map(d => d.dishId)) !== JSON.stringify(input.dishIds)) {
-    throw new ApiError(409, 'REQUEST_ID_REUSED', '该请求标识已用于不同的选择');
+    throw new AppError('REQUEST_ID_REUSED');
   }
-  if (row.deletedAt) throw new ApiError(410, 'RECORD_DELETED', '本次选择记录已删除');
+  if (row.deletedAt) throw new AppError('RECORD_DELETED');
   return { record: recordDTO(row), created: false };
 }
 
@@ -55,16 +58,16 @@ export async function writeSelection(tx: Prisma.TransactionClient, userId: strin
   const existing = await tx.record.findUnique({ where: { userId_requestId: { userId, requestId: input.requestId } }, include });
   if (existing) return replay(existing, input);
   const shop = await tx.shop.findUnique({ where: { id: input.shopId } });
-  if (!shop) throw notFound();
+  if (!shop) throw new AppError('NOT_FOUND');
   if (input.shopListingId) {
     const listing = await tx.shopListing.findUnique({ where: { id: input.shopListingId } });
-    if (!listing) throw notFound();
-    if (listing.shopId !== shop.id) throw invalid('平台店铺不属于本次店铺');
-    if (listing.availability !== 'AVAILABLE') throw new ApiError(409, 'OFFER_NOT_SELECTABLE', '该平台店铺当前不可选');
+    if (!listing) throw new AppError('NOT_FOUND');
+    if (listing.shopId !== shop.id) throw new AppError('VALIDATION_ERROR');
+    if (listing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
   }
   const dishes = await tx.dish.findMany({ where: { id: { in: input.dishIds } } });
-  if (dishes.length !== input.dishIds.length) throw notFound();
-  if (dishes.some(d => d.shopId !== shop.id)) throw invalid('本次菜品必须属于同一家店');
+  if (dishes.length !== input.dishIds.length) throw new AppError('NOT_FOUND');
+  if (dishes.some(d => d.shopId !== shop.id)) throw new AppError('VALIDATION_ERROR');
   const row = await tx.record.create({
     data: {
       userId, requestId: input.requestId, shopId: shop.id, shopListingId: input.shopListingId,
@@ -77,19 +80,30 @@ export async function writeSelection(tx: Prisma.TransactionClient, userId: strin
 }
 
 /** B's outer transaction can use this for whole-transaction retries and unique-key recovery. */
-export async function selectionTransaction<T>(db: PrismaClient, operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await db.$transaction(operation, { maxWait: 5000, timeout: 5000 });
-    } catch (error) {
-      const retryable = error instanceof Prisma.PrismaClientKnownRequestError
-        && ['P2002', 'P1008', 'P2028', 'P2034'].includes(error.code);
-      if (!retryable) throw error;
-      if (attempt >= 3) throw new ApiError(503, 'DATABASE_BUSY', '数据库繁忙，请稍后使用同一请求标识重试');
-      await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)));
-    }
-  }
-}
+export const selectionTransaction = runSqliteWriteTransaction;
+
+export const selectionRecords: SelectionRecords = {
+  async findByRequestId(tx, userId, requestId) {
+    const row = await tx.record.findUnique({ where: { userId_requestId: { userId, requestId } }, include });
+    return row ? { record: recordDTO(row), deletedAt: row.deletedAt } : null;
+  },
+  async createSelected(tx, input) {
+    return (await writeSelection(tx, input.userId, {
+      requestId: input.requestId, shopId: input.shop.id,
+      shopListingId: input.shopListing?.id ?? null, dishIds: input.dishIds,
+    }, input.now)).record;
+  },
+};
+
+export const loadRecommendationHistory: RecommendationHistoryLoader = async ({ tx, userId, now }) => {
+  const rows = await tx.record.findMany({ where: { userId, deletedAt: null, useForRecommendation: true, occurredAt: { lte: now } }, include });
+  return rows.map(row => ({
+    id: row.id, userId, shopId: row.shopId, dishId: null,
+    dishIds: row.dishes.map(d => d.dishId), kind: row.kind as RecordKind,
+    source: row.source as 'USER_ACTION' | 'MOCK_HISTORY', occurredAt: row.occurredAt,
+    deletedAt: null, useForRecommendation: true,
+  }));
+};
 
 export function createRecordsService(db: PrismaClient) {
   return {
@@ -127,10 +141,10 @@ export function createRecordsService(db: PrismaClient) {
     async patch(userId: string, id: string, patch: { reason?: string | null; useForRecommendation?: boolean }) {
       if (!Object.keys(patch).length || Object.keys(patch).some(k => !['reason', 'useForRecommendation'].includes(k))
         || (patch.reason !== undefined && patch.reason !== null && (typeof patch.reason !== 'string' || [...patch.reason].length > 200))
-        || (patch.useForRecommendation !== undefined && typeof patch.useForRecommendation !== 'boolean')) throw invalid('无效的记录修改');
+        || (patch.useForRecommendation !== undefined && typeof patch.useForRecommendation !== 'boolean')) throw new AppError('VALIDATION_ERROR');
       return db.$transaction(async tx => {
         const result = await tx.record.updateMany({ where: { id, userId, deletedAt: null }, data: patch });
-        if (!result.count) throw notFound();
+        if (!result.count) throw new AppError('NOT_FOUND');
         return recordDTO(await tx.record.findFirstOrThrow({ where: { id, userId, deletedAt: null }, include }));
       });
     },
@@ -138,7 +152,7 @@ export function createRecordsService(db: PrismaClient) {
     async remove(userId: string, id: string) {
       await db.$transaction(async tx => {
         const row = await tx.record.findFirst({ where: { id, userId } });
-        if (!row) throw notFound();
+        if (!row) throw new AppError('NOT_FOUND');
         if (!row.deletedAt) await tx.record.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: new Date() } });
       });
     },

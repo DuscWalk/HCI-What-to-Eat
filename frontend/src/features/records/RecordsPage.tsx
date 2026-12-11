@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { dateLabel, labels, request, type MemoryRecord, type Page, type RecordKind, type ShopHistory } from './records.api';
+import { ensureSession } from '../../api/http';
+import './records.css';
 
 function Pagination({ page, total, size, change }: { page: number; total: number; size: number; change: (page: number) => void }) {
   if (total <= size) return null;
@@ -24,7 +26,7 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
     setBusy(true); setError('');
     try {
       if (deleting) await request(`/records/${record.id}`, { method: 'DELETE' });
-      else await request(`/records/${record.id}`, { method: 'PATCH', body: JSON.stringify({ reason: reason || null, useForRecommendation: use }) });
+      else await request(`/records/${record.id}`, { method: 'PATCH', body: { reason: reason || null, useForRecommendation: use } });
       saved(); close();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -101,7 +103,7 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
   useEffect(() => {
     let ignore = false;
     setError('');
-    request('/session', { method: 'POST', body: '{}' }).then(() => { if (!ignore) setReady(true); })
+    ensureSession().then(() => { if (!ignore) setReady(true); })
       .catch(e => { if (!ignore) setError(e.message); });
     return () => { ignore = true; };
   }, [retry]);
@@ -118,9 +120,8 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
     return () => { ignore = true; };
   }, [ready, kind, page, revision]);
   function refresh() { setNotice('已更新'); setRevision(r => r + 1); }
-  return <div className="app-shell">
-    <header className="site-header"><a href="#records" className="brand"><span className="brand-mark" aria-hidden="true">食</span>今天吃什么</a></header>
-    <main id="records">
+  return <div className="records-view">
+    <section id="records">
       <section className="page-heading"><h1>我的记录</h1></section>
       <section className="records-section" aria-labelledby="records-heading">
         <div className="section-heading"><h2 id="records-heading">历史店铺</h2><span>{data ? `${data.total} 家店` : ''}</span></div>
@@ -138,6 +139,6 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
           <Pagination page={page} total={data.total} size={10} change={p => { setPage(p); setOpen(null); }} />
         </>}
       </section>
-    </main>
+    </section>
   </div>;
 }
