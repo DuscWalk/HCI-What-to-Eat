@@ -87,7 +87,7 @@ it('clears all candidates, resets dish buttons and disables checkout while leavi
   fireEvent.click(screen.getByRole('button', { name: '候选购物车，2道菜' }));
   const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
   fireEvent.click(panel.getByRole('button', { name: '全部删除' }));
-  expect(panel.getByRole('heading', { name: '先放几道喜欢的' })).toBeVisible();
+  expect(panel.getByRole('heading', { name: '暂无候选' })).toBeVisible();
   expect(panel.queryAllByRole('article')).toHaveLength(0);
   expect(panel.getByRole('button', { name: '全部删除' })).toBeDisabled();
   expect(panel.getByRole('button', { name: '去下单' })).toBeDisabled();

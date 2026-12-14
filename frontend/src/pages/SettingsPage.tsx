@@ -1,6 +1,5 @@
 import {
   Ban,
-  CircleAlert,
   HeartPulse,
   History,
   Info,
@@ -13,7 +12,7 @@ import {
   TriangleAlert,
   Utensils,
 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   ApiError,
   clearCandidates,
@@ -26,7 +25,8 @@ import { requestMessage } from '../requestMessage';
 import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
 import { TagEditor } from '../components/TagEditor';
-import { Toast, type ToastState, type ToastTone } from '../components/Toast';
+import { Toast, useToast, type ToastTone } from '../components/Toast';
+import { PageHeader } from '../components/PageHeader';
 
 const tastePresets = ['清淡', '香辣', '酸辣', '重口', '健康', '甜口'];
 const avoidPresets = ['香菜', '葱蒜', '辣椒', '海鲜', '牛羊肉'];
@@ -352,14 +352,7 @@ function SettingsPanel({
 export function SettingsPage() {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const toastSeq = useRef(0);
-
-  const notify = useCallback((tone: ToastTone, text: string) => {
-    toastSeq.current += 1;
-    setToast({ id: toastSeq.current, tone, text });
-  }, []);
-  const dismissToast = useCallback(() => setToast(null), []);
+  const { toast, notify, dismiss: dismissToast } = useToast();
 
   useEffect(() => {
     let ignore = false;
@@ -373,35 +366,14 @@ export function SettingsPage() {
   return (
     <>
       <div className="page-content">
-        <header className="page-hero">
-          <h1>个性化</h1>
-          <p className="page-note">改动即时保存</p>
-        </header>
+        <PageHeader title="个性化" actions={<span className="page-note">改动即时保存</span>} />
 
         {screen.kind === 'loading' && (
-          <>
-            <p className="sr-only" role="status">正在加载设置…</p>
-            <div className="skeleton-stack" aria-hidden="true">
-              <div className="skeleton-card">
-                <span className="sk-line w40" />
-                <span className="sk-line w70" />
-              </div>
-              <div className="skeleton-card">
-                <span className="sk-line w20" />
-                <span className="sk-line w100" />
-                <span className="sk-line w70" />
-              </div>
-              <div className="skeleton-card">
-                <span className="sk-line w20" />
-                <span className="sk-line w100" />
-              </div>
-            </div>
-          </>
+          <div className="state-panel" role="status">正在加载设置…</div>
         )}
 
         {screen.kind === 'error' && (
-          <div className="state-card" data-tone="error">
-            <span className="state-icon" aria-hidden="true"><CircleAlert size={22} /></span>
+          <div className="state-panel" data-tone="error">
             <h2>设置暂时没加载出来</h2>
             <p role="alert">加载设置失败。{screen.message}</p>
             <button className="button button-primary" type="button" onClick={() => {

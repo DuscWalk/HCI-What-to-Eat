@@ -8,11 +8,13 @@ export function SegmentedControl<T extends SegmentValue>({
   value,
   options,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: T;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   const index = options.findIndex((option) => option.value === value);
   const style = {
@@ -33,6 +35,7 @@ export function SegmentedControl<T extends SegmentValue>({
           key={String(option.value)}
           type="button"
           aria-pressed={option.value === value}
+          disabled={disabled}
           onClick={() => {
             if (option.value !== value) onChange(option.value);
           }}
@@ -50,12 +53,14 @@ export function SettingToggle({
   checked,
   icon,
   onChange,
+  disabled = false,
 }: {
   title: string;
   description?: string;
   checked: boolean;
   icon?: ReactNode;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
@@ -72,6 +77,7 @@ export function SettingToggle({
           type="checkbox"
           role="switch"
           checked={checked}
+          disabled={disabled}
           aria-describedby={description ? hintId : undefined}
           onChange={(event) => onChange(event.target.checked)}
         />
