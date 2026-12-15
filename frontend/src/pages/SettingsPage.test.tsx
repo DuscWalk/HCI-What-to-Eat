@@ -78,7 +78,7 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('heading', { name: '口味偏好' })).toBeVisible();
     expect(fetch.mock.calls).toStrictEqual([['/api/v1/me/settings', { method: 'GET', credentials: 'include' }]]);
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好', '数据授权', expect.stringMatching(/^更多设置/)]);
+      .toEqual(['口味偏好', '数据授权', '更多设置']);
     for (const tag of ['家常', '清淡', '香辣', '酸辣', '甜口']) {
       expect(slider(tag)).toHaveValue('50');
       expect(slider(tag)).toHaveAttribute('aria-valuetext', '默认强度，50');
@@ -94,7 +94,7 @@ describe('SettingsPage', () => {
     expect(screen.getByText('改动即时保存')).toBeVisible();
 
     expect(moreToggle()).toHaveAttribute('aria-expanded', 'false');
-    expect(moreToggle()).toHaveTextContent('自动弹出 不自动 · 候选上限 5');
+    expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     expect(screen.queryByRole('switch', { name: '显示随机挑选按钮' })).not.toBeInTheDocument();
     fireEvent.click(moreToggle());
     expect(button('不自动')).toHaveAttribute('aria-pressed', 'true');
@@ -118,7 +118,6 @@ describe('SettingsPage', () => {
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '增加推荐，100');
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，0');
     expect(legend()).toContain('香辣0%');
-    expect(moreToggle()).toHaveTextContent('自动弹出 73 秒');
     fireEvent.click(moreToggle());
     expect(customSeconds()).toHaveValue('73');
     expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'GET']);
@@ -249,7 +248,8 @@ describe('SettingsPage', () => {
     fireEvent.change(customSeconds(), { target: { value: ' 125 ' } });
     fireEvent.click(button('保存秒数'));
     await waitFor(() => expect(customSeconds()).toHaveValue('125'));
-    expect(moreToggle()).toHaveTextContent('自动弹出 125 秒');
+    expect(screen.getByText('125 秒')).toBeVisible();
+    expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     fireEvent.click(button('不自动'));
     await waitFor(() => expect(button('不自动')).toHaveAttribute('aria-pressed', 'true'));
     expectPatches(fetch,
@@ -286,7 +286,6 @@ describe('SettingsPage', () => {
     const next = limit === 1 ? 2 : 19;
     fireEvent.click(limit === 1 ? higher : lower);
     await waitFor(() => expect(currentLimit()).toHaveTextContent(String(next)));
-    expect(moreToggle()).toHaveTextContent(`候选上限 ${next}`);
     expectPatches(fetch, { settings: { candidateLimit: next } });
   });
 

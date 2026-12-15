@@ -558,18 +558,30 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   pointer-events: auto;
 }
 
-/* ==================================================================}
+/* =========================================================================
+   更多设置（折叠）
+   ========================================================================= */
+
+.more-heading { font-size: inherit; }
+
+.more-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+
 
 .more-title {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--ink-strong);
   font-size: 16px;
   font-weight: 750;
-}
-
-.more-summary {
-  color: var(--ink-muted);
-  font-size: 12.5px;
-  font-weight: 500;
 }
 
 .more-chevron {

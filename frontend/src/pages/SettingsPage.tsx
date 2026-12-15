@@ -307,10 +307,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
           onClick={() => setOpen(!open)}
         >
           <span className="card-icon" aria-hidden="true"><SlidersHorizontal size={17} /></span>
-          <span className="more-copy">
-            <span className="more-title" id={headingId}>更多设置</span>
-            <span className="more-summary">自动弹出 {popupSummary(popupSeconds)} · 候选上限 {settings.candidateLimit}</span>
-          </span>
+          <span className="more-title" id={headingId}>更多设置</span>
           <ChevronDown className="more-chevron" size={18} aria-hidden="true" />
         </button>
       </h2>
