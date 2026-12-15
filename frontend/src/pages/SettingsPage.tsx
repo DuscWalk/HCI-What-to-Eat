@@ -4,7 +4,6 @@ import {
   History,
   Info,
   Lock,
-  Plus,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
@@ -12,7 +11,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   ApiError,
   clearCandidates,
@@ -25,54 +24,219 @@ import { requestMessage } from '../requestMessage';
 import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
 import { TagInput } from '../components/TagInput';
+import { TasteDonut } from '../components/TasteDonut';
 import { Toast, useToast, type ToastTone } from '../components/Toast';
 import { PageHeader } from '../components/PageHeader';
 
 const tastePresets = ['清淡', '香辣', '酸辣', '重口', '健康', '甜口'];
-const avoidPresets = ['香菜', '葱蒜', '辣椒', '海鲜', '牛羊肉'];
 const MAX_TAGS = 20;
 const popupOptions: readonly (number | null)[] = [null, 20, 60, 180];
 const popupLabels = new Map<number | null, string>([[null, '不自动'], [20, '20 秒'], [60, '1 分钟'], [180, '3 分钟']]);
 
-type TasteLevel = 'more' | 'normal' | 'less';
-const levelLabels: Record<TasteLevel, string> = { more: '多来点', normal: '默认', less: '少来点' };
-
 type Preferences = SettingsDTO['preferences'];
+type Weights = Preferences['tasteWeights'];
 type Screen = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: SettingsDTO };
 type ActionLabels = { pending: string; success: string; failure: string; clearing?: boolean };
 type Save = (patch: SettingsPatchInput) => Promise<boolean>;
+
+const DEFAULT_WEIGHT = 50;
+const NEW_TASTE_WEIGHT = 80;
+const COMMIT_DELAY_MS = 700;
 
 function popupSummary(seconds: number | null) {
   return popupLabels.get(seconds) ?? `${seconds} 秒`;
 }
 
-function levelOf(preferences: Preferences, tag: string): TasteLevel {
-  if (preferences.tasteTags.includes(tag)) return 'more';
-  if (preferences.lessTasteTags.includes(tag)) return 'less';
-  return 'normal';
+export function strengthLabel(weight: number) {
+  if (weight > DEFAULT_WEIGHT) return '增加推荐';
+  if (weight < DEFAULT_WEIGHT) return '减少推荐';
+  return '默认强度';
 }
 
-function tasteSummary({ preferences, consents }: SettingsDTO) {
-  if (!consents.taste) return '已关闭，暂不参与推荐';
-  const parts = [
-    preferences.tasteTags.length ? `多来点 ${preferences.tasteTags.join('、')}` : '',
-    preferences.lessTasteTags.length ? `少来点 ${preferences.lessTasteTags.join('、')}` : '',
-    preferences.avoidTags.length ? `不吃 ${preferences.avoidTags.join('、')}` : '',
-  ].filter(Boolean);
-  return parts.length ? parts.join(' · ') : '还没设置口味和忌口';
+/** Sliders move freely; only a drag passing close to the middle settles on the default, so it is easy to find again. */
+const DEFAULT_DETENT = 3;
+const KEY_STEP = 5;
+const keySteps: Record<string, number> = { ArrowRight: KEY_STEP, ArrowUp: KEY_STEP, ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP };
+
+/** Presets at the default need no entry; custom tastes keep theirs so they stay listed. */
+function normalizeWeights(weights: Weights): Weights {
+  return Object.fromEntries(Object.entries(weights)
+    .filter(([tag, weight]) => !tastePresets.includes(tag) || weight !== DEFAULT_WEIGHT));
 }
 
-const sameTags = (a: string[], b: string[]) => a.length === b.length && a.every((tag, index) => tag === b[index]);
+function sameWeights(a: Weights, b: Weights) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
 
-/** What recommendations use right now; each data source sits next to its own consent. */
-function SourcesCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: Save; onOpenRecords?: () => void }) {
+function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: boolean }) {
+  const { preferences, consents } = data;
+  const [draft, setDraft] = useState<Weights | null>(null);
+  const [commitRequested, setCommitRequested] = useState(false);
+  const [returnFocus, setReturnFocus] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const sliders = useRef(new Map<string, HTMLInputElement>());
+  const dragging = useRef<string | null>(null);
+  const distributionHeading = useId();
+  const adjustHeading = useId();
+  const view = draft ?? preferences.tasteWeights;
+  const tastes = [...tastePresets, ...Object.keys(view).filter((tag) => !tastePresets.includes(tag))];
+  const weightOf = (tag: string) => view[tag] ?? DEFAULT_WEIGHT;
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  useEffect(() => {
+    // Save once the user lets go (or pauses with the keyboard), and never while another write is running.
+    if (!commitRequested || busy) return;
+    setCommitRequested(false);
+    if (!draft) return;
+    const next = normalizeWeights(draft);
+    if (sameWeights(next, preferences.tasteWeights)) {
+      setDraft(null);
+      return;
+    }
+    const focused = [...sliders.current].find(([, node]) => node === document.activeElement)?.[0] ?? null;
+    void save({ preferences: { tasteWeights: next } }).then(() => {
+      // Success adopts the server copy; failure snaps back to it. Never keep the optimistic draft.
+      setDraft(null);
+      setReturnFocus(focused);
+    });
+  }, [commitRequested, busy, draft, preferences.tasteWeights, save]);
+
+  useEffect(() => {
+    // The fieldset disables the slider while saving; hand focus back once it is usable again.
+    if (busy || !returnFocus) return;
+    sliders.current.get(returnFocus)?.focus();
+    setReturnFocus(null);
+  }, [busy, returnFocus]);
+
+  function change(tag: string, value: number) {
+    const weight = dragging.current === tag && Math.abs(value - DEFAULT_WEIGHT) <= DEFAULT_DETENT
+      ? DEFAULT_WEIGHT : Math.min(100, Math.max(0, value));
+    setDraft({ ...view, [tag]: weight });
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
+  }
+
+  function commitNow() {
+    window.clearTimeout(timer.current);
+    setCommitRequested(true);
+  }
+
+  function removeCustom(tag: string) {
+    const { [tag]: _removed, ...rest } = preferences.tasteWeights;
+    void save({ preferences: { tasteWeights: rest } });
+  }
+
+  return (
+    <SettingsCard title="口味偏好" icon={<Utensils size={17} />}>
+      {!consents.taste && (
+        <div className="consent-hint">
+          <Lock size={14} aria-hidden="true" />
+          <p>推荐暂不使用你的口味偏好</p>
+          <button
+            className="button button-ghost button-small"
+            type="button"
+            onClick={() => { void save({ consents: { taste: true } }); }}
+          >
+            开启授权
+          </button>
+        </div>
+      )}
+
+      <div className="pref-section" role="group" aria-labelledby={distributionHeading}>
+        <div className="pref-head">
+          <h3 id={distributionHeading}>口味偏好分布</h3>
+          <p>推荐会按这个比例偏向你</p>
+        </div>
+        <TasteDonut
+          presets={tastePresets}
+          tastes={tastes.map((name) => ({ name, weight: weightOf(name),
+            saved: preferences.tasteWeights[name] ?? DEFAULT_WEIGHT }))}
+        />
+      </div>
+
+      <div className="pref-section" role="group" aria-labelledby={adjustHeading}>
+        <div className="pref-head">
+          <h3 id={adjustHeading}>口味偏好调节</h3>
+          <p>左右拖动，调整推荐强度</p>
+        </div>
+        <ul className="taste-sliders">
+          {tastes.map((tag) => {
+            const weight = weightOf(tag);
+            const label = strengthLabel(weight);
+            const custom = !tastePresets.includes(tag);
+            return (
+              <li
+                key={tag}
+                className="taste-slider"
+                data-strength={weight > DEFAULT_WEIGHT ? 'more' : weight < DEFAULT_WEIGHT ? 'less' : 'default'}
+                style={{ '--weight': `${weight}%` } as CSSProperties}
+              >
+                <span className="taste-slider-fill" aria-hidden="true" />
+                <span className="taste-slider-name" aria-hidden="true">{tag}</span>
+                <span className="taste-slider-level" aria-hidden="true">{label}</span>
+                <input
+                  ref={(node) => {
+                    if (node) sliders.current.set(tag, node);
+                    else sliders.current.delete(tag);
+                  }}
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={weight}
+                  aria-label={`${tag}的推荐强度`}
+                  aria-valuetext={`${label}，${weight}`}
+                  onChange={(event) => change(tag, Number(event.target.value))}
+                  onKeyDown={(event) => {
+                    // One step of 1 is too fine for the keyboard; arrows move by 5, Home/End stay native.
+                    const step = keySteps[event.key];
+                    if (step === undefined) return;
+                    event.preventDefault();
+                    change(tag, weight + step);
+                  }}
+                  onPointerDown={() => { dragging.current = tag; }}
+                  onPointerUp={() => { dragging.current = null; commitNow(); }}
+                  onPointerCancel={() => { dragging.current = null; commitNow(); }}
+                  onBlur={() => { if (draft) commitNow(); }}
+                />
+                {custom && (
+                  <button
+                    className="taste-slider-remove"
+                    type="button"
+                    aria-label={`移除口味 ${tag}`}
+                    onClick={() => removeCustom(tag)}
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <TagInput
+          label="添加口味"
+          placeholder="调节更多口味，例如 麻辣"
+          isTaken={(tag) => tastes.includes(tag)}
+          fullMessage={Object.keys(normalizeWeights(preferences.tasteWeights)).length >= MAX_TAGS
+            ? `最多调节 ${MAX_TAGS} 个口味，请先把一个调回默认或移除。` : null}
+          onAdd={(tag) => save({ preferences: { tasteWeights: { ...preferences.tasteWeights, [tag]: NEW_TASTE_WEIGHT } } })}
+        />
+      </div>
+    </SettingsCard>
+  );
+}
+
+/** Consents stay at the bottom: they gate the data above but are not the page's subject. */
+function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: Save; onOpenRecords?: () => void }) {
   const { consents } = data;
   return (
-    <SettingsCard title="推荐会参考" icon={<ShieldCheck size={17} />} tone="green">
-      <div className="toggle-list sources-list">
+    <SettingsCard title="数据授权" icon={<ShieldCheck size={17} />} tone="green">
+      <div className="toggle-list">
         <SettingToggle
-          title="口味和忌口"
-          description={tasteSummary(data)}
+          title="口味偏好"
+          description={consents.taste ? '推荐按上面的口味偏好排序' : '已关闭，暂不参与推荐'}
           checked={consents.taste}
           icon={<Utensils size={16} />}
           onChange={(taste) => { void save({ consents: { taste } }); }}
@@ -99,171 +263,6 @@ function SourcesCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
         <Info size={15} aria-hidden="true" />
         <span>关闭后不删除数据，仅停止用于推荐</span>
       </p>
-    </SettingsCard>
-  );
-}
-
-function TasteCard({ data, save, busy, notify }: {
-  data: SettingsDTO; save: Save; busy: boolean; notify: (tone: ToastTone, text: string) => void;
-}) {
-  const { preferences, consents } = data;
-  const [openTaste, setOpenTaste] = useState<string | null>(null);
-  const [returnFocus, setReturnFocus] = useState<string | null>(null);
-  const rowButtons = useRef(new Map<string, HTMLButtonElement>());
-  const tasteHeading = useId();
-  const avoidHeading = useId();
-  const panelId = useId();
-  const customTastes = [...preferences.tasteTags, ...preferences.lessTasteTags].filter((tag) => !tastePresets.includes(tag));
-  const tastes = [...tastePresets, ...customTastes];
-  const suggestions = avoidPresets.filter((tag) => !preferences.avoidTags.includes(tag));
-
-  useEffect(() => {
-    // The fieldset disables every control while saving; give focus back to the row once it is usable.
-    if (busy || !returnFocus) return;
-    rowButtons.current.get(returnFocus)?.focus();
-    setReturnFocus(null);
-  }, [busy, returnFocus]);
-
-  async function setLevel(tag: string, level: TasteLevel) {
-    const more = preferences.tasteTags.filter((item) => item !== tag);
-    const less = preferences.lessTasteTags.filter((item) => item !== tag);
-    if (level === 'more') more.push(tag);
-    if (level === 'less') less.push(tag);
-    if (more.length > MAX_TAGS || less.length > MAX_TAGS) {
-      notify('error', `每一档最多 ${MAX_TAGS} 个口味，请先调回默认几个。`);
-      return;
-    }
-    // Send only the lists that changed: the server never has to merge a stale copy of the other one.
-    const patch: Partial<Preferences> = {};
-    if (!sameTags(more, preferences.tasteTags)) patch.tasteTags = more;
-    if (!sameTags(less, preferences.lessTasteTags)) patch.lessTasteTags = less;
-    if (await save({ preferences: patch })) {
-      setOpenTaste(null);
-      // A custom taste set back to 默认 is removed, so its row is gone.
-      setReturnFocus(level !== 'normal' || tastePresets.includes(tag) ? tag : null);
-    }
-  }
-
-  return (
-    <SettingsCard title="口味和忌口" icon={<Utensils size={17} />}>
-      {!consents.taste && (
-        <div className="consent-hint">
-          <Lock size={14} aria-hidden="true" />
-          <p>推荐暂不使用口味和忌口</p>
-          <button
-            className="button button-ghost button-small"
-            type="button"
-            onClick={() => { void save({ consents: { taste: true } }); }}
-          >
-            开启授权
-          </button>
-        </div>
-      )}
-
-      <div className="pref-section" role="group" aria-labelledby={tasteHeading}>
-        <div className="pref-head">
-          <h3 id={tasteHeading}>口味</h3>
-          <p>多来点的排前面，少来点的排后面</p>
-        </div>
-        <ul className="taste-grid">
-          {tastes.map((tag) => {
-            const level = levelOf(preferences, tag);
-            const open = openTaste === tag;
-            const custom = !tastePresets.includes(tag);
-            return [
-              <li key={tag}>
-                <button
-                  ref={(node) => {
-                    if (node) rowButtons.current.set(tag, node);
-                    else rowButtons.current.delete(tag);
-                  }}
-                  className="taste-row"
-                  data-level={level}
-                  type="button"
-                  aria-label={`${tag}，当前${levelLabels[level]}`}
-                  aria-expanded={open}
-                  aria-controls={open ? panelId : undefined}
-                  onClick={() => setOpenTaste(open ? null : tag)}
-                >
-                  <span className="taste-fill" aria-hidden="true" />
-                  <span className="taste-name">{tag}</span>
-                  <span className="taste-level">{levelLabels[level]}</span>
-                  <ChevronDown className="taste-chevron" size={14} aria-hidden="true" />
-                </button>
-              </li>,
-              open && (
-                <li key={`${tag}-panel`} className="taste-panel" id={panelId}>
-                  <SegmentedControl<TasteLevel>
-                    label={`${tag}的档位`}
-                    value={level}
-                    options={[
-                      { value: 'more', label: '多来点' },
-                      { value: 'normal', label: custom ? '移除' : '默认' },
-                      { value: 'less', label: '少来点' },
-                    ]}
-                    onChange={(next) => { void setLevel(tag, next); }}
-                  />
-                </li>
-              ),
-            ];
-          })}
-        </ul>
-        <TagInput
-          label="添加口味"
-          placeholder="其他口味，添加后多来点"
-          isTaken={(tag) => tastes.includes(tag)}
-          fullMessage={preferences.tasteTags.length >= MAX_TAGS ? `最多 ${MAX_TAGS} 个多来点的口味，请先调回一个。` : null}
-          onAdd={(tag) => save({ preferences: { tasteTags: [...preferences.tasteTags, tag] } })}
-        />
-      </div>
-
-      <div className="pref-section" role="group" aria-labelledby={avoidHeading}>
-        <div className="pref-head">
-          <h3 id={avoidHeading}>不吃</h3>
-          <p>含这些食材的菜不会推荐</p>
-        </div>
-        {preferences.avoidTags.length > 0 && (
-          <ul className="avoid-list">
-            {preferences.avoidTags.map((tag) => (
-              <li key={tag}>
-                <button
-                  className="chip chip--avoid"
-                  type="button"
-                  aria-label={`移除忌口 ${tag}`}
-                  onClick={() => { void save({ preferences: { avoidTags: preferences.avoidTags.filter((item) => item !== tag) } }); }}
-                >
-                  {tag}
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <TagInput
-          label="添加忌口"
-          placeholder="添加不吃的食材"
-          isTaken={(tag) => preferences.avoidTags.includes(tag)}
-          fullMessage={preferences.avoidTags.length >= MAX_TAGS ? `最多 ${MAX_TAGS} 项忌口，请先移除一项。` : null}
-          onAdd={(tag) => save({ preferences: { avoidTags: [...preferences.avoidTags, tag] } })}
-        />
-        {suggestions.length > 0 && preferences.avoidTags.length < MAX_TAGS && (
-          <div className="avoid-suggest">
-            <span>常见</span>
-            {suggestions.map((tag) => (
-              <button
-                key={tag}
-                className="chip chip--suggest"
-                type="button"
-                aria-label={`添加忌口 ${tag}`}
-                onClick={() => { void save({ preferences: { avoidTags: [...preferences.avoidTags, tag] } }); }}
-              >
-                <Plus size={13} aria-hidden="true" />
-                {tag}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
     </SettingsCard>
   );
 }
@@ -500,8 +499,8 @@ function SettingsPanel({
 
   return (
     <fieldset className="settings-form" aria-label="个性化设置" disabled={busy}>
-      <SourcesCard data={data} save={save} onOpenRecords={onOpenRecords} />
-      <TasteCard data={data} save={save} busy={busy} notify={notify} />
+      <TasteCard data={data} save={save} busy={busy} />
+      <ConsentCard data={data} save={save} onOpenRecords={onOpenRecords} />
       <MoreSettingsCard data={data} save={save} runAction={runAction} />
     </fieldset>
   );

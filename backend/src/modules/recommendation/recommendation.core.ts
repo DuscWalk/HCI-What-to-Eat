@@ -1,6 +1,6 @@
 import { resolveDishOffers, type CatalogEntry } from '../catalog/index.js';
 import { compareText } from '../catalog/offers.js';
-import type { TrustedProfileContext } from '../profile/index.js';
+import { DEFAULT_TASTE_WEIGHT, type TrustedProfileContext } from '../profile/index.js';
 import type { Conditions } from './recommendation.schemas.js';
 import { DEFAULT_RECOMMENDATION_POLICY, validatePolicy } from './recommendation.policy.js';
 import type {
@@ -10,11 +10,19 @@ import type {
 import { qualityScore } from './quality.js';
 export { qualityScore } from './quality.js';
 
-export function mergeConditions(requested: Conditions, context: TrustedProfileContext): Conditions {
-  // Never access saved preference values when taste consent is disabled.
-  const preferences = context.consents.taste ? context.authorizedPreferences : { tasteTags: [], lessTasteTags: [], avoidTags: [] };
-  return { ...requested, tasteTags: requested.tasteTags ?? [...preferences.tasteTags],
-    avoidTags: [...new Set([...preferences.avoidTags, ...(requested.avoidTags ?? [])])] };
+/**
+ * An explicit taste choice for this request counts one point per matching taste and replaces saved weights.
+ * Otherwise each saved weight adds (weight − 50) / 50: 100 → +1, 50 → 0, 0 → −1.
+ */
+function tasteScorer(conditions: Conditions, context: TrustedProfileContext) {
+  const requested = conditions.tasteTags;
+  if (requested !== undefined) {
+    return (dish: CatalogEntry['dish']) => requested.filter((tag) => dish.tasteTags?.includes(tag)).length;
+  }
+  if (!context.consents.taste) return () => 0;
+  const weights = context.authorizedPreferences.tasteWeights;
+  return (dish: CatalogEntry['dish']) => [...new Set(dish.tasteTags ?? [])].reduce((score, tag) =>
+    score + (Object.hasOwn(weights, tag) ? weights[tag]! - DEFAULT_TASTE_WEIGHT : 0) / DEFAULT_TASTE_WEIGHT, 0);
 }
 
 function usableHistory(context: RecommendationContext, now: Date): RecommendationHistoryRecord[] {
@@ -60,10 +68,7 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
   if (context.consents.history && context.records === undefined) throw new Error('Authorized history was not loaded.');
   const diagnostics: RecommendationComputation['diagnostics'] = [];
   const history = usableHistory(context, now);
-  // Saved 少来点 tastes only demote dishes, and only with taste consent.
-  const lessTasteTags = context.consents.taste ? context.authorizedPreferences.lessTasteTags : [];
-  const countTastes = (dish: CatalogEntry['dish'], tags: readonly string[]) =>
-    tags.filter((tag) => dish.tasteTags?.includes(tag)).length;
+  const tasteScore = tasteScorer(conditions, context);
   const candidates: Candidate[] = [];
   const seenDishes = new Set<string>();
   for (const entry of catalog) {
@@ -91,7 +96,7 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
       lowestComparableOfferId: resolved.lowestComparableOfferId };
     candidates.push({ entry, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
       lowestMatchingOfferId: resolved.lowestMatchingOfferId },
-      tasteMatches: countTastes(entry.dish, conditions.tasteTags ?? []) - countTastes(entry.dish, lessTasteTags),
+      tasteMatches: tasteScore(entry.dish),
       reliable, canTryNewDish, isNewShop: context.consents.history && context.records !== undefined && !shopHistory.length,
       quality: null });
   }

@@ -17,7 +17,7 @@ it('retries bootstrap and switches between settings and real records', async () 
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls[0][0]).toBe('/api/v1/session');
   fireEvent.click(screen.getByRole('button', { name: '重试会话' }));
-  expect(await screen.findByRole('heading', { name: '推荐会参考' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '口味偏好' })).toBeVisible();
   expect(fetch.mock.calls.map(([path]) => path).slice(0, 3)).toEqual(['/api/v1/session', '/api/v1/session', '/api/v1/me/settings']);
   expect(screen.getByLabelText('匿名会话已连接')).toBeVisible();
   expect(screen.getByRole('heading', { name: '个性化' })).toBeVisible();
@@ -29,7 +29,7 @@ it('retries bootstrap and switches between settings and real records', async () 
   expect(await screen.findByText('暂无记录')).toBeVisible();
   expect(screen.queryByText('模块 C · 记录与记忆')).not.toBeInTheDocument();
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));
-  expect(screen.getByRole('heading', { name: '推荐会参考' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: '口味偏好' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '去记录页修正' }));
   expect(nav.getByRole('button', { name: '记录' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));

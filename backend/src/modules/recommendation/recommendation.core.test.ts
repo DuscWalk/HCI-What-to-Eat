@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { makeContext, makeEntry, makeHistory, fixtureId, RECOMMENDATION_NOW as now } from '../../testing/recommendation.js';
-import { computeRecommendation, mergeConditions, qualityScore, recommend } from './recommendation.core.js';
+import { computeRecommendation, qualityScore, recommend } from './recommendation.core.js';
 import { DEFAULT_QUALITY_WEIGHTS, DEFAULT_RECOMMENDATION_POLICY } from './recommendation.policy.js';
 import type { Conditions } from './recommendation.schemas.js';
 import type { RecommendationContext, RecommendInput } from './recommendation.types.js';
@@ -12,25 +12,15 @@ function withHistory(records: ReturnType<typeof makeHistory>[]): RecommendationC
   return makeContext({ consents: { taste: false, history: true, healthGoal: false }, records });
 }
 
-describe('effective request conditions', () => {
-  test('uses only authorized saved tastes, and an explicit empty request clears them', () => {
-    const context = makeContext({ consents: { history: false, taste: true, healthGoal: false },
-      authorizedPreferences: { tasteTags: ['辣'], lessTasteTags: [], avoidTags: ['花生'] } });
-    expect(mergeConditions({}, context)).toMatchObject({ tasteTags: ['辣'], avoidTags: ['花生'] });
-    expect(mergeConditions({ tasteTags: [] }, context).tasteTags).toEqual([]);
-    expect(mergeConditions({ tasteTags: ['清淡'] }, context).tasteTags).toEqual(['清淡']);
-    expect(mergeConditions({ avoidTags: ['虾', '花生'] }, context).avoidTags).toEqual(['花生', '虾']);
-  });
-  test('does not read unauthorized preferences, while keeping this-request input', () => {
+describe('saved preferences', () => {
+  test('are never read without taste consent, while this-request conditions still apply', () => {
     const context = makeContext();
     Object.defineProperty(context, 'authorizedPreferences', { get() { throw new Error('unauthorized preference access'); } });
-    expect(mergeConditions({ tasteTags: ['清淡'], avoidTags: ['虾'] }, context))
-      .toMatchObject({ tasteTags: ['清淡'], avoidTags: ['虾'] });
-  });
-  test('retains all 40 effective avoid tags rather than reapplying the 20-tag request limit', () => {
-    const context = makeContext({ consents: { history: false, taste: true, healthGoal: false },
-      authorizedPreferences: { tasteTags: [], lessTasteTags: [], avoidTags: Array.from({ length: 20 }, (_, i) => `saved${i}`) } });
-    expect(mergeConditions({ avoidTags: Array.from({ length: 20 }, (_, i) => `request${i}`) }, context).avoidTags).toHaveLength(40);
+    expect(recommend(input({ context })).items).toHaveLength(1);
+    expect(recommend(input({ context, conditions: { tasteTags: ['清淡'] } })).items).toHaveLength(1);
+    const shrimp = makeEntry();
+    shrimp.dish.allergenTags = ['虾'];
+    expect(recommend(input({ context, catalog: [shrimp], conditions: { avoidTags: ['虾'] } })).items).toEqual([]);
   });
 });
 
@@ -96,22 +86,24 @@ describe('pure recommendation filtering and DTOs', () => {
     expect(result.data.items.map((item) => item.shop.id)).toEqual([fixtureId(2)]);
     expect(result.diagnostics).toEqual([{ offerId: entry.dishListings[0]!.id, code: 'DISCOUNT_EXCEEDS_SUBTOTAL' }]);
   });
-  test('demotes saved less-tastes only with taste consent, offsetting a requested taste match', () => {
+  test('ranks by authorized taste weights, and an explicit taste choice replaces them', () => {
     // Equal quality: without a taste signal shop 1 wins the id tiebreak.
-    const spicy = makeEntry(1, 101), plain = makeEntry(2, 201);
-    spicy.dish.tasteTags = ['香辣']; plain.dish.tasteTags = ['家常'];
-    const preferences = { tasteTags: [], lessTasteTags: ['香辣'], avoidTags: [] };
-    const granted = makeContext({ consents: { history: false, taste: true, healthGoal: false }, authorizedPreferences: preferences });
+    const spicy = makeEntry(1, 101), mild = makeEntry(2, 201), plain = makeEntry(3, 301);
+    spicy.dish.tasteTags = ['香辣']; mild.dish.tasteTags = ['清淡']; plain.dish.tasteTags = ['家常'];
+    const consented = { history: false, taste: true, healthGoal: false };
     const shops = (context: RecommendationContext, conditions: Conditions = {}) =>
-      recommend(input({ catalog: [spicy, plain], context, conditions })).items.map((item) => item.shop.id);
-    expect(shops(granted)).toEqual([fixtureId(2), fixtureId(1)]);
+      recommend(input({ catalog: [spicy, mild, plain], context, conditions })).items.map((item) => item.shop.id);
+    const weighted = (tasteWeights: Record<string, number>) =>
+      makeContext({ consents: consented, authorizedPreferences: { tasteWeights } });
 
-    spicy.dish.tasteTags = ['香辣', '清淡']; plain.dish.tasteTags = ['清淡'];
-    expect(shops(granted, { tasteTags: ['清淡'] })).toEqual([fixtureId(2), fixtureId(1)]);
+    expect(shops(weighted({}))).toEqual([fixtureId(1), fixtureId(2), fixtureId(3)]);
+    expect(shops(weighted({ 香辣: 0 }))).toEqual([fixtureId(2), fixtureId(3), fixtureId(1)]);
+    expect(shops(weighted({ 清淡: 70, 家常: 90 }))).toEqual([fixtureId(3), fixtureId(2), fixtureId(1)]);
+    expect(shops(weighted({ 香辣: 0 }), { tasteTags: ['香辣'] })).toEqual([fixtureId(1), fixtureId(2), fixtureId(3)]);
 
     const revoked = makeContext();
     Object.defineProperty(revoked, 'authorizedPreferences', { get() { throw new Error('unauthorized preference access'); } });
-    expect(shops(revoked, { tasteTags: ['清淡'] })).toEqual([fixtureId(1), fixtureId(2)]);
+    expect(shops(revoked)).toEqual([fixtureId(1), fixtureId(2), fixtureId(3)]);
   });
   test('ranks taste matches without making taste a hard filter', () => {
     const a = makeEntry(1, 101), b = makeEntry(2, 201); a.dish.tasteTags = null; b.dish.tasteTags = ['清淡'];

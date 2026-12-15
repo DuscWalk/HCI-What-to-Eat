@@ -5,19 +5,33 @@ import { AppError } from '../../common/errors.js';
 const tagLengthSchema = z.string().min(1).max(32);
 const storedTagsSchema = z.array(tagLengthSchema.refine((tag) => tag === tag.trim())).max(20)
   .refine((tags) => new Set(tags).size === tags.length);
-const patchTagsSchema = z.array(z.string().trim().pipe(tagLengthSchema)).max(20)
-  .transform((tags) => [...new Set(tags)]);
 
-// tasteTags = 多来点, lessTasteTags = 少来点; a taste sits in at most one of them.
-const tasteLevelsDisjoint = ({ tasteTags, lessTasteTags }: { tasteTags?: string[]; lessTasteTags?: string[] }) =>
-  !tasteTags || !lessTasteTags || !tasteTags.some((tag) => lessTasteTags.includes(tag));
-const preferencesObjectSchema = z.object({
-  tasteTags: storedTagsSchema,
-  // Rows written before three-level tastes have no lessTasteTags.
-  lessTasteTags: storedTagsSchema.default([]),
-  avoidTags: storedTagsSchema,
-}).strict();
-const preferencesSchema = preferencesObjectSchema.refine(tasteLevelsDisjoint);
+/** Taste → how strongly to favour it, 0 (减少推荐) … 50 (默认强度) … 100 (增加推荐). Unlisted tastes count as 50. */
+export const DEFAULT_TASTE_WEIGHT = 50;
+const tasteWeightsSchema = z.record(
+  tagLengthSchema.refine((tag) => tag === tag.trim()),
+  z.number().int().min(0).max(100),
+).refine((weights) => Object.keys(weights).length <= 20);
+const preferencesObjectSchema = z.object({ tasteWeights: tasteWeightsSchema }).strict();
+
+/**
+ * Older rows kept an avoid list, which is no longer offered or used: it is dropped here and gone after the next save.
+ * Rows saved before weights stored liked tastes as tasteTags (now 100) and less-liked ones as lessTasteTags (now 0).
+ */
+function upgradeStoredPreferences(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const { avoidTags: _retired, ...current } = raw as Record<string, unknown>;
+  if ('tasteWeights' in current) return current;
+  const { tasteTags, lessTasteTags = [], ...rest } = current;
+  const liked = storedTagsSchema.safeParse(tasteTags);
+  const less = storedTagsSchema.safeParse(lessTasteTags);
+  // Anything malformed is left as is, so the strict schema rejects it instead of silently repairing it.
+  if (!liked.success || !less.success || liked.data.some((tag) => less.data.includes(tag))) return raw;
+  return { ...rest, tasteWeights: Object.fromEntries([
+    ...liked.data.map((tag) => [tag, 100]), ...less.data.map((tag) => [tag, 0]),
+  ]) };
+}
+const preferencesSchema = z.preprocess(upgradeStoredPreferences, preferencesObjectSchema);
 const consentsSchema = z.object({ history: z.boolean(), taste: z.boolean(), healthGoal: z.boolean() }).strict();
 const settingsSchema = z.object({
   candidateLimit: z.number().int().min(1).max(20),
@@ -38,7 +52,7 @@ export type SessionResponseDTO = { expiresAt: string };
 export type SettingsPatchInput = { [K in keyof SettingsDTO]?: Partial<SettingsDTO[K]> };
 
 export const DEFAULT_USER_SETTINGS: SettingsDTO = {
-  preferences: { tasteTags: [], lessTasteTags: [], avoidTags: [] },
+  preferences: { tasteWeights: {} },
   consents: { history: false, taste: false, healthGoal: false },
   settings: {
     candidateLimit: 5,
@@ -52,9 +66,7 @@ export const DEFAULT_USER_SETTINGS: SettingsDTO = {
 export const sessionBodySchema = z.object({}).strict();
 
 export const settingsPatchSchema = z.object({
-  preferences: preferencesObjectSchema
-    .extend({ tasteTags: patchTagsSchema, lessTasteTags: patchTagsSchema, avoidTags: patchTagsSchema })
-    .partial().refine(tasteLevelsDisjoint, { message: 'A taste cannot be both more and less.' }).optional(),
+  preferences: preferencesObjectSchema.partial().optional(),
   consents: consentsSchema.partial().optional(),
   settings: settingsSchema.extend({ candidateRetention: z.unknown() }).partial().optional(),
 }).strict().refine((patch) => Object.values(patch).some((group) =>

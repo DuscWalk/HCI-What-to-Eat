@@ -1,7 +1,7 @@
 import type { SettingsDTO } from '../api';
 
 export const defaultSettings: SettingsDTO = {
-  preferences: { tasteTags: [], lessTasteTags: [], avoidTags: [] },
+  preferences: { tasteWeights: {} },
   consents: { history: false, taste: false, healthGoal: false },
   settings: {
     candidateLimit: 5,

@@ -5,7 +5,7 @@ import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { loadCatalog, reportInvalidOffer, type CatalogDiagnostics } from '../catalog/index.js';
 import { getTrustedProfileContext } from '../profile/index.js';
-import { computeDishRecommendations, computeRecommendation, mergeConditions } from './recommendation.core.js';
+import { computeDishRecommendations, computeRecommendation } from './recommendation.core.js';
 import { historyRecordSchema, type Conditions } from './recommendation.schemas.js';
 import type {
   RecommendationContext, RecommendationDTO, RecommendationHistoryLoader, RecommendationPolicy,
@@ -40,7 +40,7 @@ async function loadRecommendationSnapshot(dependencies: RecommendationDependenci
       context.records = parsed.data.filter((record) => record.userId === session.userId
         && record.deletedAt === null && record.useForRecommendation && record.occurredAt <= now);
     }
-    return { catalog: await loadCatalog(tx), conditions: mergeConditions(conditions, profile), context,
+    return { catalog: await loadCatalog(tx), conditions, context,
       requestedShopCount: profile.settings.recommendationCount };
   });
 }

@@ -9,7 +9,7 @@ export function TagInput({
   fullMessage,
   onAdd,
 }: {
-  /** Accessible name of the input and the add button, e.g. “添加忌口”. */
+  /** Accessible name of the input and the add button, e.g. “添加口味”. */
   label: string;
   placeholder: string;
   isTaken: (tag: string) => boolean;

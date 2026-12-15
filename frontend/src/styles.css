@@ -347,15 +347,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 /* =========================================================================
-   推荐会参考
+   数据授权
    ========================================================================= */
-
-.sources-list .setting-desc {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 
 .setting-extra { margin-top: 2px; }
 
@@ -400,123 +393,168 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   font-size: 12px;
 }
 
-/* dense: the full-width level picker lands under its row and the neighbour back-fills the gap. */
-.taste-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: row dense;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.taste-row {
-  position: relative;
+/* 口味偏好分布：环形图 + 图例（图例同时是文字版数据） */
+.taste-donut {
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 46px;
-  padding: 0 10px 0 13px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
-  text-align: left;
-  transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  gap: 18px;
+  margin-top: 12px;
 }
 
-/* Bar length = how much of this taste: 多来点 full, 默认 half, 少来点 a sliver. */
-.taste-fill {
+.taste-donut-figure {
+  position: relative;
+  flex: none;
+  margin: 0;
+}
+
+.taste-donut svg { display: block; }
+.taste-donut-track { stroke: var(--line-soft); }
+.taste-donut-slice { transition: stroke-dasharray 0.25s var(--ease), stroke-dashoffset 0.25s var(--ease); }
+
+.taste-donut-center {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: 50%;
-  background: #f3ebe0;
-  transition: width 0.32s var(--ease), background 0.32s var(--ease);
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
 }
 
-.taste-row[data-level="more"] { border-color: var(--brand-line); }
-.taste-row[data-level="more"] .taste-fill { width: 100%; background: #fde3d6; }
-.taste-row[data-level="less"] .taste-fill { width: 16%; background: #e9e1d6; }
-.taste-row[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--brand-line); }
+.taste-donut-center span {
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
 
-.taste-name, .taste-level, .taste-chevron { position: relative; }
+.taste-donut-center b {
+  color: var(--ink-strong);
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
 
-.taste-name {
+.taste-legend {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 5px;
+  min-width: 0;
+}
+
+.taste-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.taste-legend li[data-empty] { opacity: 0.55; }
+
+.taste-swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.taste-legend-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--ink-strong);
-  font-size: 14px;
-  font-weight: 650;
+  color: var(--ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.taste-level {
-  flex: none;
-  color: var(--ink-muted);
-  font-size: 12px;
+.taste-legend-value {
+  color: var(--ink-strong);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.taste-row[data-level="more"] .taste-level { color: var(--brand-deep); }
-
-.taste-chevron {
-  flex: none;
-  color: var(--ink-muted);
-  transition: transform 0.2s var(--ease);
-}
-
-.taste-row[aria-expanded="true"] .taste-chevron { transform: rotate(180deg); }
-.taste-panel { grid-column: 1 / -1; }
-.taste-panel .segmented { margin-top: 0; }
-
-.avoid-list, .avoid-suggest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
+/* 口味偏好调节：整行就是滑块，拖动浅色填充部分 */
+.taste-sliders {
+  display: grid;
+  gap: 8px;
   margin-top: 10px;
 }
 
-.avoid-suggest > span {
-  color: var(--ink-muted);
-  font-size: 12px;
-}
-
-.chip {
-  display: inline-flex;
+.taste-slider {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 4px 12px;
-  border: 1px solid var(--line-strong);
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  overflow: hidden;
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink-soft);
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+
+.taste-slider-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--weight);
+  border-radius: 999px;
+  background: #fde3d6;
+}
+
+.taste-slider[data-strength="more"] .taste-slider-fill { background: #fbd2bd; }
+.taste-slider[data-strength="less"] .taste-slider-fill { background: #efe7dc; }
+
+.taste-slider-name, .taste-slider-level, .taste-slider-remove {
+  position: relative;
+  pointer-events: none;
+}
+
+.taste-slider-name {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ink-strong);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.taste-slider-level {
+  flex: none;
+  color: var(--ink-muted);
   font-size: 13px;
-  font-weight: 550;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-  transition: background 0.18s var(--ease), transform 0.18s var(--ease);
+  font-weight: 600;
 }
 
-.chip:active { transform: scale(0.97); }
+.taste-slider[data-strength="more"] .taste-slider-level { color: var(--brand-deep); }
 
-.chip--avoid {
-  border-color: var(--danger-line);
-  background: var(--danger-soft);
-  color: var(--danger-strong);
+.taste-slider input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
 }
 
-.chip--suggest {
-  padding-left: 9px;
-  border-style: dashed;
-  color: var(--ink-soft);
-}
+.taste-slider:focus-within { box-shadow: 0 0 0 2px var(--brand); }
+.taste-slider:has(input:disabled) { opacity: 0.7; }
 
-.chip--suggest svg { color: var(--ink-muted); }
+.taste-slider-remove {
+  z-index: 2;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -8px;
+  border-radius: 50%;
+  color: var(--ink-muted);
+  pointer-events: auto;
+}
 
 /* =========================================================================
    更多设置（折叠）
@@ -1362,17 +1400,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
    ========================================================================= */
 
 @media (hover: hover) {
-  .chip:not(:disabled):hover {
-    border-color: #d9a98d;
-    background: #fffaf6;
-  }
-
-  .chip--avoid:not(:disabled):hover {
-    border-color: var(--danger-line);
-    background: #fce3e2;
-  }
-
-  .taste-row:not(:disabled):hover { border-color: var(--brand-line); }
+  .taste-slider:hover { box-shadow: inset 0 0 0 1px var(--brand-line); }
   .text-link:hover { text-decoration-color: currentColor; }
 
   .field-action:not(:disabled):hover { background: #ffe2d3; }
@@ -1399,7 +1427,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 @media (max-width: 359px) {
-  .taste-grid { grid-template-columns: minmax(0, 1fr); }
+  .taste-donut { gap: 12px; }
+  .taste-donut svg { width: 116px; height: 116px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
