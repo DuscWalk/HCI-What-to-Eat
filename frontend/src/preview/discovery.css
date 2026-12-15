@@ -98,7 +98,9 @@
 .candidate-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; color: var(--ink-muted); font-size: 12px; }
 .clear-candidates { min-height: 40px; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--danger-strong); background: var(--danger-soft); }
 .candidate-panel footer .discovery-primary { width: 100%; }
-.shop-detail-page { position: fixed; z-index: 30; top: 0; right: 0; left: 0; height: 100dvh; height: 100lvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--nav-clearance) + 100lvh - 100dvh); background: var(--canvas); outline: none; }
+/* 商家页整页滚动：打开时首页隐藏，返回后恢复首页浏览位置；容器只是承接焦点，不画焦点框。 */
+.shop-detail-page { flex: 1; background: var(--canvas); outline: none; }
+.shop-detail-page:focus-visible { outline: none; }
 .detail-inner { max-width: var(--page-max); margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); }
 .detail-back { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); color: var(--ink-muted); }
 .detail-shop-header { display: flex; align-items: center; gap: 24px; padding-block: 24px; }

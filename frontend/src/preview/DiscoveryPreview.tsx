@@ -111,8 +111,10 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     setHelpOpen(false);
     setSortOpen(false);
     const previous = document.activeElement as HTMLElement | null;
-    detailPage.current?.focus();
-    return () => previous?.focus();
+    // 商家页也整页滚动（手机浏览器可收起地址栏）：从顶部开始，返回时回到首页原来的位置。
+    document.documentElement.scrollTop = 0;
+    detailPage.current?.focus({ preventScroll: true });
+    return () => { previous?.focus({ preventScroll: true }); document.documentElement.scrollTop = homeScroll.current; };
   }, [detail]);
   useEffect(() => {
     // 整页滚动（手机浏览器才会随滚动收起地址栏）：回到首页恢复浏览位置，其他页从顶部开始。
@@ -159,9 +161,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }, [helpOpen]);
 
   const has = (dish: PreviewDish) => selected.some((item) => item.dish.id === dish.id);
+  function openDetail(shop: PreviewShop) {
+    // 首页隐藏前记下浏览位置，否则页面变短后滚动位置会被截断。
+    if (!detail) homeScroll.current = document.documentElement.scrollTop;
+    setDetail(shop);
+  }
   function selectTab(tab: TabId) {
     dismiss();
-    if (activeTab === 'home') homeScroll.current = document.documentElement.scrollTop;
+    if (activeTab === 'home' && !detail) homeScroll.current = document.documentElement.scrollTop;
     setCartOpen(false); setHelpOpen(false); setSortOpen(false); setDetail(null); setActiveTab(tab);
   }
   function add(shop: PreviewShop, dish: PreviewDish) {
@@ -209,7 +216,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     const shopId = new URLSearchParams(window.location.search).get('shopId');
     if (!shopId || homeData.status !== 'ready') return;
     const shop = homeData.data?.find(shop => shop.id === shopId);
-    if (shop) setDetail(shop);
+    if (shop) openDetail(shop);
     else setToast('这家店暂不可用');
     window.history.replaceState(null, '', window.location.pathname);
   }, [homeData.status, homeData.data]);
@@ -231,7 +238,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
 
   return <div className="discovery-app">
     <div className="preview-ribbon">演示数据 <span>· 虚构商家菜品 · 价格含打包配送</span></div>
-    <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home'} aria-hidden={detail ? true : undefined}>
+    <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home' || Boolean(detail)}>
     <div className="discovery-top">
     <header className="discovery-header">
       <a href="/preview" className="discovery-brand"><svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
@@ -261,9 +268,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
 
     <main className="discovery-main" aria-label="美食首页">
       <section className="shops-section" ref={merchantList} tabIndex={0} aria-label="商家列表">
-        <div className="shop-grid">{visible.map((shop) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) setDetail(shop); }}>
+        <div className="shop-grid">{visible.map((shop) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) openDetail(shop); }}>
           <div className="merchant-top">
-            <button className="merchant-identity" aria-label={`进入${shop.name}`} onClick={() => setDetail(shop)}>
+            <button className="merchant-identity" aria-label={`进入${shop.name}`} onClick={() => openDetail(shop)}>
               <FoodImage src={shop.image} name={shop.name} />
               <div>
                 <div className="merchant-heading">
@@ -277,7 +284,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
               </div>
             </button>
           </div>
-          <div className="merchant-dishes">{shop.dishes.map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => setDetail(shop)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish, true, true)}</div></div>)}</div>
+          <div className="merchant-dishes">{shop.dishes.map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish, true, true)}</div></div>)}</div>
         </article>)}</div>
         {homeData.status === 'loading' && <div className="discovery-empty" role="status">正在加载商家…</div>}
         {homeData.status === 'error' && <div className="discovery-empty"><h3>商家暂时加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重试加载</button></div>}
