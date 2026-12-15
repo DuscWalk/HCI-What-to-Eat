@@ -25,7 +25,8 @@ import { TasteDonut } from '../components/TasteDonut';
 import { Toast, useToast, type ToastTone } from '../components/Toast';
 import { PageHeader } from '../components/PageHeader';
 
-const tastePresets = ['清淡', '香辣', '酸辣', '重口', '健康', '甜口'];
+/** Same vocabulary as the home drawer's taste choices and the catalog's dish tags. */
+const tastePresets = ['家常', '清淡', '香辣', '酸辣', '甜口'];
 const MAX_TAGS = 20;
 const popupOptions: readonly (number | null)[] = [null, 20, 60, 180];
 const popupLabels = new Map<number | null, string>([[null, '不自动'], [20, '20 秒'], [60, '1 分钟'], [180, '3 分钟']]);
