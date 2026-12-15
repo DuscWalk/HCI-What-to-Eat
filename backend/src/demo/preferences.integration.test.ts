@@ -47,7 +47,7 @@ test.each(['清淡', '香辣', '酸辣', '重口', '健康', '甜口'])('unlimit
   const cookie = await session();
   await settings(cookie, { preferences: { tasteWeights: { [taste]: 100 } }, consents: { taste: true } });
   const items = await allDishes(cookie); // No tasteTags field: the frontend's fixed “不限” request.
-  expect(items).toHaveLength(39); // Preferences change order, not eligibility.
+  expect(items).toHaveLength(54); // Preferences change order, not eligibility.
   expect(items[0]!.dish.tasteTags).toContain(taste);
   const firstNonmatching = items.findIndex((item) => !item.dish.tasteTags?.includes(taste));
   expect(firstNonmatching).toBeGreaterThan(0);
@@ -58,7 +58,7 @@ test.each(['香辣', '甜口', '清淡'])('unlimited requests move authorized sa
   const cookie = await session();
   await settings(cookie, { preferences: { tasteWeights: { [taste]: 0 } }, consents: { taste: true } });
   const items = await allDishes(cookie);
-  expect(items).toHaveLength(39);
+  expect(items).toHaveLength(54);
   const firstMatching = items.findIndex((item) => item.dish.tasteTags?.includes(taste));
   expect(firstMatching).toBeGreaterThan(0);
   expect(items.slice(firstMatching).every((item) => item.dish.tasteTags?.includes(taste))).toBe(true);
@@ -68,7 +68,7 @@ test.each(['香菜', '葱蒜', '辣椒', '海鲜', '牛羊肉', '乳制品', '�
   const cookie = await session();
   const items = await allDishes(cookie, { avoidTags: [avoid] });
   expect(items.length).toBeGreaterThan(0);
-  expect(items.length).toBeLessThan(39);
+  expect(items.length).toBeLessThan(54);
   expect(items.every((item) => item.dish.allergenTags !== null && !item.dish.allergenTags.includes(avoid))).toBe(true);
 });
 
@@ -89,7 +89,7 @@ test('disabling consent stops saved tastes without deleting them or affecting an
   const baseline = await allDishes(cookie);
   await settings(cookie, { preferences: { tasteWeights: { 清淡: 100 } }, consents: { taste: true } });
   const personalized = await allDishes(cookie);
-  expect(personalized).toHaveLength(39);
+  expect(personalized).toHaveLength(54);
   expect(personalized[0]!.dish.tasteTags).toContain('清淡');
   expect((await allDishes(other)).map((item) => item.dish.id)).toEqual(baseline.map((item) => item.dish.id));
   await settings(cookie, { consents: { taste: false } });
@@ -102,7 +102,7 @@ test('disabling consent stops saved tastes without deleting them or affecting an
 
 test('every fictional recipe has explicit labels and each spicy recipe declares chili', () => {
   const dishes = demoShops.flatMap((shop) => shop.dishes);
-  expect(dishes).toHaveLength(39);
+  expect(dishes).toHaveLength(54);
   for (const dish of dishes) {
     expect(dish.tasteTags.length).toBeGreaterThan(0);
     expect(new Set(dish.tasteTags).size).toBe(dish.tasteTags.length);

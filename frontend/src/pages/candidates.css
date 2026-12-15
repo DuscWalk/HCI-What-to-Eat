@@ -8,7 +8,7 @@
 .b-dish h2 { font-size: 16px; line-height: 1.5; font-weight: 700; }
 .b-dish p { margin-top: 3px; color: var(--ink-muted); font-size: 13px; }
 .b-dish small { display: block; margin-top: 6px; color: var(--ink-muted); font-size: 12px; line-height: 1.7; }
-.b-dish strong { color: var(--brand-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+.b-dish strong { color: var(--price); font-weight: 600; font-variant-numeric: tabular-nums; }
 .b-summary-quote { display: flex; flex-wrap: wrap; gap: 2px 8px; }
 .b-summary-quote > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .b-pick { flex-shrink: 0; }

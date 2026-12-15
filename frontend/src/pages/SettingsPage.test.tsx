@@ -157,12 +157,12 @@ describe('SettingsPage', () => {
 
     fireEvent.change(slider('甜口'), { target: { value: '100' } });
     expect(order()).toEqual(['清淡', '香辣', '酸辣', '重口', '健康', '甜口']);
-    expect(slices().at(-1)).toEqual(['甜口 29%', '#febeaa']);
+    expect(slices().at(-1)).toEqual(['甜口 29%', '#ffe38b']);
 
     fireEvent.pointerUp(slider('甜口'));
     await waitFor(() => expect(order()).toEqual(['甜口', '清淡', '香辣', '酸辣', '重口', '健康']));
-    expect(slices()[0]).toEqual(['甜口 29%', '#a13302']);
-    expect(slices()[1]).toEqual(['清淡 14%', '#c44003']);
+    expect(slices()[0]).toEqual(['甜口 29%', '#7e6605']);
+    expect(slices()[1]).toEqual(['清淡 14%', '#9a7d08']);
   });
 
   it('moves freely by the pointer, and settles on the default only when a drag passes near the middle', async () => {

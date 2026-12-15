@@ -1,13 +1,14 @@
 /**
- * Share of each taste, drawn as a donut in shades of the brand orange with a legend that names every slice.
+ * Share of each taste, drawn as a donut in shades of the brand yellow with a legend that names every slice.
  * One hue keeps the chart in the page's palette, so the shade carries magnitude: the largest share is darkest
  * and comes first, clockwise from the top. Order follows the saved weights, so a slice only grows or shrinks
  * in place while a slider is dragged; the ring re-sorts once the change is saved. Custom tastes fold into a
  * neutral “其他”, always last.
  */
-const SHADES = ['#a13302', '#c44003', '#de5929', '#ee7a55', '#fb9a7b', '#febeaa'];
+// One hue (--brand #ffd43b), evenly spaced in OKLab lightness; neighbours differ by ΔE ≥ 8.
+const SHADES = ['#7e6605', '#9a7d08', '#b79401', '#d4ad04', '#f1c624', '#ffe38b'];
 const OTHER = '其他';
-const OTHER_SHADE = '#d3c6b6';
+const OTHER_SHADE = '#c9c9d0';
 
 const SIZE = 136;
 const STROKE = 22;
