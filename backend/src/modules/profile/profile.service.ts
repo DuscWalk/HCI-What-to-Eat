@@ -62,7 +62,7 @@ export async function getTrustedProfileContext(
     userId,
     consents,
     settings,
-    authorizedPreferences: consents.taste ? preferences : { tasteTags: [], avoidTags: [] },
+    authorizedPreferences: consents.taste ? preferences : { tasteWeights: {} },
   };
 }
 

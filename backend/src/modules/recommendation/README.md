@@ -35,10 +35,11 @@ on 2026-11-29; the low-risk admission threshold remains undecided.
 1. In one SQLite snapshot, recheck session validity, read D's trusted context,
    optionally load C's history, and load the catalog. Reuse bounded database-busy
    retries; compute and diagnose prices outside the retry callback.
-2. Request taste tags, including an explicit empty array, replace saved tastes;
-   request avoid tags are unioned with authorized saved avoid tags. Unauthorized
-   saved preferences are not consumed. An effective avoid list can contain up to
-   40 tags even though each input list is limited to 20.
+2. Request taste tags, including an explicit empty array, replace saved taste
+   weights for ranking; without them, authorized saved weights rank softly
+   ((weight − 50) / 50 per matching taste). Avoid tags come only from the request:
+   saved avoid lists were retired on 2026-12-15. Unauthorized saved preferences
+   are not consumed.
 3. Filter logical distance, portion and allergens. When constrained, unknown
    distance/portion/allergen data does not pass. Resolve every eligible dish
    through `resolveDishOffers`: one AVAILABLE, non-INVALID offer must satisfy
@@ -81,7 +82,6 @@ this is a trial relative ranking rather than an absolute risk guarantee.
 
 `recommend({catalog,conditions,context,requestedShopCount,now,policy?})` returns
 RecommendationDTO without database/HTTP calls, mutation, randomness or logging.
-`mergeConditions` prepares effective conditions using authorized preferences.
 The service uses `computeRecommendation` to also collect bounded invalid-offer
 diagnostics, then emits them after the database snapshot is complete.
 

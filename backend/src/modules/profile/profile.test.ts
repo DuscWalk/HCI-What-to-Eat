@@ -223,21 +223,21 @@ describe('/api/v1/me/settings authentication and storage', () => {
     const response = await getSettings(cookie);
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ data: {
-      preferences: { tasteTags: [], avoidTags: [] },
+      preferences: { tasteWeights: {} },
       consents: { history: false, taste: false, healthGoal: false },
       settings: { candidateLimit: 5, recommendationCount: 3, autoPopupAfterSeconds: null,
         showRandom: true, candidateRetention: null },
     } });
   });
 
-  test('merges leaves, replaces arrays, normalizes tags, and persists across app restart', async () => {
+  test('merges leaves, replaces the weight map, and persists across app restart', async () => {
     const openApp = () => buildApp({ databaseUrl, now: () => now });
     let instance = openApp();
     try {
       const { header, cookie, token } = await startSession(undefined, instance);
       expect(header).not.toMatch(/;\s*Secure\b/i);
       const first = await patchSettings(cookie, {
-        preferences: { tasteTags: ['old'], avoidTags: [' peanut ', 'fish', 'peanut'] },
+        preferences: { tasteWeights: { old: 100 } },
         consents: { history: true, taste: true },
         settings: { candidateLimit: 7, recommendationCount: 4 },
       }, instance);
@@ -245,12 +245,12 @@ describe('/api/v1/me/settings authentication and storage', () => {
 
       now = LATER;
       const response = await patchSettings(cookie, {
-        preferences: { tasteTags: ['  spicy ', 'mild', 'spicy', 'fresh ', 'mild '] },
+        preferences: { tasteWeights: { spicy: 90, mild: 0, fresh: 50 } },
         consents: { taste: false, healthGoal: true },
         settings: { autoPopupAfterSeconds: 90, showRandom: false },
       }, instance);
       const expected = { data: {
-        preferences: { tasteTags: ['spicy', 'mild', 'fresh'], avoidTags: ['peanut', 'fish'] },
+        preferences: { tasteWeights: { spicy: 90, mild: 0, fresh: 50 } },
         consents: { history: true, taste: false, healthGoal: true },
         settings: { candidateLimit: 7, recommendationCount: 4, autoPopupAfterSeconds: 90,
           showRandom: false, candidateRetention: null },
@@ -303,6 +303,9 @@ describe('/api/v1/me/settings authentication and storage', () => {
     ['malformed JSON', { preferencesJson: '{private-data' }],
     ['invalid preference shape', { preferencesJson: '{"tasteTags":[" spicy"],"avoidTags":[]}' }],
     ['duplicate preferences', { preferencesJson: '{"tasteTags":["spicy","spicy"],"avoidTags":[]}' }],
+    ['a legacy taste at both levels', { preferencesJson: '{"tasteTags":["spicy"],"lessTasteTags":["spicy"],"avoidTags":[]}' }],
+    ['an out-of-range weight', { preferencesJson: '{"tasteWeights":{"spicy":101},"avoidTags":[]}' }],
+    ['weights mixed with legacy tags', { preferencesJson: '{"tasteWeights":{},"tasteTags":[],"avoidTags":[]}' }],
     ['missing consent fields', { consentsJson: '{"history":false}' }],
     ['unconfigured stored policy', { settingsJson: JSON.stringify({ ...DEFAULT_USER_SETTINGS.settings, candidateRetention: 'DAY' }) }],
   ])('does not expose or overwrite %s in the database', async (_name, data) => {
@@ -328,15 +331,24 @@ describe('PATCH /api/v1/me/settings validation', () => {
     ['null group', { preferences: null }],
     ['unknown root property', { unknown: true, settings: { showRandom: false } }],
     ['claimed identity', { userId: 'fake', settings: { showRandom: false } }],
-    ['unknown preference property', { preferences: { tasteTags: ['hot'], unknown: true } }],
+    ['unknown preference property', { preferences: { tasteWeights: { hot: 100 }, unknown: true } }],
+    ['legacy taste tags', { preferences: { tasteTags: ['hot'] } }],
+    ['legacy less-taste tags', { preferences: { lessTasteTags: ['hot'] } }],
     ['unknown consent property', { consents: { taste: true, extra: false } }],
     ['unsupported health field', { settings: { healthGoalCalories: 2000, showRandom: false } }],
-    ['empty tag', { preferences: { tasteTags: [''] } }],
-    ['blank tag', { preferences: { avoidTags: [' \t '] } }],
-    ['tag longer than 32 characters', { preferences: { tasteTags: ['x'.repeat(33)] } }],
-    ['more than 20 tags before deduplication', { preferences: { tasteTags: Array(21).fill('same') } }],
-    ['non-string tag', { preferences: { tasteTags: [1] } }],
-    ['null tag collection', { preferences: { avoidTags: null } }],
+    ['retired avoid list', { preferences: { avoidTags: ['香菜'] } }],
+    ['retired empty avoid list', { preferences: { avoidTags: [] } }],
+    ['retired avoid list beside weights', { preferences: { tasteWeights: { 辣: 80 }, avoidTags: [] } }],
+    ['empty taste name', { preferences: { tasteWeights: { '': 80 } } }],
+    ['untrimmed taste name', { preferences: { tasteWeights: { ' 辣 ': 80 } } }],
+    ['taste name longer than 32 characters', { preferences: { tasteWeights: { ['x'.repeat(33)]: 80 } } }],
+    ['weight above 100', { preferences: { tasteWeights: { 辣: 101 } } }],
+    ['negative weight', { preferences: { tasteWeights: { 辣: -1 } } }],
+    ['fractional weight', { preferences: { tasteWeights: { 辣: 50.5 } } }],
+    ['string weight', { preferences: { tasteWeights: { 辣: '80' } } }],
+    ['more than 20 weighted tastes', { preferences: { tasteWeights: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`t${i}`, 80])) } }],
+    ['array weights', { preferences: { tasteWeights: [] } }],
+    ['null weights', { preferences: { tasteWeights: null } }],
     ['null consent', { consents: { healthGoal: null } }],
     ['coercible consent', { consents: { history: 'true' } }],
     ['null random visibility', { settings: { showRandom: null } }],
@@ -367,22 +379,49 @@ describe('PATCH /api/v1/me/settings validation', () => {
     expect(await settingsRow(userId)).toEqual(original);
   });
 
-  test('accepts inclusive limits, nullable popup timing, and clearing tags with []', async () => {
+  test.each([
+    ['liked and less-liked tastes', '{"tasteTags":["清淡","香辣"],"lessTasteTags":["甜口"],"avoidTags":["香菜"]}',
+      { 清淡: 100, 香辣: 100, 甜口: 0 }],
+    ['liked tastes from before less-tastes', '{"tasteTags":["清淡"],"avoidTags":["香菜"]}', { 清淡: 100 }],
+    ['weights with a retired avoid list', '{"tasteWeights":{"清淡":70},"avoidTags":["香菜"]}', { 清淡: 70 }],
+    ['a malformed retired avoid list', '{"tasteWeights":{},"avoidTags":[1," x "]}', {}],
+  ])('reads %s saved by an older version and rewrites the row on the next save', async (_name, preferencesJson, tasteWeights) => {
+    const { cookie, token } = await startSession();
+    const { userId } = await sessionFor(token);
+    await prisma.userSetting.update({ where: { userId }, data: { preferencesJson } });
+    expect((await getSettings(cookie)).json().data.preferences).toEqual({ tasteWeights });
+    const saved = await patchSettings(cookie, { consents: { taste: true } });
+    expect(saved.json().data.preferences).toEqual({ tasteWeights });
+    expect(await getTrustedProfileContext(prisma, userId)).toMatchObject({ authorizedPreferences: { tasteWeights } });
+    expect(JSON.parse((await settingsRow(userId)).preferencesJson)).toEqual({ tasteWeights });
+  });
+
+  test('replaces the whole weight map, so a taste left out returns to the default', async () => {
+    const { cookie } = await startSession();
+    const weights = async (tasteWeights: Record<string, number>) =>
+      (await patchSettings(cookie, { preferences: { tasteWeights } })).json().data.preferences.tasteWeights;
+    expect(await weights({ 清淡: 80, 香辣: 0 })).toEqual({ 清淡: 80, 香辣: 0 });
+    expect(await weights({ 清淡: 100 })).toEqual({ 清淡: 100 });
+    expect(await weights({})).toEqual({});
+  });
+
+  test('accepts inclusive limits and nullable popup timing', async () => {
     const { cookie } = await startSession();
     const tags = Array.from({ length: 20 }, (_, index) => String(index).repeat(16).padEnd(32, 'x'));
-    const low = await patchSettings(cookie, { preferences: { tasteTags: tags.map((tag) => ` ${tag} `) },
+    const tasteWeights = Object.fromEntries(tags.map((tag, index) => [tag, index % 2 ? 100 : 0]));
+    const low = await patchSettings(cookie, { preferences: { tasteWeights },
       settings: { candidateLimit: 1, recommendationCount: 1, autoPopupAfterSeconds: 10 } });
     expect(low.statusCode).toBe(200);
-    expect(low.json().data).toMatchObject({ preferences: { tasteTags: tags },
+    expect(low.json().data).toMatchObject({ preferences: { tasteWeights },
       settings: { candidateLimit: 1, recommendationCount: 1, autoPopupAfterSeconds: 10 } });
 
     const high = await patchSettings(cookie, { settings: { candidateLimit: 20, recommendationCount: 5, autoPopupAfterSeconds: 3600 } });
     expect(high.statusCode).toBe(200);
     expect(high.json().data.settings).toMatchObject({ candidateLimit: 20, recommendationCount: 5, autoPopupAfterSeconds: 3600 });
 
-    const cleared = await patchSettings(cookie, { preferences: { tasteTags: [] }, settings: { autoPopupAfterSeconds: null } });
+    const cleared = await patchSettings(cookie, { settings: { autoPopupAfterSeconds: null } });
     expect(cleared.statusCode).toBe(200);
-    expect(cleared.json().data).toMatchObject({ preferences: { tasteTags: [] },
+    expect(cleared.json().data).toMatchObject({
       settings: { candidateLimit: 20, recommendationCount: 5, autoPopupAfterSeconds: null } });
   });
 
@@ -453,7 +492,7 @@ describe('profile cross-module collaboration', () => {
   test('revoking authorization preserves preferences but gates trusted context and history loading', async () => {
     const { cookie, token } = await startSession();
     const { userId } = await sessionFor(token);
-    const preferences = { tasteTags: ['spicy'], avoidTags: ['milk'] };
+    const preferences = { tasteWeights: { spicy: 100, sweet: 0 } };
     const enabled = await patchSettings(cookie, { preferences, consents: { taste: true, history: true } });
     expect(enabled.statusCode).toBe(200);
     expect(await getTrustedProfileContext(prisma, userId)).toEqual({ userId,
@@ -467,7 +506,7 @@ describe('profile cross-module collaboration', () => {
     expect((await getSettings(cookie)).json().data.preferences).toEqual(preferences);
     expect(await getTrustedProfileContext(prisma, userId)).toEqual({ userId,
       consents: { history: false, taste: false, healthGoal: false },
-      settings: DEFAULT_USER_SETTINGS.settings, authorizedPreferences: { tasteTags: [], avoidTags: [] } });
+      settings: DEFAULT_USER_SETTINGS.settings, authorizedPreferences: { tasteWeights: {} } });
   });
 
   test('returns DATABASE_BUSY after exhausting write retries across connections', async () => {

@@ -98,7 +98,7 @@ describe('recommendation API with real D profile/session integration', () => {
   });
   test('taste authorization and request overrides take effect on the next recommendation', async () => {
     const session = await startSession();
-    await patch(session, { preferences: { tasteTags: ['辣'] } });
+    await patch(session, { preferences: { tasteWeights: { 辣: 100 } } });
     expect((await post(session)).json().data.items[0].shop.id).toBe(fixtureId(2));
     await patch(session, { consents: { taste: true } });
     expect((await post(session)).json().data.items[0].shop.id).toBe(fixtureId(1));
@@ -108,13 +108,13 @@ describe('recommendation API with real D profile/session integration', () => {
     expect((await post(session)).json().data.items[0].shop.id).toBe(fixtureId(2));
     expect((await post(session, { conditions: { tasteTags: ['辣'] } })).json().data.items[0].shop.id).toBe(fixtureId(1));
     const saved = await app.inject({ url: '/api/v1/me/settings', headers: { cookie: session.cookie } });
-    expect(saved.json().data.preferences.tasteTags).toEqual(['辣']);
+    expect(saved.json().data.preferences.tasteWeights).toEqual({ 辣: 100 });
   });
-  test('merges avoid tags, excludes unknown allergens and honors portion/distance constraints', async () => {
+  test('excludes requested avoid tags and unknown allergens and honors portion/distance constraints', async () => {
     const session = await startSession();
     await database.prisma.dish.update({ where: { id: fixtureId(101) }, data: { allergenTagsJson: '["花生"]' } });
-    await patch(session, { preferences: { avoidTags: ['花生'] }, consents: { taste: true } });
-    const response = await post(session, { conditions: { avoidTags: [], maxDistanceMeters: 1000, portion: 'REGULAR' } });
+    await patch(session, { consents: { taste: true } });
+    const response = await post(session, { conditions: { avoidTags: ['花生'], maxDistanceMeters: 1000, portion: 'REGULAR' } });
     expect(response.statusCode).toBe(200);
     const dishes = response.json().data.items.flatMap((group: { dishes: { dish: { id: string } }[] }) => group.dishes.map(({ dish }) => dish.id));
     expect(dishes).not.toContain(fixtureId(101));

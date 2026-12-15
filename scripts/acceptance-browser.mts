@@ -96,6 +96,13 @@ try {
   const screenshot = async (name: string) => writeFile(join(output, name), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
   const offline = (value: boolean) => cdp('Network.emulateNetworkConditions', { offline: value, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const inputReason = (text: string) => evaluate(`(() => { const t = document.querySelector('dialog textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(text)}); t.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  const contrast = (foreground: string, background: string) => {
+    const luminance = (hex: string) => hex.replace('#', '').match(/../g)!.map(part => parseInt(part, 16) / 255)
+      .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+      .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index]!, 0);
+    const [a, b] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (a! + .05) / (b! + .05);
+  };
 
   await cdp('Page.enable'); await cdp('Network.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -126,6 +133,7 @@ try {
   await click("document.querySelector('.b-dialog input[type=checkbox]:checked')");
   assert.equal(await evaluate(`(${button('.b-dialog', '确认选定')}).disabled`), true);
   for (let i = 0; i < 2; i++) await click(`document.querySelectorAll('.b-dialog input[type=checkbox]')[${i}]`);
+  await screenshot('unified-desktop-selection-dialog.png');
   await click(button('.b-dialog', '确认选定'));
   await waitFor("!document.querySelector('.b-dialog') && document.body.innerText.includes('已记录本次选择')");
   assert.equal(await db.record.count(), 1); assert.equal(await db.recordDish.count(), 2); passed(current);
@@ -147,6 +155,7 @@ try {
   const edit = "Array.from(document.querySelectorAll('.memory')).find(m => m.querySelectorAll('.dishes li').length === 2).querySelector('.edit-button')";
   await click(edit); await waitFor("document.querySelector('dialog[open]') !== null");
   await inputReason('取消后不能保存');
+  await screenshot('unified-mobile-edit-dialog.png');
   await click("document.querySelector('dialog button[aria-label=关闭编辑]')");
   assert.equal((await db.record.findUniqueOrThrow({ where: { id: record.id } })).reason, null); passed(current);
 
@@ -210,12 +219,96 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   await screenshot('desktop-records.png'); passed(current);
+
+  current = 'B13 四页主题、排版与桌面/手机/窄屏布局一致';
+  const visual: object[] = [];
+  for (const [width, height, size] of [[1280, 900, 'desktop'], [390, 844, 'mobile'], [320, 740, 'small']] as const) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    let secondaryTitle: string | undefined;
+    for (const [tab, selector, name] of [['首页', '.discovery-home', 'home'], ['候选', '.b-page', 'candidates'], ['记录', '.records-view', 'records'], ['个性化', '.page-content', 'settings']] as const) {
+      await nav(tab);
+      await waitFor(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+      if (tab === '首页') await waitFor("document.querySelector('.merchant-card') !== null");
+      if (tab === '候选') await waitFor("document.querySelector('.b-card') !== null");
+      if (tab === '记录') await waitFor("document.querySelector('.shop-summary') !== null");
+      if (tab === '个性化') await waitFor("document.querySelector('input[role=switch]') !== null");
+      const state = await evaluate(`(() => {
+        const root = getComputedStyle(document.documentElement), page = document.querySelector(${JSON.stringify(selector)}), style = getComputedStyle(page);
+        const heading = page.querySelector('.page-heading h1');
+        const fonts = Array.from(page.querySelectorAll('button,input,textarea')).filter(el => el.getBoundingClientRect().width > 0).map(el => getComputedStyle(el).fontFamily);
+        return { width:innerWidth, noOverflow:document.documentElement.scrollWidth <= innerWidth && page.scrollWidth <= page.clientWidth,
+          font:style.fontFamily, fonts, color:style.color, background:getComputedStyle(document.querySelector('.discovery-app')).backgroundColor,
+          canvas:root.getPropertyValue('--canvas').trim(), brand:root.getPropertyValue('--brand-strong').trim(),
+          muted:root.getPropertyValue('--ink-muted').trim(), controlLine:root.getPropertyValue('--control-line').trim(),
+          titleSize:heading ? getComputedStyle(heading).fontSize : null, titleTop:heading?.getBoundingClientRect().top };
+      })()`);
+      assert.equal(state.noOverflow, true, `${size}/${name} overflows horizontally`);
+      assert.ok(state.fonts.every((font: string) => font === state.font), `${size}/${name} has mixed font stacks`);
+      assert.equal(state.canvas, '#f7f4ee');
+      assert.equal(state.color, 'rgb(44, 36, 29)');
+      assert.equal(state.background, 'rgb(247, 244, 238)');
+      assert.ok(contrast(state.brand, '#ffffff') >= 4.5, 'primary button text needs sufficient contrast');
+      assert.ok(contrast(state.muted, state.canvas) >= 4.5, 'secondary text needs sufficient contrast');
+      assert.ok(contrast(state.controlLine, '#ffffff') >= 3, 'input outlines need sufficient contrast');
+      if (state.titleSize) {
+        secondaryTitle ??= state.titleSize;
+        assert.equal(state.titleSize, secondaryTitle, `${size} secondary titles differ`);
+        assert.ok(state.titleTop >= 0 && state.titleTop < 160, `${size}/${name} did not reset its scroll position`);
+      }
+      visual.push({ page: name, viewport: size, ...state });
+      await screenshot(`unified-${size}-${name}.png`);
+    }
+  }
+  await writeFile(join(output, 'visual-checks.json'), JSON.stringify(visual, null, 2)); passed(current);
+
+  current = 'B14 统一弹层的键盘循环、关闭与焦点返回';
+  const key = async (key: string, code: number, modifiers = 0) => {
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code, modifiers });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code, modifiers });
+  };
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await nav('候选'); await waitFor("document.querySelector('.b-pick') !== null");
+  await click("document.querySelector('.b-pick')"); await waitFor("document.querySelector('.b-dialog') !== null");
+  await evaluate("Array.from(document.querySelectorAll('.b-dialog button:not(:disabled), .b-dialog input:not(:disabled)')).at(-1).focus()");
+  await key('Tab', 9);
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.b-dialog button')"), true);
+  await key('Tab', 9, 8);
+  assert.equal(await evaluate("document.querySelector('.b-dialog').contains(document.activeElement)"), true);
+  await key('Escape', 27); await waitFor("!document.querySelector('.b-dialog')");
+  assert.equal(await evaluate("document.activeElement.classList.contains('b-pick')"), true);
+  await nav('记录'); await waitFor("document.querySelector('.shop-summary') !== null");
+  await click("document.querySelector('.shop-summary')"); await waitFor("document.querySelector('.edit-button') !== null");
+  await click("document.querySelector('.edit-button')"); await waitFor("document.querySelector('dialog[open]') !== null");
+  assert.equal(await evaluate("document.querySelector('dialog input[role=switch]') !== null"), true);
+  await key('Escape', 27); await waitFor("!document.querySelector('dialog')");
+  assert.equal(await evaluate("document.activeElement.classList.contains('edit-button')"), true); passed(current);
+
+  current = 'B15 根入口与首页入口使用同一全宽应用框架';
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await cdp('Page.navigate', { url: 'http://localhost:5173/' });
+  await waitFor("document.querySelector('input[role=switch]') !== null");
+  assert.equal(await evaluate("document.querySelector('.app-frame').getBoundingClientRect().width === innerWidth"), true);
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+  await screenshot('unified-desktop-root-settings.png'); passed(current);
+
+  current = 'B16 推荐抽屉的桌面/手机布局和关闭';
+  await cdp('Page.navigate', { url: 'http://localhost:5173/preview' });
+  await waitFor("document.querySelector('.merchant-card') !== null");
+  await click("document.querySelector('button[aria-label=打开帮我选]')");
+  await waitFor("document.querySelectorAll('.recommend-item').length > 0");
+  await screenshot('unified-desktop-recommendations.png');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate("document.querySelector('.recommend-drawer').scrollWidth <= document.querySelector('.recommend-drawer').clientWidth"), true);
+  assert.equal(await evaluate("document.querySelector('nav[aria-label=主导航]').getBoundingClientRect().bottom <= innerHeight"), true);
+  await screenshot('unified-mobile-recommendations.png');
+  await click("document.querySelector('.recommend-footer button')");
+  await waitFor("!document.querySelector('.recommend-drawer').classList.contains('is-open')"); passed(current);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   results.push({ name: current, passed: false, error: message });
   console.error(`FAIL ${current}: ${message}`); process.exitCode = 1;
 } finally {
-  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 12, results }, null, 2));
+  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 16, results }, null, 2));
   if (ws?.readyState === WebSocket.OPEN) ws.close();
   chrome?.kill();
   await vite.close(); await app.close(); await database.close();

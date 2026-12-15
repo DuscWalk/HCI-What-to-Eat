@@ -1,7 +1,8 @@
 import { apiRequest } from './http';
 
 export type SettingsDTO = {
-  preferences: { tasteTags: string[]; avoidTags: string[] };
+  /** Taste → 0 (减少推荐) … 50 (默认强度) … 100 (增加推荐); a taste not listed is 50. */
+  preferences: { tasteWeights: Record<string, number> };
   consents: { history: boolean; taste: boolean; healthGoal: boolean };
   settings: {
     candidateLimit: number;
