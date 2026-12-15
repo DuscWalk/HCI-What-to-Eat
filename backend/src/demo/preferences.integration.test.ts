@@ -54,6 +54,16 @@ test.each(['清淡', '香辣', '酸辣', '重口', '健康', '甜口'])('unlimit
   expect(items.slice(firstNonmatching).some((item) => item.dish.tasteTags?.includes(taste))).toBe(false);
 });
 
+test.each(['香辣', '甜口', '清淡'])('unlimited requests move authorized saved less-taste %s to the end without excluding it', async (taste) => {
+  const cookie = await session();
+  await settings(cookie, { preferences: { lessTasteTags: [taste] }, consents: { taste: true } });
+  const items = await allDishes(cookie);
+  expect(items).toHaveLength(39);
+  const firstMatching = items.findIndex((item) => item.dish.tasteTags?.includes(taste));
+  expect(firstMatching).toBeGreaterThan(0);
+  expect(items.slice(firstMatching).every((item) => item.dish.tasteTags?.includes(taste))).toBe(true);
+});
+
 test.each(['香菜', '葱蒜', '辣椒', '海鲜', '牛羊肉', '乳制品', '鸡蛋', '花生'])('authorized saved avoid tag %s excludes matching dishes across all batches', async (avoid) => {
   const cookie = await session();
   await settings(cookie, { preferences: { avoidTags: [avoid] }, consents: { taste: true } });
@@ -85,7 +95,7 @@ test('disabling consent stops saved tastes and exclusions without deleting them 
   expect((await allDishes(other)).map((item) => item.dish.id)).toEqual(baseline.map((item) => item.dish.id));
   await settings(cookie, { consents: { taste: false } });
   expect((await allDishes(cookie)).map((item) => item.dish.id)).toEqual(baseline.map((item) => item.dish.id));
-  expect((await settings(cookie)).preferences).toEqual({ tasteTags: ['清淡'], avoidTags: ['乳制品'] });
+  expect((await settings(cookie)).preferences).toEqual({ tasteTags: ['清淡'], lessTasteTags: [], avoidTags: ['乳制品'] });
   const explicit = await allDishes(cookie, { tasteTags: ['香辣'], avoidTags: ['海鲜'] });
   expect(explicit.length).toBeGreaterThan(0);
   expect(explicit.every((item) => item.dish.tasteTags?.includes('香辣') && !item.dish.allergenTags?.includes('海鲜'))).toBe(true);

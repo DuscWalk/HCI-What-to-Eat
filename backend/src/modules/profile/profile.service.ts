@@ -62,13 +62,25 @@ export async function getTrustedProfileContext(
     userId,
     consents,
     settings,
-    authorizedPreferences: consents.taste ? preferences : { tasteTags: [], avoidTags: [] },
+    authorizedPreferences: consents.taste ? preferences : { tasteTags: [], lessTasteTags: [], avoidTags: [] },
   };
 }
 
 function mergeLeaves<T extends object>(current: T, patch: Partial<T> | undefined): T {
   const supplied = Object.entries(patch ?? {}).filter(([, value]) => value !== undefined);
   return { ...current, ...Object.fromEntries(supplied) };
+}
+
+function mergePreferences(current: SettingsDTO['preferences'], patch: SettingsPatchInput['preferences']) {
+  const merged = mergeLeaves(current, patch);
+  // Moving a taste to one level takes it out of the other level the patch left unchanged.
+  if (patch?.tasteTags && !patch.lessTasteTags) {
+    merged.lessTasteTags = merged.lessTasteTags.filter((tag) => !patch.tasteTags!.includes(tag));
+  }
+  if (patch?.lessTasteTags && !patch.tasteTags) {
+    merged.tasteTags = merged.tasteTags.filter((tag) => !patch.lessTasteTags!.includes(tag));
+  }
+  return merged;
 }
 
 export async function patchUserSettings(
@@ -80,7 +92,7 @@ export async function patchUserSettings(
   return runSqliteWriteTransaction(prisma, async (tx) => {
     const current = await getUserSettings(tx, userId);
     const merged: SettingsDTO = {
-      preferences: mergeLeaves(current.preferences, patch.preferences),
+      preferences: mergePreferences(current.preferences, patch.preferences),
       consents: mergeLeaves(current.consents, patch.consents),
       settings: mergeLeaves(current.settings, patch.settings),
     };

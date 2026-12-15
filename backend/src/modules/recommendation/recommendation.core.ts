@@ -12,7 +12,7 @@ export { qualityScore } from './quality.js';
 
 export function mergeConditions(requested: Conditions, context: TrustedProfileContext): Conditions {
   // Never access saved preference values when taste consent is disabled.
-  const preferences = context.consents.taste ? context.authorizedPreferences : { tasteTags: [], avoidTags: [] };
+  const preferences = context.consents.taste ? context.authorizedPreferences : { tasteTags: [], lessTasteTags: [], avoidTags: [] };
   return { ...requested, tasteTags: requested.tasteTags ?? [...preferences.tasteTags],
     avoidTags: [...new Set([...preferences.avoidTags, ...(requested.avoidTags ?? [])])] };
 }
@@ -60,6 +60,10 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
   if (context.consents.history && context.records === undefined) throw new Error('Authorized history was not loaded.');
   const diagnostics: RecommendationComputation['diagnostics'] = [];
   const history = usableHistory(context, now);
+  // Saved 少来点 tastes only demote dishes, and only with taste consent.
+  const lessTasteTags = context.consents.taste ? context.authorizedPreferences.lessTasteTags : [];
+  const countTastes = (dish: CatalogEntry['dish'], tags: readonly string[]) =>
+    tags.filter((tag) => dish.tasteTags?.includes(tag)).length;
   const candidates: Candidate[] = [];
   const seenDishes = new Set<string>();
   for (const entry of catalog) {
@@ -87,7 +91,7 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
       lowestComparableOfferId: resolved.lowestComparableOfferId };
     candidates.push({ entry, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
       lowestMatchingOfferId: resolved.lowestMatchingOfferId },
-      tasteMatches: (conditions.tasteTags ?? []).filter((tag) => entry.dish.tasteTags?.includes(tag)).length,
+      tasteMatches: countTastes(entry.dish, conditions.tasteTags ?? []) - countTastes(entry.dish, lessTasteTags),
       reliable, canTryNewDish, isNewShop: context.consents.history && context.records !== undefined && !shopHistory.length,
       quality: null });
   }

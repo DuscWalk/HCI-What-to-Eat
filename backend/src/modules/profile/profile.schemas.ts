@@ -8,7 +8,16 @@ const storedTagsSchema = z.array(tagLengthSchema.refine((tag) => tag === tag.tri
 const patchTagsSchema = z.array(z.string().trim().pipe(tagLengthSchema)).max(20)
   .transform((tags) => [...new Set(tags)]);
 
-const preferencesSchema = z.object({ tasteTags: storedTagsSchema, avoidTags: storedTagsSchema }).strict();
+// tasteTags = 多来点, lessTasteTags = 少来点; a taste sits in at most one of them.
+const tasteLevelsDisjoint = ({ tasteTags, lessTasteTags }: { tasteTags?: string[]; lessTasteTags?: string[] }) =>
+  !tasteTags || !lessTasteTags || !tasteTags.some((tag) => lessTasteTags.includes(tag));
+const preferencesObjectSchema = z.object({
+  tasteTags: storedTagsSchema,
+  // Rows written before three-level tastes have no lessTasteTags.
+  lessTasteTags: storedTagsSchema.default([]),
+  avoidTags: storedTagsSchema,
+}).strict();
+const preferencesSchema = preferencesObjectSchema.refine(tasteLevelsDisjoint);
 const consentsSchema = z.object({ history: z.boolean(), taste: z.boolean(), healthGoal: z.boolean() }).strict();
 const settingsSchema = z.object({
   candidateLimit: z.number().int().min(1).max(20),
@@ -29,7 +38,7 @@ export type SessionResponseDTO = { expiresAt: string };
 export type SettingsPatchInput = { [K in keyof SettingsDTO]?: Partial<SettingsDTO[K]> };
 
 export const DEFAULT_USER_SETTINGS: SettingsDTO = {
-  preferences: { tasteTags: [], avoidTags: [] },
+  preferences: { tasteTags: [], lessTasteTags: [], avoidTags: [] },
   consents: { history: false, taste: false, healthGoal: false },
   settings: {
     candidateLimit: 5,
@@ -43,7 +52,9 @@ export const DEFAULT_USER_SETTINGS: SettingsDTO = {
 export const sessionBodySchema = z.object({}).strict();
 
 export const settingsPatchSchema = z.object({
-  preferences: preferencesSchema.extend({ tasteTags: patchTagsSchema, avoidTags: patchTagsSchema }).partial().optional(),
+  preferences: preferencesObjectSchema
+    .extend({ tasteTags: patchTagsSchema, lessTasteTags: patchTagsSchema, avoidTags: patchTagsSchema })
+    .partial().refine(tasteLevelsDisjoint, { message: 'A taste cannot be both more and less.' }).optional(),
   consents: consentsSchema.partial().optional(),
   settings: settingsSchema.extend({ candidateRetention: z.unknown() }).partial().optional(),
 }).strict().refine((patch) => Object.values(patch).some((group) =>

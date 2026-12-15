@@ -274,7 +274,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
 
     {activeTab !== 'home' && <main className="preview-secondary" aria-label="当前主页面" ref={secondarySurface}>
         {activeTab === 'records' ? <RecordsPage onChooseShop={shopId => { window.location.href = `/preview?shopId=${encodeURIComponent(shopId)}`; }} />
-          : activeTab === 'settings' ? <SettingsPage />
+          : activeTab === 'settings' ? <SettingsPage onOpenRecords={() => selectTab('records')} />
           : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage onHome={() => selectTab('home')} onRecords={() => selectTab('records')} /> : <PlaceholderTab tab={activeTab} />}
         {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}

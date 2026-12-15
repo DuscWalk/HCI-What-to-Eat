@@ -52,6 +52,7 @@ export function SettingToggle({
   description,
   checked,
   icon,
+  extra,
   onChange,
   disabled = false,
 }: {
@@ -59,6 +60,8 @@ export function SettingToggle({
   description?: string;
   checked: boolean;
   icon?: ReactNode;
+  /** Shown under the description, e.g. a link to where the data can be corrected. */
+  extra?: ReactNode;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
 }) {
@@ -70,6 +73,7 @@ export function SettingToggle({
       <div className="setting-copy">
         <label className="setting-title" htmlFor={id}>{title}</label>
         {description && <p className="setting-desc" id={hintId}>{description}</p>}
+        {extra && <div className="setting-extra">{extra}</div>}
       </div>
       <span className="switch">
         <input
