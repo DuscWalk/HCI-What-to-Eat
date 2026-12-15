@@ -1,8 +1,9 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Search, ShoppingBag, ShoppingCart, Soup, Sparkles, Star, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Search, ShoppingBag, ShoppingCart, Soup, Sparkles, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { distanceLabel, money } from './format';
 import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions } from '../api/discovery';
 import { MainNavigation, type TabId } from '../components/MainNavigation';
+import { SwipeToDelete, useHorizontalSwipe } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
@@ -65,6 +66,13 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  // “帮你选”抽屉跟手左划：拖过 80px 或快速左甩即收起，否则弹回。
+  const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
+  const drawerSwipe = useHorizontalSwipe({
+    enabled: helpOpen,
+    onMove: (dx) => setDrawerDrag(Math.min(0, dx)),
+    onEnd: (dx, velocity) => { setDrawerDrag(null); if (velocity < -0.4 || dx < -80) setHelpOpen(false); },
+  });
   const [autoPopupSeconds, setAutoPopupSeconds] = useState<number | null>(null);
   const [autoPopupDue, setAutoPopupDue] = useState(false);
   const autoPopupUsed = useRef(false);
@@ -313,15 +321,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
 
     {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车">
       <header><h2>我的候选 <small>{selected.length}</small></h2><button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button></header>
-      <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>暂无候选</h3></div> : selected.map(({ shop, dish }) => <article className="candidate-item" key={dish.id}>
+      <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>暂无候选</h3></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
         <FoodImage src={dish.image} name={dish.name} />
         <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small></div></div>
-        <button className="remove-candidate" aria-label={`移除${dish.name}`} disabled={candidateBusy} onClick={() => remove(dish.id)}><Trash2 size={16} /></button>
-      </article>)}</div>
+      </article></SwipeToDelete>)}</div>
       <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={clearAllCandidates}>全部删除</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
     </aside>}
 
-    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
+    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''} ${drawerDrag !== null ? 'is-dragging' : ''}`} style={drawerDrag !== null ? { transform: `translateX(${drawerDrag}px)` } : undefined} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1} {...drawerSwipe}>
       <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮你选一顿好饭</h2></div></header>
         <div className="recommend-scroll"><section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-label={value ? value + "分钟内" : "不限"} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟` : '不限'}</button>)}</div></fieldset><fieldset><legend>口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
           <section className="recommend-results" aria-label="推荐结果" aria-live="polite">

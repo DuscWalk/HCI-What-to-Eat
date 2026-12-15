@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import '../test/pointerEvent';
 import { DiscoveryPreview } from './DiscoveryPreview';
 import { fetchDiscovery, fetchDishRecommendations } from '../api/discovery';
 import { shops } from './catalog';
@@ -342,4 +343,23 @@ it('restarts the countdown and re-reads the setting after leaving the home tab',
   expect(helpDrawer()).not.toBeInTheDocument();
   await wait(5_500);
   expect(helpDrawer()).toBeVisible();
+});
+
+it('closes the recommendation drawer with a left swipe and springs back after a short one', async () => {
+  render(<DiscoveryPreview />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const drawer = screen.getByRole('dialog', { name: '帮你选一顿好饭' });
+  // 以每 100ms 一个采样的正常速度横向拖动。
+  const swipe = (dx: number) => {
+    const at = (step: number) => ({ pointerId: 1, pointerType: 'touch', button: 0, clientX: 300 + dx * step / 2, clientY: 200, timeStamp: 1000 + step * 100 });
+    fireEvent.pointerDown(drawer, at(0));
+    fireEvent.pointerMove(drawer, at(1));
+    fireEvent.pointerMove(drawer, at(2));
+    fireEvent.pointerUp(drawer, at(2));
+  };
+  swipe(-40);
+  expect(helpDrawer()).toBeInTheDocument();
+  swipe(-140);
+  expect(helpDrawer()).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
 });

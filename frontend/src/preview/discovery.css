@@ -86,6 +86,7 @@
 .candidate-panel h2 small { margin-left: 6px; color: var(--brand-strong); font-size: 13px; }
 .discovery-icon, .remove-candidate { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--radius-sm); color: var(--ink-muted); }
 .candidate-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-inline: 16px; }
+.candidate-panel .swipe-content { background: var(--surface); }
 .candidate-item { display: flex; align-items: center; gap: 12px; padding-block: 16px; border-top: 1px dashed var(--line); }
 .candidate-item > .food-photo { width: 56px; height: 64px; border-radius: var(--radius-sm); flex-shrink: 0; }
 .candidate-item > div { min-width: 0; flex: 1; }
@@ -119,6 +120,9 @@
 .detail-price { width: 100%; margin-top: auto; }
 .recommend-drawer { position: fixed; z-index: 58; top: 0; bottom: calc(86px + env(safe-area-inset-bottom)); left: 0; width: min(88vw, 480px); border: 1px solid var(--line-strong); border-left: 0; border-radius: 0 var(--radius-xl) var(--radius-xl) 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); overflow: hidden; outline: none; transform: translateX(-105%); visibility: hidden; pointer-events: none; transition: transform .24s var(--ease), visibility 0s linear .24s; }
 .recommend-drawer.is-open { transform: translateX(0); visibility: visible; pointer-events: auto; transition-delay: 0s; }
+/* 左划收起：纵向滑动仍用于滚动推荐列表，横向拖动时抽屉跟手。内部滚动区也要声明，浏览器只看到最近的滚动容器为止。 */
+.recommend-drawer, .recommend-scroll { touch-action: pan-y; }
+.recommend-drawer.is-dragging { transition: none; }
 .recommend-shell { display: flex; flex-direction: column; height: 100%; }
 .recommend-header { flex-shrink: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .recommend-header > div { display: flex; align-items: center; gap: 10px; }

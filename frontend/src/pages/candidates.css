@@ -1,6 +1,7 @@
 /* B的紧凑比较与选择结构，复用公共暖色、按钮、分栏和弹层。 */
 .b-page { width: 100%; max-width: var(--page-max); min-height: 0; margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); background: var(--canvas); }
 .b-list { display: grid; gap: 16px; }
+.b-swipe { border-radius: var(--radius-xl); }
 .b-card { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); }
 .b-dish { display: flex; align-items: flex-start; gap: 14px; }
 .b-dish img { width: 80px; height: 80px; flex-shrink: 0; border-radius: var(--radius-md); object-fit: cover; background: var(--surface-soft); }

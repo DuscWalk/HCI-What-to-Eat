@@ -1376,3 +1376,36 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .state-panel p { margin-block: 8px; }
 .filter-chip { min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-muted); }
 .filter-chip[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--ink-strong); font-weight: 600; }
+
+/* =========================================================================
+   左划删除：内容跟手左移，露出右侧红色删除按钮；纵向滑动仍交给页面滚动
+   ========================================================================= */
+
+.swipe-row { position: relative; overflow: hidden; }
+.swipe-content {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+  transition: transform 0.24s var(--ease);
+}
+.swipe-row.is-swiping .swipe-content { transition: none; }
+.swipe-delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 80px;
+  border: 0;
+  border-radius: 0;
+  background: var(--danger);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+.swipe-row.is-open .swipe-delete,
+.swipe-row.is-swiping .swipe-delete { opacity: 1; }
+.swipe-delete:disabled { background: var(--danger-line); }
