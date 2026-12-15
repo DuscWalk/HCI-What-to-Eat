@@ -1098,8 +1098,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   right: 0;
   bottom: 0;
   left: 0;
-  /* 渐隐只占导航框下方露出的一段：框下沿处内容完全可见，越靠近屏幕底边越淡。 */
-  height: calc(10px + env(safe-area-inset-bottom));
+  /* 渐隐从导航框下沿往上 10px 开始，到屏幕底边淡出，过渡更柔和。 */
+  height: calc(20px + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, rgba(245, 245, 247, 0) 0%, var(--canvas) 100%);
   pointer-events: none;
 }
