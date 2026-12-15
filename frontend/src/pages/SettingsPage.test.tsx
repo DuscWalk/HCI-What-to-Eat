@@ -358,7 +358,7 @@ describe('SettingsPage', () => {
     expect(toast?.closest('.page-content')).toBeNull();
   });
 
-  it('shows exactly three consents with their sources, the retention placeholder and no extra tools', async () => {
+  it('shows exactly three consents with their sources, and only preferences under more settings', async () => {
     await openSettings();
     const sources = region('数据授权');
     expect(sources.getAllByRole('switch')).toHaveLength(3);
@@ -369,9 +369,11 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('button', { name: '去记录页修正' })).not.toBeInTheDocument();
 
     fireEvent.click(moreToggle());
-    const retention = screen.getByRole('button', { name: '候选保留策略：规则暂未配置' });
-    expect(retention).toBeDisabled();
-    expect(retention).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
+      .toEqual(['口味偏好分布', '口味偏好调节', '首页自动弹出“帮我选”', '候选上限']);
+    expect(toggle('显示随机挑选按钮')).toBeVisible();
+    expect(screen.queryByText(/候选保留|规则暂未配置|清空/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /清空/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.getAllByRole('textbox')).toHaveLength(2);
     expect(screen.queryByText(/优惠券|下单|支付|演示工具|重置演示|模拟进入/)).not.toBeInTheDocument();
@@ -383,50 +385,6 @@ describe('SettingsPage', () => {
     render(<SettingsPage onOpenRecords={onOpenRecords} />);
     fireEvent.click(await screen.findByRole('button', { name: '去记录页修正' }));
     expect(onOpenRecords).toHaveBeenCalledOnce();
-  });
-
-  it('asks for confirmation, then calls the bodyless DELETE once while pending and reports success only after 204', async () => {
-    const fetch = await openSettings(undefined, { more: true });
-    const deletes = () => fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE');
-
-    fireEvent.click(button('清空当前候选'));
-    expect(deletes()).toHaveLength(0);
-    expect(screen.getByText('确定清空当前候选？')).toBeVisible();
-
-    let finish!: (response: Response) => void;
-    fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    const confirm = button('确认清空');
-    fireEvent.click(confirm);
-    expect(confirm).toBeDisabled();
-    fireEvent.click(confirm);
-    expect(deletes()).toStrictEqual([['/api/v1/candidates', { method: 'DELETE', credentials: 'include' }]]);
-    expect(screen.queryByText('当前候选已清空。')).not.toBeInTheDocument();
-
-    await act(async () => finish(new Response(null, { status: 204 })));
-    expect(screen.getByText('当前候选已清空。')).toBeVisible();
-    expect(button('清空当前候选')).toBeEnabled();
-    expect(screen.queryByText('确定清空当前候选？')).not.toBeInTheDocument();
-  });
-
-  it('lets the user back out of clearing without calling the API', async () => {
-    const fetch = await openSettings(undefined, { more: true });
-    fireEvent.click(button('清空当前候选'));
-    fireEvent.click(button('取消'));
-    expect(screen.queryByText('确定清空当前候选？')).not.toBeInTheDocument();
-    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(0);
-  });
-
-  it.each([
-    [404, 'NOT_FOUND', '清空接口暂不可用'],
-    [503, 'DATABASE_BUSY', '服务正忙'],
-  ])('does not fake clearance when the API returns %d', async (status, code, message) => {
-    const fetch = await openSettings(undefined, { more: true });
-    fireEvent.click(button('清空当前候选'));
-    fetch.mockResolvedValueOnce(errorResponse(status, code, 'Contract error.'));
-    fireEvent.click(button('确认清空'));
-    expect(await screen.findByRole('alert')).toHaveTextContent(`清空失败。${message}`);
-    expect(screen.queryByText('当前候选已清空。')).not.toBeInTheDocument();
-    expect(button('确认清空')).toBeEnabled();
   });
 
   it('points out unauthorized tastes beside the sliders and grants taste consent with one PATCH', async () => {

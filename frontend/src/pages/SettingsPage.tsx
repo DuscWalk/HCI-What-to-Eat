@@ -6,15 +6,12 @@ import {
   Lock,
   ShieldCheck,
   SlidersHorizontal,
-  Trash2,
   TriangleAlert,
   Utensils,
   X,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import {
-  ApiError,
-  clearCandidates,
   fetchMySettings,
   patchMySettings,
   type SettingsDTO,
@@ -36,7 +33,7 @@ const popupLabels = new Map<number | null, string>([[null, '不自动'], [20, '2
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
 type Screen = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: SettingsDTO };
-type ActionLabels = { pending: string; success: string; failure: string; clearing?: boolean };
+type ActionLabels = { pending: string; success: string; failure: string };
 type Save = (patch: SettingsPatchInput) => Promise<boolean>;
 
 const DEFAULT_WEIGHT = 50;
@@ -267,12 +264,9 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
   );
 }
 
-function MoreSettingsCard({ data, save, runAction }: {
-  data: SettingsDTO; save: Save; runAction: (labels: ActionLabels, action: () => Promise<void>) => Promise<boolean>;
-}) {
+function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
   const { settings } = data;
   const [open, setOpen] = useState(false);
-  const [confirmingClear, setConfirmingClear] = useState(false);
   const [secondsDraft, setSecondsDraft] = useState<string | null>(null);
   const [secondsError, setSecondsError] = useState('');
   const headingId = useId();
@@ -299,14 +293,6 @@ function MoreSettingsCard({ data, save, runAction }: {
       return;
     }
     changePopup(value);
-  }
-
-  async function clearAll() {
-    const cleared = await runAction(
-      { pending: '正在清空候选…', success: '当前候选已清空。', failure: '清空失败。', clearing: true },
-      clearCandidates,
-    );
-    if (cleared) setConfirmingClear(false);
   }
 
   return (
@@ -401,53 +387,6 @@ function MoreSettingsCard({ data, save, runAction }: {
             />
           </div>
 
-          <div className="control-block">
-            <div className="setting-row">
-              <div className="setting-copy">
-                <h3 className="setting-title">候选保留策略</h3>
-              </div>
-              <button
-                className="status-pill"
-                type="button"
-                disabled
-                aria-disabled="true"
-                aria-label="候选保留策略：规则暂未配置"
-              >
-                <Lock size={13} aria-hidden="true" />
-                规则暂未配置
-              </button>
-            </div>
-          </div>
-
-          <div className="danger-zone">
-            <div className="danger-head">
-              <span className="danger-icon" aria-hidden="true"><Trash2 size={16} /></span>
-              <h3>清空当前候选</h3>
-              {!confirmingClear && (
-                <button
-                  className="button button-quiet-danger"
-                  type="button"
-                  aria-label="清空当前候选"
-                  onClick={() => setConfirmingClear(true)}
-                >
-                  清空
-                </button>
-              )}
-            </div>
-            {confirmingClear && (
-              <div className="confirm-strip" role="group" aria-label="确认清空候选">
-                <p>确定清空当前候选？</p>
-                <div className="confirm-actions">
-                  <button className="button button-ghost button-small" type="button" onClick={() => setConfirmingClear(false)}>
-                    取消
-                  </button>
-                  <button className="button button-danger button-small" type="button" onClick={() => { void clearAll(); }}>
-                    确认清空
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
         </div>
       )}
     </section>
@@ -479,10 +418,7 @@ function SettingsPanel({
       notify('success', labels.success);
       return true;
     } catch (error) {
-      const detail = labels.clearing && error instanceof ApiError && error.status === 404
-        ? '清空接口暂不可用，请稍后重试。'
-        : requestMessage(error);
-      notify('error', `${labels.failure}${detail}`);
+      notify('error', `${labels.failure}${requestMessage(error)}`);
       return false;
     } finally {
       writing.current = false;
@@ -501,7 +437,7 @@ function SettingsPanel({
     <fieldset className="settings-form" aria-label="个性化设置" disabled={busy}>
       <TasteCard data={data} save={save} busy={busy} />
       <ConsentCard data={data} save={save} onOpenRecords={onOpenRecords} />
-      <MoreSettingsCard data={data} save={save} runAction={runAction} />
+      <MoreSettingsCard data={data} save={save} />
     </fieldset>
   );
 }
