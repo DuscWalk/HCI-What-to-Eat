@@ -115,8 +115,8 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return () => previous?.focus();
   }, [detail]);
   useEffect(() => {
-    // Keep the user's browsing position and selections across the shared tabs.
-    if (activeTab === 'home' && merchantList.current) merchantList.current.scrollTop = homeScroll.current;
+    // 整页滚动（手机浏览器才会随滚动收起地址栏）：回到首页恢复浏览位置，其他页从顶部开始。
+    document.documentElement.scrollTop = activeTab === 'home' ? homeScroll.current : 0;
   }, [activeTab]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -161,8 +161,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const has = (dish: PreviewDish) => selected.some((item) => item.dish.id === dish.id);
   function selectTab(tab: TabId) {
     dismiss();
-    if (secondarySurface.current) secondarySurface.current.scrollTop = 0;
-    if (activeTab === 'home') homeScroll.current = merchantList.current?.scrollTop ?? 0;
+    if (activeTab === 'home') homeScroll.current = document.documentElement.scrollTop;
     setCartOpen(false); setHelpOpen(false); setSortOpen(false); setDetail(null); setActiveTab(tab);
   }
   function add(shop: PreviewShop, dish: PreviewDish) {
@@ -233,6 +232,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   return <div className="discovery-app">
     <div className="preview-ribbon">演示数据 <span>· 虚构商家菜品 · 价格含打包配送</span></div>
     <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home'} aria-hidden={detail ? true : undefined}>
+    <div className="discovery-top">
     <header className="discovery-header">
       <a href="/preview" className="discovery-brand"><svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
         <path fill="#ffd43b" d="M3 20Q6 8 18 10T38 20Q37 37 21 37T3 20"/>
@@ -245,8 +245,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       <div className="discovery-search"><Search size={21} /><input aria-label="搜索商家或菜品" placeholder="搜索商家、菜品" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button aria-label="清空搜索" onClick={() => setQuery('')}><X size={17} /></button>}</div>
       {!detail && <button ref={cartButton} className="header-selection" aria-label={`候选购物车，${selected.length}道菜`} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={19} /><span>我的候选</span>{selected.length > 0 && <b>{selected.length}</b>}</button>}
     </header>
-
-    <main className="discovery-main" aria-label="美食首页">
+    <div className="discovery-filters">
       <section className="discovery-browse" aria-label="商家分类筛选">
         <div className="food-categories" role="group" aria-label="商家分类">{categories.map((label) => <button key={label} aria-pressed={category === label} className={`food-category ${category === label ? 'is-active' : ''}`} onClick={() => setCategory(label)}>{label}</button>)}</div>
       </section>
@@ -257,6 +256,10 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
             {sortOpen && <div id="shop-sort-options" className="shop-sort-options" role="group" aria-label="商家排序选项">{['综合推荐', '评分优先', '距离最近'].map((option) => <button type="button" key={option} aria-pressed={sort === option} onClick={() => { setSort(option); setSortOpen(false); sortButton.current?.focus(); }}><span>{option}</span>{sort === option && <Check size={16} aria-hidden="true" />}</button>)}</div>}
           </div>
         </div>
+    </div>
+    </div>
+
+    <main className="discovery-main" aria-label="美食首页">
       <section className="shops-section" ref={merchantList} tabIndex={0} aria-label="商家列表">
         <div className="shop-grid">{visible.map((shop) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) setDetail(shop); }}>
           <div className="merchant-top">

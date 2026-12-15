@@ -59,8 +59,6 @@
   --page-gutter: 24px;
   --control-height: 44px;
   --nav-clearance: calc(104px + env(safe-area-inset-bottom));
-  /* 手机浏览器底部工具栏所占的高度（电脑上为 0）：页面外框伸到工具栏后面，内容从框下和工具栏后面滚过。 */
-  --below-viewport: calc(100lvh - 100dvh);
 
   --shadow-card: none;
   --shadow-float: 0 18px 40px -18px rgba(24, 24, 32, 0.45);
@@ -127,7 +125,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   flex-direction: column;
   align-items: center;
   height: 100dvh;
-  height: 100lvh;
   overflow: hidden;
 }
 
@@ -138,13 +135,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   flex-direction: column;
   width: 100%;
   height: 100vh;
-  height: 100lvh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--canvas);
 }
 
 @media (min-width: 620px) {
-  .app-frame { width: 100%; height: 100lvh; }
+  .app-frame { width: 100%; height: 100dvh; }
 }
 
 /* =========================================================================
@@ -242,7 +239,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   width: 100%;
   max-width: var(--page-max);
   margin-inline: auto;
-  padding: 24px var(--page-gutter) calc(var(--nav-clearance) + var(--below-viewport));
+  padding: 24px var(--page-gutter) var(--nav-clearance);
 }
 
 .page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
@@ -1102,7 +1099,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   bottom: 0;
   left: 0;
   /* 渐隐只占导航框下方露出的一段：框下沿处内容完全可见，越靠近屏幕底边越淡。 */
-  height: calc(10px + env(safe-area-inset-bottom) + var(--below-viewport));
+  height: calc(10px + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, rgba(245, 245, 247, 0) 0%, var(--canvas) 100%);
   pointer-events: none;
 }
