@@ -15,7 +15,7 @@
 .discovery-search button { display: grid; place-items: center; min-width: 32px; min-height: 36px; color: var(--ink-muted); }
 .header-selection { position: relative; display: flex; align-items: center; gap: 8px; flex-shrink: 0; min-height: var(--control-height); padding: 8px 14px; border: 0; border-radius: var(--radius-md); background: var(--surface); }
 .header-selection b, .cart-fab b { display: grid; place-items: center; min-width: 22px; height: 22px; padding-inline: 4px; border-radius: 999px; background: var(--brand); color: var(--ink-strong); font-size: 12px; font-variant-numeric: tabular-nums; }
-.discovery-main { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: var(--content-max); min-height: 0; margin-inline: auto; padding: 0 var(--page-gutter) var(--nav-clearance); }
+.discovery-main { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: var(--content-max); min-height: 0; margin-inline: auto; padding: 0 var(--page-gutter); }
 .discovery-browse, .shops-heading { flex-shrink: 0; }
 .food-categories { display: flex; gap: 24px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
 .food-categories::-webkit-scrollbar { display: none; }
@@ -31,7 +31,8 @@
 .shop-sort-options { position: absolute; z-index: 65; top: calc(100% + 8px); right: 0; width: 170px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-float); }
 .shop-sort-options button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--control-height); padding: 10px; border-radius: var(--radius-sm); text-align: left; }
 .shop-sort-options button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-deep); font-weight: 600; }
-.shops-section { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 2px 4px 100px; }
+/* 列表延伸到屏幕底部，从导航和“帮我选”下方滚过；底部留白让最后一家能滚到它们上方。 */
+.shops-section { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 2px 4px calc(var(--nav-clearance) + 64px); }
 .shops-section:focus-visible { outline-offset: -3px; }
 .shop-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .merchant-card { min-width: 0; padding: 24px; cursor: pointer; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); }
@@ -69,8 +70,9 @@
 .discovery-empty h3, .candidate-empty h3 { margin: 12px 0; color: var(--ink-soft); font-size: 18px; }
 .discovery-empty p, .recommend-no-result p { margin-block: 12px; }
 .help-fab, .cart-fab { position: fixed; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: var(--shadow-float); }
-.help-fab { z-index: 40; left: 12px; bottom: var(--nav-clearance); min-height: 44px; padding: 10px 16px; border-radius: 24px; background: var(--ink); color: white; border: 0; }
+.help-fab { z-index: 40; left: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); min-height: 44px; padding: 10px 16px; border-radius: 24px; background: var(--ink); color: white; border: 0; }
 .help-fab--hidden { visibility: hidden; pointer-events: none; }
+.discovery-app .nav-fade { position: fixed; z-index: 35; }
 .cart-fab { z-index: 55; right: max(20px, calc((100vw - var(--content-max))/2)); bottom: var(--nav-clearance); flex-direction: column; width: 64px; height: 64px; border-radius: var(--radius-xl); border: 1px solid var(--brand-line); background: var(--brand); color: var(--ink-strong); }
 .cart-fab > span { font-size: 12px; }
 .cart-fab b { position: absolute; top: -8px; right: -6px; border: 2px solid var(--surface); }

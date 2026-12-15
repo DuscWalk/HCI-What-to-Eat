@@ -324,6 +324,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
         </div><footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>
       </div>
     </aside>
+    <div className="nav-fade" aria-hidden="true" />
     <MainNavigation active={activeTab} onSelect={selectTab} className="discovery-nav" />
     {replacement && <CandidateDialog title="候选已满" onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>选择一个移出，加入「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend>替换哪个候选？</legend>{candidateRows.map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id); setReplacement(null); setToast('已替换候选'); })}>替换所选候选</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>暂不添加</button></CandidateDialog>}
     <Toast key={toast?.id ?? 0} toast={toast} onDismiss={dismiss} className="discovery-toast" />

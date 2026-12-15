@@ -1098,11 +1098,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   right: 0;
   bottom: 0;
   left: 0;
-  height: 104px;
+  height: calc(112px + env(safe-area-inset-bottom));
+  /* 导航文字与图标所在的底部一截与页面同色，内容在其上方渐隐，不出现框边。 */
   background: linear-gradient(
     to top,
     var(--canvas) 0%,
-    rgba(245, 245, 247, 0.85) 42%,
+    var(--canvas) 52%,
+    rgba(245, 245, 247, 0.7) 76%,
     rgba(245, 245, 247, 0) 100%
   );
   pointer-events: none;
@@ -1117,15 +1119,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-  padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow:
-    0 18px 40px -20px rgba(24, 24, 32, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(18px) saturate(160%);
-  max-width: calc(var(--content-max) - 48px);
+  /* 无外框：四个入口直接浮在页面上，靠下方 .nav-fade 渐隐保证可读；宽屏时收拢在中间。 */
+  max-width: 440px;
   margin-inline: auto;
 }
 
