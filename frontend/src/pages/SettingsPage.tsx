@@ -7,7 +7,6 @@ import {
   Lock,
   ShieldCheck,
   Sparkles,
-  Store,
   Trash2,
   TriangleAlert,
   Utensils,
@@ -32,7 +31,6 @@ const tastePresets = ['清淡', '香辣', '酸辣', '重口', '健康', '甜口'
 const avoidPresets = ['香菜', '葱蒜', '辣椒', '海鲜', '牛羊肉'];
 const popupOptions: readonly (number | null)[] = [null, 20, 60, 180];
 const popupLabels = new Map<number | null, string>([[null, '不自动'], [20, '20 秒'], [60, '1 分钟'], [180, '3 分钟']]);
-const countOptions = [1, 2, 3, 4, 5].map((count) => ({ value: count, label: `${count} 家` }));
 const consentOptions = [
   {
     key: 'history',
@@ -61,7 +59,6 @@ function popupSummary(seconds: number | null) {
 function OverviewCard({ data }: { data: SettingsDTO }) {
   const taste = data.preferences.tasteTags.length;
   const avoid = data.preferences.avoidTags.length;
-  const count = data.settings.recommendationCount;
   const granted = [data.consents.history, data.consents.taste, data.consents.healthGoal].filter(Boolean).length;
 
   return (
@@ -69,7 +66,6 @@ function OverviewCard({ data }: { data: SettingsDTO }) {
       <ul className="overview-chips" aria-label="偏好摘要">
         <li><Utensils size={13} aria-hidden="true" />口味 <b>{taste}</b></li>
         <li className="is-avoid"><Ban size={13} aria-hidden="true" />忌口 <b>{avoid}</b></li>
-        <li><Store size={13} aria-hidden="true" />推荐 <b>{count} 家</b></li>
         <li className={granted > 0 ? 'is-on' : undefined}><ShieldCheck size={13} aria-hidden="true" />授权 <b>{granted}/3</b></li>
       </ul>
     </div>
@@ -161,6 +157,19 @@ function SettingsPanel({
           title="长期口味与忌口"
           icon={<Utensils size={17} />}
         >
+          {!consents.taste && (
+            <div className="consent-hint">
+              <Lock size={14} aria-hidden="true" />
+              <p>推荐暂不使用口味和忌口</p>
+              <button
+                className="button button-ghost button-small"
+                type="button"
+                onClick={() => { void save({ consents: { taste: true } }); }}
+              >
+                开启授权
+              </button>
+            </div>
+          )}
           <TagEditor
             title="喜欢的口味"
             fieldLabel="口味"
@@ -184,19 +193,6 @@ function SettingsPanel({
           icon={<Sparkles size={17} />}
           tone="amber"
         >
-          <div className="control-block">
-            <div className="control-title">
-              <h3>每次推荐店数</h3>
-              <span className="control-value">{settings.recommendationCount} 家</span>
-            </div>
-            <SegmentedControl
-              label="每次推荐店数"
-              value={settings.recommendationCount}
-              options={countOptions}
-              onChange={(recommendationCount) => { void save({ settings: { recommendationCount } }); }}
-            />
-          </div>
-
           <div className="control-block">
             <div className="control-title">
               <h3>自动弹出时机</h3>

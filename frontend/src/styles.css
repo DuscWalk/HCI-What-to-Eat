@@ -985,6 +985,24 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   color: var(--ok);
 }
 
+/* 口味未授权提示：保存的口味和忌口要授权后才参与推荐 */
+.consent-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 11px;
+  border: 1px solid #f3dfb4;
+  border-radius: 12px;
+  background: var(--amber-soft);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.consent-hint svg { flex: none; color: var(--amber); }
+.consent-hint p { flex: 1; min-width: 0; }
+.consent-hint .button { flex: none; }
+
 /* =========================================================================
    悬浮提示 Toast（绝对定位，不参与页面流，避免布局抖动）
    ========================================================================= */
@@ -1331,7 +1349,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 @media (max-width: 374px) {
-  .overview-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .overview-chips li { justify-content: center; }
 }
 

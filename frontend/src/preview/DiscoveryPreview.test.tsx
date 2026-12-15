@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DiscoveryPreview } from './DiscoveryPreview';
 import { fetchDiscovery, fetchDishRecommendations } from '../api/discovery';
 import { shops } from './catalog';
+import { defaultSettings } from '../test/settingsFixture';
 
 vi.mock('../api/discovery', async () => {
   const { shops } = await import('./catalog');
@@ -21,6 +22,32 @@ vi.mock('../api/discovery', async () => {
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function openConnectedHome(autoPopupAfterSeconds: number | null) {
+  // Fake time follows real time so loading still settles; wait() then jumps ahead.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const fetch = vi.fn(async (url: string | URL | Request) => {
+    const path = String(url);
+    if (path.endsWith('/session')) return Response.json({ data: { expiresAt: '2026-12-29T00:00:00.000Z' } });
+    if (path.endsWith('/me/settings')) {
+      return Response.json({ data: { ...defaultSettings, settings: { ...defaultSettings.settings, autoPopupAfterSeconds } } });
+    }
+    return Response.json({ data: { items: [], total: 0, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<DiscoveryPreview connectedCandidates />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/me/settings', { method: 'GET', credentials: 'include' }));
+  await wait(100);
+  return fetch;
+}
+
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const helpDrawer = () => screen.queryByRole('dialog', { name: '帮你选一顿好饭' });
 
 it('uses authoritative candidates in connected mode and retains them when removal fails', async () => {
   const requests: { url: string; method: string }[] = [];
@@ -246,4 +273,58 @@ it('ignores an older recommendation response after the user changes conditions',
   await act(async () => { resolveOld({ items: [{ shop: shops[0]!, dish: { ...shops[0]!.dishes[0]!, name: '过时结果' } }], offset: 0, pageSize: 3, total: 1 }); });
   expect(drawer.getAllByRole('article').map((node) => node.textContent)).toEqual(current);
   expect(drawer.queryByRole('heading', { name: '过时结果' })).not.toBeInTheDocument();
+});
+
+it('opens the drawer once after the saved browsing time without taking focus from search', async () => {
+  await openConnectedHome(20);
+  const search = screen.getByRole('textbox', { name: '搜索商家或菜品' });
+  search.focus();
+  await wait(19_000);
+  expect(helpDrawer()).not.toBeInTheDocument();
+  await wait(1_000);
+  const panel = helpDrawer();
+  expect(panel).toBeVisible();
+  expect(search).toHaveFocus();
+
+  fireEvent.click(within(panel!).getByRole('button', { name: '收起' }));
+  await wait(60_000);
+  expect(helpDrawer()).not.toBeInTheDocument();
+});
+
+it('waits until shop details are closed before opening automatically', async () => {
+  await openConnectedHome(20);
+  fireEvent.click(screen.getByRole('button', { name: '进入小满食堂' }));
+  await wait(25_000);
+  expect(helpDrawer()).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '返回首页' }));
+  expect(await screen.findByRole('dialog', { name: '帮你选一顿好饭' })).toBeVisible();
+});
+
+it('never opens automatically after the user opened the drawer by hand', async () => {
+  await openConnectedHome(20);
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  fireEvent.click(within(helpDrawer()!).getByRole('button', { name: '收起' }));
+  await wait(30_000);
+  expect(helpDrawer()).not.toBeInTheDocument();
+});
+
+it('stays manual when automatic popup is off', async () => {
+  await openConnectedHome(null);
+  await wait(3_600_000);
+  expect(helpDrawer()).not.toBeInTheDocument();
+});
+
+it('restarts the countdown and re-reads the setting after leaving the home tab', async () => {
+  const fetch = await openConnectedHome(20);
+  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+  await wait(15_000);
+  fireEvent.click(nav.getByRole('button', { name: '记录' }));
+  await wait(10_000);
+  const settingsReads = fetch.mock.calls.filter(([url]) => String(url).endsWith('/me/settings')).length;
+  fireEvent.click(nav.getByRole('button', { name: '首页' }));
+  await waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/me/settings')).length).toBeGreaterThan(settingsReads));
+  await wait(15_000);
+  expect(helpDrawer()).not.toBeInTheDocument();
+  await wait(5_500);
+  expect(helpDrawer()).toBeVisible();
 });

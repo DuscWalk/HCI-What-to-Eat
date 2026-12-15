@@ -59,7 +59,7 @@ describe('SettingsPage', () => {
     expect(fetch.mock.calls).toStrictEqual([['/api/v1/me/settings', { method: 'GET', credentials: 'include' }]]);
     expect(button('清淡')).toHaveAttribute('aria-pressed', 'false');
     expect(button('香菜')).toHaveAttribute('aria-pressed', 'false');
-    expect(button('3 家')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('group', { name: '每次推荐店数' })).not.toBeInTheDocument();
     expect(button('不自动')).toHaveAttribute('aria-pressed', 'true');
     expect(currentLimit()).toHaveTextContent('5');
     expect(toggle('显示随机挑选按钮')).toBeChecked();
@@ -70,14 +70,14 @@ describe('SettingsPage', () => {
     expect(screen.getByText('改动即时保存')).toBeVisible();
     expect(customSeconds()).toHaveAccessibleDescription('10–3600 秒');
     expect(overviewChips().getAllByRole('listitem').map((chip) => chip.textContent))
-      .toEqual(['口味 0', '忌口 0', '推荐 3 家', '授权 0/3']);
+      .toEqual(['口味 0', '忌口 0', '授权 0/3']);
   });
 
   it('shows a load error and retries the real GET rather than applying client defaults', async () => {
     const fetch = mockSettings({
       ...defaultSettings,
       preferences: { tasteTags: ['清淡'], avoidTags: ['奶制品'] },
-      settings: { ...defaultSettings.settings, recommendationCount: 4, autoPopupAfterSeconds: 73 },
+      settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 73 },
     }).mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     render(<SettingsPage />);
 
@@ -86,7 +86,6 @@ describe('SettingsPage', () => {
     fireEvent.click(button('重试加载'));
     expect(await screen.findByRole('button', { name: '移除标签 奶制品' })).toBeVisible();
     expect(button('清淡')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('4 家')).toHaveAttribute('aria-pressed', 'true');
     expect(customSeconds()).toHaveValue('73');
     expect(overviewChips().getByText('授权')).toHaveTextContent('授权 0/3');
     expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'GET']);
@@ -140,9 +139,9 @@ describe('SettingsPage', () => {
     expectPatches(fetch);
   });
 
-  it('PATCHes only the recommendation count and both preset and custom popup values including null', async () => {
+  it('PATCHes both preset and custom popup values including null', async () => {
     const fetch = await openSettings();
-    for (const name of ['1 家', '5 家', '20 秒', '1 分钟', '3 分钟']) {
+    for (const name of ['20 秒', '1 分钟', '3 分钟']) {
       fireEvent.click(button(name));
       await waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', 'true'));
     }
@@ -153,7 +152,6 @@ describe('SettingsPage', () => {
     fireEvent.click(button('不自动'));
     await waitFor(() => expect(button('不自动')).toHaveAttribute('aria-pressed', 'true'));
     expectPatches(fetch,
-      { settings: { recommendationCount: 1 } }, { settings: { recommendationCount: 5 } },
       { settings: { autoPopupAfterSeconds: 20 } }, { settings: { autoPopupAfterSeconds: 60 } },
       { settings: { autoPopupAfterSeconds: 180 } }, { settings: { autoPopupAfterSeconds: 125 } },
       { settings: { autoPopupAfterSeconds: null } },
@@ -211,19 +209,18 @@ describe('SettingsPage', () => {
     const fetch = await openSettings();
     let finish!: (response: Response) => void;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    fireEvent.click(button('4 家'));
-    expect(button('3 家')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('5 家')).toBeDisabled();
-    fireEvent.click(button('5 家'));
+    fireEvent.click(button('20 秒'));
+    expect(button('不自动')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('3 分钟')).toBeDisabled();
+    fireEvent.click(button('3 分钟'));
     fireEvent.click(button('增加候选上限'));
-    expectPatches(fetch, { settings: { recommendationCount: 4 } });
+    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 20 } });
 
     await act(async () => finish(Response.json({ data: {
-      ...defaultSettings, settings: { ...defaultSettings.settings, recommendationCount: 2, candidateLimit: 9 },
+      ...defaultSettings, settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 60, candidateLimit: 9 },
     } })));
-    expect(button('2 家')).toHaveAttribute('aria-pressed', 'true');
-    expect(overviewChips().getByText('推荐')).toHaveTextContent('推荐 2 家');
-    expect(button('5 家')).toBeEnabled();
+    expect(button('1 分钟')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('3 分钟')).toBeEnabled();
     expect(currentLimit()).toHaveTextContent('9');
   });
 
@@ -242,7 +239,7 @@ describe('SettingsPage', () => {
 
   it('reports save feedback through a floating toast outside the cards and the fieldset', async () => {
     await openSettings();
-    fireEvent.click(button('4 家'));
+    fireEvent.click(button('20 秒'));
     const toast = await waitFor(() => {
       const found = toastOf('已保存。');
       expect(found).not.toBeNull();
@@ -310,5 +307,28 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(`清空失败。${message}`);
     expect(screen.queryByText('当前候选已清空。')).not.toBeInTheDocument();
     expect(button('确认清空')).toBeEnabled();
+  });
+
+  it('points out unauthorized tastes beside the tags and grants taste consent with one PATCH', async () => {
+    const fetch = await openSettings({
+      ...defaultSettings, preferences: { tasteTags: ['清淡'], avoidTags: [] },
+    });
+    const tastes = within(screen.getByRole('region', { name: '长期口味与忌口' }));
+    expect(tastes.getByText('推荐暂不使用口味和忌口')).toBeVisible();
+
+    fireEvent.click(tastes.getByRole('button', { name: '开启授权' }));
+    await waitFor(() => expect(toggle('口味偏好与忌口用于推荐')).toBeChecked());
+    expect(tastes.queryByText('推荐暂不使用口味和忌口')).not.toBeInTheDocument();
+    expect(button('清淡')).toHaveAttribute('aria-pressed', 'true');
+    expectPatches(fetch, { consents: { taste: true } });
+  });
+
+  it('hides the consent hint while taste consent is on and shows it again after turning it off', async () => {
+    const fetch = await openSettings({ ...defaultSettings, consents: { ...defaultSettings.consents, taste: true } });
+    expect(screen.queryByText('推荐暂不使用口味和忌口')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle('口味偏好与忌口用于推荐'));
+    expect(await screen.findByText('推荐暂不使用口味和忌口')).toBeVisible();
+    expectPatches(fetch, { consents: { taste: false } });
   });
 });
