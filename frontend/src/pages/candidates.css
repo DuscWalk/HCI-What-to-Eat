@@ -8,6 +8,7 @@
 .b-dish > div { flex: 1; min-width: 0; }
 .b-dish h2 { font-size: 16px; line-height: 1.5; font-weight: 700; }
 .b-dish p { margin-top: 3px; color: var(--ink-muted); font-size: 13px; }
+.b-quantity { color: var(--ink-strong); font-weight: 600; }
 .b-dish small { display: block; margin-top: 6px; color: var(--ink-muted); font-size: 12px; line-height: 1.7; }
 .b-dish strong { color: var(--price); font-weight: 600; font-variant-numeric: tabular-nums; }
 .b-summary-quote { display: flex; flex-wrap: wrap; gap: 2px 8px; }

@@ -66,9 +66,13 @@
 .mini-dish-actions > span, .detail-price > span, .recommend-item > div > span { color: var(--price); font-size: 13px; font-variant-numeric: tabular-nums; }
 .mini-dish-actions b, .detail-price b, .recommend-item b { font-size: 20px; font-weight: 700; }
 .price-unknown { color: var(--ink-muted) !important; font-size: 12px !important; }
-.button.pick-button { min-height: var(--control-height); padding: 8px 12px; border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand-deep); font-size: 13px; white-space: nowrap; }
-.button.pick-button--compact { min-width: 44px; width: 44px; padding: 0; border-color: var(--brand); background: var(--brand); color: var(--ink-strong); }
-.button.pick-button.is-picked { border-color: #b3d6c0; background: var(--ok-soft); color: var(--ok); }
+.qty-stepper { display: inline-flex; align-items: center; margin-left: auto; }
+.qty-button { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; margin-left: auto; padding: 0; border: 1px solid var(--brand); border-radius: 50%; background: var(--brand); color: var(--ink-strong); cursor: pointer; }
+.qty-button::after { content: ''; position: absolute; inset: -9px; }
+.qty-stepper .qty-button { margin-left: 0; }
+.qty-button--minus { border-color: #f2c94c; background: var(--surface); }
+.qty-button:disabled { opacity: .45; cursor: default; }
+.qty-count { min-width: 28px; color: var(--ink-strong); font-size: 15px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .discovery-empty, .recommend-no-result, .candidate-empty { padding: 36px 20px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); color: var(--ink-muted); text-align: center; }
 .discovery-empty h3, .candidate-empty h3 { margin: 12px 0; color: var(--ink-soft); font-size: 18px; }
 .discovery-empty p, .recommend-no-result p { margin-block: 12px; }
@@ -95,6 +99,7 @@
 .candidate-price { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; color: var(--price); font-variant-numeric: tabular-nums; }
 .candidate-price b { font-size: 15px; }
 .candidate-price small { align-self: center; color: var(--ink-muted); font-size: 12px; }
+.candidate-price .qty-stepper, .candidate-price > .qty-button { align-self: center; }
 .candidate-panel footer { padding: 16px; border-top: 1px solid var(--line); }
 .candidate-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; color: var(--ink-muted); font-size: 12px; }
 .clear-candidates { min-height: 40px; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--danger-strong); background: var(--danger-soft); }
@@ -161,7 +166,8 @@
 .candidate-handoff p { margin-block: 10px 16px; color: var(--ink-muted); }
 @media (hover: hover) {
   .food-category:not(.is-active):hover, .shop-sort-options button:hover { background: var(--surface-soft); }
-  .button.pick-button:not(.is-picked):hover { background: var(--brand); color: var(--ink-strong); }
+  .qty-button--plus:not(:disabled):hover { background: var(--brand-hover); }
+  .qty-button--minus:not(:disabled):hover { background: var(--brand-soft); }
   .header-selection:hover, .discovery-icon:hover, .remove-candidate:hover { background: var(--surface-soft); }
 }
 @media (max-width: 720px) {
@@ -183,11 +189,6 @@
   .merchant-identity > .food-photo { width: 52px; height: 52px; }
   .merchant-dishes { gap: 10px; }
   .mini-dish-image { aspect-ratio: 1.12; border-radius: 10px; }
-  .button.pick-button--compact:not(.is-picked) {
-    background: radial-gradient(circle, var(--brand) 14px, transparent 15px);
-    border: 0;
-    margin-right: -7px;
-  }
   .mini-dish:only-child { grid-column: 1 / -1; position: relative; }
   .mini-dish:only-child .mini-dish-open {
     display: grid;

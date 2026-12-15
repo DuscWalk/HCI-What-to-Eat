@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Search, ShoppingBag, ShoppingCart, Soup, Sparkles, Star, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Minus, Plus, Search, ShoppingBag, Soup, Sparkles, Star, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { distanceLabel, money } from './format';
 import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions } from '../api/discovery';
@@ -8,7 +8,7 @@ import { PlaceholderTab } from '../components/PlaceholderTab';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { ApiError, ensureSession } from '../api/http';
-import { addCandidate, fetchCandidates, removeCandidate, replaceCandidate, type Candidate } from '../api/candidates';
+import { addCandidate, CANDIDATE_MAX_QUANTITY, fetchCandidates, removeCandidate, replaceCandidate, setCandidateQuantity, type Candidate } from '../api/candidates';
 import { clearCandidates, fetchMySettings } from '../api/profile';
 import { requestMessage } from '../requestMessage';
 import { CandidateDialog, CandidatesPage } from '../pages/CandidatesPage';
@@ -16,7 +16,9 @@ import { RecordsPage } from '../features/records/RecordsPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { Toast, useToast } from '../components/Toast';
 
-type Selection = { shop: PreviewShop; dish: PreviewDish };
+type DishPick = { shop: PreviewShop; dish: PreviewDish };
+type Selection = DishPick & { quantity: number };
+type QuantityWrite = { shown: number; wanted?: number; done: Promise<void> };
 const categories = ['全部美食', '奶茶咖啡', '家常炒菜', '米饭快餐', '粉面饺子', '轻食沙拉', '汉堡披萨', '甜品饮品', '麻辣烫冒菜', '烧烤炸串', '日韩料理'];
 
 function FoodImage({ src, name, className = '', priority = false }: { src: string; name: string; className?: string; priority?: boolean }) {
@@ -39,19 +41,22 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const [detail, setDetail] = useState<PreviewShop | null>(null);
   const [selected, setSelected] = useState<Selection[]>([]);
   const [candidateRows, setCandidateRows] = useState<Candidate[]>([]);
-  const [replacement, setReplacement] = useState<Selection | null>(null);
+  const [replacement, setReplacement] = useState<DishPick | null>(null);
   const [replaceFrom, setReplaceFrom] = useState('');
   const [candidateBusy, setCandidateBusy] = useState(false);
   const candidateLock = useRef(false);
+  // 份数先在界面上改好，再按菜逐个写回服务器；连点时只发最后的份数。
+  const quantityWrites = useRef(new Map<string, QuantityWrite>());
   const { toast, notify, dismiss } = useToast();
   const setToast = (text: string) => notify('success', text);
   async function syncCandidates() {
     const page = await fetchCandidates();
     setCandidateRows(page.items);
-    setSelected(page.items.map(({ dish }) => {
+    setSelected(page.items.map(({ dish, quantity }) => {
       const offer = dish.offers.find(o => o.id === dish.lowestComparableOfferId);
       return { shop: { id: dish.shop.id, name: dish.shop.name, eta: offer?.etaMinutes ?? null } as PreviewShop,
-        dish: { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg', price: offer?.price?.totalCents == null ? null : offer.price.totalCents / 100 } as PreviewDish };
+        dish: { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg', price: offer?.price?.totalCents == null ? null : offer.price.totalCents / 100 } as PreviewDish,
+        quantity: quantityWrites.current.get(dish.id)?.shown ?? quantity ?? 1 };
     }));
   }
   useEffect(() => {
@@ -183,7 +188,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     if (has(dish)) { setToast('已在候选中'); return; }
     if (connectedCandidates) {
       void mutateCandidates(async () => {
-        try { await addCandidate(dish.id); setToast(`已加入候选 · ${dish.name}`); }
+        try { await addCandidate(dish.id); }
         catch (e) {
           if (e instanceof ApiError && e.code === 'CANDIDATE_LIMIT_REACHED') { await syncCandidates(); setReplacement({ shop, dish }); setReplaceFrom(''); }
           else throw e;
@@ -191,8 +196,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       });
       return;
     }
-    setSelected((previous) => previous.some((item) => item.dish.id === dish.id) ? previous : [...previous, { shop, dish }]);
-    setToast(`已加入候选 · ${dish.name}`);
+    setSelected((previous) => previous.some((item) => item.dish.id === dish.id) ? previous : [...previous, { shop, dish, quantity: 1 }]);
   }
   function clearAllCandidates() {
     if (connectedCandidates) { void mutateCandidates(clearCandidates); return; }
@@ -200,8 +204,42 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     setToast('已删除全部候选');
   }
   function remove(dishId: string) {
-    if (connectedCandidates) { void mutateCandidates(() => removeCandidate(dishId)); return; }
+    if (connectedCandidates) {
+      void mutateCandidates(async () => {
+        const write = quantityWrites.current.get(dishId);
+        if (write) { write.wanted = undefined; await write.done; }
+        await removeCandidate(dishId);
+      });
+      return;
+    }
     setSelected(previous => previous.filter(item => item.dish.id !== dishId));
+  }
+  function quantityOf(dish: PreviewDish) {
+    return selected.find(item => item.dish.id === dish.id)?.quantity ?? 0;
+  }
+  function changeQuantity(dish: PreviewDish, next: number) {
+    if (next < 1) { remove(dish.id); return; }
+    const quantity = Math.min(CANDIDATE_MAX_QUANTITY, next);
+    setSelected(previous => previous.map(item => item.dish.id === dish.id ? { ...item, quantity } : item));
+    if (!connectedCandidates) return;
+    const writes = quantityWrites.current;
+    const pending = writes.get(dish.id);
+    if (pending) { pending.shown = pending.wanted = quantity; return; }
+    const write: QuantityWrite = { shown: quantity, wanted: quantity, done: Promise.resolve() };
+    write.done = (async () => {
+      try {
+        await ensureSession();
+        for (let wanted = write.wanted; wanted !== undefined; wanted = write.wanted) {
+          write.wanted = undefined;
+          await setCandidateQuantity(dish.id, wanted);
+        }
+      } catch (e) {
+        notify('error', requestMessage(e));
+        writes.delete(dish.id);
+        await syncCandidates().catch(() => undefined);
+      } finally { writes.delete(dish.id); }
+    })();
+    writes.set(dish.id, write);
   }
   function toggleCart() {
     setHelpOpen(false);
@@ -237,11 +275,15 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   function nextBatch() {
     if (hasMore) setRecommendation((previous) => ({ ...previous, batchIndex: previous.batchIndex + 1 }));
   }
-  function addButton(shop: PreviewShop, dish: PreviewDish, compact = false, cartIcon = false) {
-    const added = has(dish);
-    return <button type="button" className={`button pick-button ${compact ? 'pick-button--compact' : ''} ${added ? 'is-picked' : ''}`} aria-label={`${added ? '已加入' : '加入候选'}：${dish.name}`} aria-pressed={added} disabled={candidateBusy} onClick={() => add(shop, dish)}>
-      {added ? <Check size={16} /> : cartIcon ? <ShoppingCart size={16} /> : <Plus size={16} />}{!compact && (added ? '已加入' : '加入候选')}
-    </button>;
+  // 美团式加购：未加入时是一个黄色“+”，加入后变成“− 份数 +”。
+  function addButton(shop: PreviewShop, dish: PreviewDish) {
+    const quantity = quantityOf(dish);
+    if (!quantity) return <button type="button" className="qty-button qty-button--plus" aria-label={`加入候选：${dish.name}`} disabled={candidateBusy} onClick={() => add(shop, dish)}><Plus size={16} strokeWidth={2.6} /></button>;
+    return <div className="qty-stepper" role="group" aria-label={`${dish.name}的份数`}>
+      <button type="button" className="qty-button qty-button--minus" aria-label={`${quantity === 1 ? '移出候选' : '减少一份'}：${dish.name}`} disabled={candidateBusy} onClick={() => changeQuantity(dish, quantity - 1)}><Minus size={16} strokeWidth={2.6} /></button>
+      <output className="qty-count" aria-live="polite">{quantity}</output>
+      <button type="button" className="qty-button qty-button--plus" aria-label={`增加一份：${dish.name}`} disabled={candidateBusy || quantity >= CANDIDATE_MAX_QUANTITY} onClick={() => changeQuantity(dish, quantity + 1)}><Plus size={16} strokeWidth={2.6} /></button>
+    </div>;
   }
 
   return <div className="discovery-app">
@@ -292,7 +334,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
               </div>
             </button>
           </div>
-          <div className="merchant-dishes">{shop.dishes.map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish, true, true)}</div></div>)}</div>
+          <div className="merchant-dishes">{shop.dishes.map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
         </article>)}</div>
         {homeData.status === 'loading' && <div className="discovery-empty" role="status">正在加载商家…</div>}
         {homeData.status === 'error' && <div className="discovery-empty"><h3>商家暂时加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重试加载</button></div>}
@@ -323,7 +365,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       <header><h2>我的候选 <small>{selected.length}</small></h2><button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button></header>
       <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>暂无候选</h3></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
         <FoodImage src={dish.image} name={dish.name} />
-        <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small></div></div>
+        <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small>{addButton(shop, dish)}</div></div>
       </article></SwipeToDelete>)}</div>
       <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={clearAllCandidates}>全部删除</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
     </aside>}
@@ -335,7 +377,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
             <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '这次暂时没有合适的'}</h3><span>{totalRecommendations ? `第 ${batchIndex + 1} / ${batchCount} 批` : '0 个推荐'}</span></div>
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重试推荐</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>暂无匹配菜品</p></div>}
-            {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p><small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish, true)}</article>)}
+            {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p><small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish)}</article>)}
             {result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已看完符合条件的菜品</p>}
           </section>
         </div><footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>

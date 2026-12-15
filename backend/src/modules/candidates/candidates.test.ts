@@ -36,20 +36,41 @@ test('replacement failure rolls back expiry normalization and source removal', a
   expect(await row(1)).toMatchObject({ status: 'EXPIRED', removalReason: null, statusChangedAt: LATER });
 });
 
-test('deleted relationships cannot be re-added or restored while policy is pending', async () => {
-  await service.add(userId, dish(0).id); clock.now = LATER;
+test('removed dishes come back as fresh candidates when added or swapped in again; restore stays pending', async () => {
+  await service.add(userId, dish(0).id);
+  await service.update(userId, dish(0).id, { chosenListingId: dish(0).offers[0]!.id, quantity: 3 });
+  clock.now = LATER;
   await service.remove(userId, dish(0).id);
   const removed = await row(0);
   await service.remove(userId, dish(0).id);
   expect(await row(0)).toEqual(removed);
-  await expect(service.add(userId, dish(0).id)).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
   await expect(service.restore(userId, dish(0).id)).rejects.toMatchObject({ code: 'CANDIDATE_POLICY_PENDING' });
   const result = await service.list(userId, { status: 'DELETED' });
   expect(result.capabilities).toEqual({ retentionConfigured: false, restoreConfigured: false });
-  expect(result.items[0]).toMatchObject({ canRestore: false, restoreBlockedReason: 'POLICY_PENDING', removalReason: 'USER' });
+  expect(result.items[0]).toMatchObject({ canRestore: false, restoreBlockedReason: 'POLICY_PENDING', removalReason: 'USER', quantity: 3 });
+  const later = new Date(LATER.getTime() + 60_000); clock.now = later;
+  expect(await service.add(userId, dish(0).id)).toMatchObject({ status: 'ACTIVE', quantity: 1, chosenListingId: null,
+    removalReason: null, createdAt: later.toISOString(), statusChangedAt: later.toISOString() });
   await service.add(userId, dish(1).id);
-  await expect(service.replace(userId, dish(1).id, dish(0).id)).rejects.toMatchObject({ code: 'CANDIDATE_POLICY_PENDING' });
-  expect((await row(1)).status).toBe('ACTIVE');
+  await service.remove(userId, dish(0).id);
+  expect(await service.replace(userId, dish(1).id, dish(0).id)).toMatchObject({ dishId: dish(0).id, status: 'ACTIVE', quantity: 1, chosenListingId: null });
+  expect(await row(1)).toMatchObject({ status: 'DELETED', removalReason: 'REPLACED' });
+});
+
+test('quantity is 1 to 9, changes only on ACTIVE rows, and leaves the chosen offer alone', async () => {
+  expect(await service.add(userId, dish(0).id)).toMatchObject({ quantity: 1 });
+  await service.chooseOffer(userId, dish(0).id, dish(0).offers[0]!.id);
+  expect(await service.update(userId, dish(0).id, { quantity: 9 })).toMatchObject({ quantity: 9, chosenListingId: dish(0).offers[0]!.id });
+  expect(await service.update(userId, dish(0).id, { chosenListingId: null })).toMatchObject({ quantity: 9, chosenListingId: null });
+  for (const quantity of [0, 10, 1.5]) {
+    await expect(service.update(userId, dish(0).id, { quantity })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  }
+  for (const quantity of [0, 10]) {
+    await expect(db.candidate.update({ where: { userId_dishId: { userId, dishId: dish(0).id } }, data: { quantity } })).rejects.toBeDefined();
+  }
+  await service.remove(userId, dish(0).id);
+  await expect(service.update(userId, dish(0).id, { quantity: 2 })).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
+  await expect(service.update(otherUser, dish(0).id, { quantity: 2 })).rejects.toMatchObject({ code: 'NOT_FOUND' });
 });
 
 test('clear only changes own ACTIVE rows and retains previous removal reason and chosen ID', async () => {
@@ -133,7 +154,6 @@ test('candidate boundaries enforce ownership, source/target state, and expired r
   await expect(service.chooseOffer(otherUser, dish(0).id, null)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   await expect(service.chooseOffer(userId, dish(0).id, randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
   await db.candidate.update({ where: { userId_dishId: { userId, dishId: dish(0).id } }, data: { expiresAt: NOW } });
-  await expect(service.add(userId, dish(0).id)).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
   await service.list(userId);
   const expired = await row(0);
   await service.remove(userId, dish(0).id);

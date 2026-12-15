@@ -94,3 +94,18 @@ test('two real Cookie sessions cannot read or mutate each other’s candidates',
     expect((await row(0)).status).toBe('ACTIVE');
   } finally { await app.close(); }
 });
+
+test('PATCH changes the portion count on its own and rejects out-of-range or empty bodies', async () => {
+  const { app, headers } = await openApi();
+  try {
+    await app.inject({ method: 'PUT', url: `/api/v1/candidates/${dish(0).id}`, headers, payload: {} });
+    const url = `/api/v1/candidates/${dish(0).id}`;
+    const changed = await app.inject({ method: 'PATCH', url, headers, payload: { quantity: 3 } });
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json().data).toMatchObject({ dishId: dish(0).id, quantity: 3, chosenListingId: null });
+    for (const payload of [{}, { quantity: 0 }, { quantity: 10 }, { quantity: '2' }, { quantity: 2, extra: true }]) {
+      expect((await app.inject({ method: 'PATCH', url, headers, payload })).statusCode).toBe(400);
+    }
+    expect((await app.inject({ url: '/api/v1/candidates', headers })).json().data.items[0]).toMatchObject({ quantity: 3 });
+  } finally { await app.close(); }
+});
