@@ -1,6 +1,6 @@
 /* =========================================================================
    今天吃什么 · 设计系统
-   A布局 / B比较 / C轻表面 / D暖色与控件
+   A布局 / B比较 / C轻表面 / D配色与控件
    ========================================================================= */
 
 :root {
@@ -10,30 +10,32 @@
     "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
 
   /* 画布与表面 */
-  --canvas: #f7f4ee;
-  --canvas-deep: #f1e9de;
+  --canvas: #f5f5f7;
+  --canvas-deep: #ececf0;
   --surface: #ffffff;
-  --surface-soft: #fbf8f3;
-  --surface-warm: #fff8f2;
+  --surface-soft: #f6f6f8;
+  --surface-warm: #f9f9fb;
 
   /* 文字 */
-  --ink: #2c241d;
-  --ink-strong: #1f1a15;
-  --ink-soft: #564b41;
-  --ink-muted: #6f6357;
+  --ink: #1d1d1f;
+  --ink-strong: #121214;
+  --ink-soft: #45454a;
+  --ink-muted: #68686e;
 
   /* 线条 */
-  --line: #ede4d8;
-  --line-soft: #f3ece2;
-  --line-strong: #e3d7c7;
-  --control-line: #9e8e7d;
+  --line: #e8e8ed;
+  --line-soft: #f1f1f4;
+  --line-strong: #d6d6dc;
+  --control-line: #898990;
 
-  /* 主强调：焦糖赤陶 */
-  --brand: #e05a2b;
-  --brand-strong: #c4471d;
-  --brand-deep: #a83a15;
-  --brand-soft: #fff1ea;
-  --brand-line: #f6c8b2;
+  /* 主强调：明黄与石墨黑 */
+  --brand: #ffd43b;
+  --brand-hover: #ffc928;
+  --price: #c34a0a;
+  --brand-strong: #343438;
+  --brand-deep: #242426;
+  --brand-soft: #fff6ce;
+  --brand-line: #ffe58a;
 
   /* 忌口 / 危险：暖玫红 */
   --danger: #c2453f;
@@ -59,7 +61,7 @@
   --nav-clearance: calc(104px + env(safe-area-inset-bottom));
 
   --shadow-card: none;
-  --shadow-float: 0 18px 40px -18px rgba(60, 40, 22, 0.45);
+  --shadow-float: 0 18px 40px -18px rgba(24, 24, 32, 0.45);
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -98,7 +100,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 [hidden] { display: none !important; }
 
 :focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -166,8 +168,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   width: 38px;
   height: 38px;
   border-radius: 13px;
-  color: #fff;
-  background: var(--brand-strong);
+  color: var(--ink-strong);
+  background: var(--brand);
 }
 
 .brand-name {
@@ -198,7 +200,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #b5a898;
+  background: #b6b6be;
 }
 
 .session-pill--ready .dot {
@@ -224,13 +226,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: #ddcfbe transparent;
+  scrollbar-color: #d8d8df transparent;
 }
 
 .app-main::-webkit-scrollbar { width: 6px; }
 .app-main::-webkit-scrollbar-thumb {
   border-radius: 99px;
-  background: #e2d6c6;
+  background: #e2e2e7;
 }
 
 .page-content {
@@ -293,10 +295,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   align-items: center;
   gap: 3px;
   padding: 5px 6px;
-  border: 1px solid rgba(224, 90, 43, 0.13);
+  border: 1px solid rgba(183, 144, 0, 0.13);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.82);
-  color: #7b5a45;
+  color: #45454a;
   font-size: 11.5px;
   font-weight: 550;
   white-space: nowrap;
@@ -354,7 +356,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   height: 36px;
   border-radius: 12px;
   background: var(--brand-soft);
-  box-shadow: inset 0 0 0 1px rgba(224, 90, 43, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(183, 144, 0, 0.1);
   color: var(--brand-strong);
 }
 
@@ -476,19 +478,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   place-items: center;
   width: 15px;
   height: 15px;
-  color: #c7b8a8;
+  color: #cacad1;
   transition: color 0.18s var(--ease);
 }
 
 .chip[aria-pressed="true"] {
   border-color: var(--brand-line);
-  background: linear-gradient(180deg, #fff6f0, #ffeadf);
+  background: var(--brand-soft);
   box-shadow: inset 0 1px 0 #fff;
   color: var(--brand-deep);
 }
 
 .chip[aria-pressed="true"] .chip-icon {
-  color: var(--brand);
+  color: var(--ink);
   animation: chip-pop 0.2s var(--ease);
 }
 
@@ -536,7 +538,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .field-pill:focus-within {
   border-color: var(--brand-line);
   background: #fff;
-  box-shadow: 0 0 0 4px rgba(224, 90, 43, 0.1);
+  box-shadow: 0 0 0 4px rgba(183, 144, 0, 0.1);
 }
 
 .field-pill input {
@@ -577,8 +579,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .field-action:disabled { opacity: 0.5; }
 
 .field-action--solid {
-  background: var(--brand-strong);
-  color: #fff;
+  background: var(--brand);
+  color: var(--ink-strong);
 }
 
 .field-suffix {
@@ -632,9 +634,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   grid-template-columns: repeat(var(--seg-count, 3), minmax(0, 1fr));
   margin-top: 10px;
   padding: 4px;
-  border: 1px solid #ede3d6;
+  border: 1px solid #eaeaf0;
   border-radius: 15px;
-  background: #f2ece2;
+  background: #f2f2f6;
 }
 
 .segmented-thumb {
@@ -647,7 +649,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   background: #fff;
   box-shadow:
     0 2px 6px rgba(96, 66, 40, 0.12),
-    inset 0 0 0 1px rgba(224, 90, 43, 0.1);
+    inset 0 0 0 1px rgba(183, 144, 0, 0.1);
   transform: translateX(calc(var(--seg-index, 0) * 100%));
   transition: transform 0.32s var(--ease), opacity 0.2s var(--ease);
 }
@@ -661,7 +663,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   padding: 0 2px;
   border-radius: 11px;
   background: transparent;
-  color: #7a6c5e;
+  color: #68686e;
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -786,14 +788,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 .switch input:checked + .switch-track {
-  background: var(--brand-strong);
+  background: var(--brand);
   box-shadow: inset 0 1px 2px rgba(120, 40, 10, 0.25);
 }
 
 .switch input:checked + .switch-track::after { transform: translateX(18px); }
 
 .switch input:focus-visible + .switch-track {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 
@@ -842,7 +844,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #f4efe7;
+  background: #f4f4f7;
   color: var(--ink-muted);
   font-size: 12px;
   font-weight: 600;
@@ -907,8 +909,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .button:disabled, .discovery-primary:disabled { opacity: 0.55; }
 
 .button-primary, .discovery-primary, .b-primary {
-  background: var(--brand-strong);
-  color: #fff;
+  background: var(--brand);
+  color: var(--ink-strong);
 }
 
 .button-ghost, .b-secondary {
@@ -1075,8 +1077,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   background: linear-gradient(
     to top,
     var(--canvas) 0%,
-    rgba(247, 244, 238, 0.85) 42%,
-    rgba(247, 244, 238, 0) 100%
+    rgba(245, 245, 247, 0.85) 42%,
+    rgba(245, 245, 247, 0) 100%
   );
   pointer-events: none;
 }
@@ -1095,7 +1097,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.82);
   box-shadow:
-    0 18px 40px -20px rgba(70, 45, 22, 0.45),
+    0 18px 40px -20px rgba(24, 24, 32, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(18px) saturate(160%);
   max-width: calc(var(--content-max) - 48px);
@@ -1112,7 +1114,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   padding: 6px 2px 5px;
   border-radius: 17px;
   background: transparent;
-  color: #8a7c6d;
+  color: #68686e;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1131,8 +1133,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .nav-label { line-height: 1; }
 
 .bottom-nav button[aria-current="page"] {
-  background: linear-gradient(180deg, #fff3ec, #ffe8db);
-  box-shadow: inset 0 0 0 1px rgba(224, 90, 43, 0.1);
+  background: var(--brand);
   color: var(--brand-deep);
   font-weight: 750;
 }
@@ -1160,7 +1161,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   display: block;
   height: 12px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #f0e8dc 25%, #f8f2e9 37%, #f0e8dc 63%);
+  background: linear-gradient(90deg, #e9e9ee 25%, #f8f8fa 37%, #e9e9ee 63%);
   background-size: 400% 100%;
   animation: shimmer 1.4s ease infinite;
 }
@@ -1243,10 +1244,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   width: 64px;
   height: 64px;
   border-radius: 22px;
-  background: linear-gradient(160deg, #fff4ec, #ffe6d8);
+  background: var(--brand-soft);
   box-shadow:
-    inset 0 0 0 1px rgba(224, 90, 43, 0.1),
-    0 12px 24px -16px rgba(224, 90, 43, 0.6);
+    inset 0 0 0 1px rgba(183, 144, 0, 0.1),
+    0 12px 24px -16px rgba(183, 144, 0, 0.6);
   color: var(--brand-strong);
 }
 
@@ -1295,8 +1296,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 
 @media (hover: hover) {
   .chip:not(:disabled):hover {
-    border-color: #d9a98d;
-    background: #fffaf6;
+    border-color: #eac340;
+    background: #fafafc;
   }
 
   .chip[aria-pressed="true"]:not(:disabled):hover {
@@ -1308,16 +1309,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   }
 
   .field-action:not(:disabled):hover { background: #ffe2d3; }
-  .field-action--solid:not(:disabled):hover { background: var(--brand-deep); }
+  .field-action--solid:not(:disabled):hover { background: var(--brand-hover); }
   .stepper button:not(:disabled):hover { background: var(--brand-soft); }
-  .button-primary:not(:disabled):hover, .discovery-primary:not(:disabled):hover { background: var(--brand-deep); }
+  .button-primary:not(:disabled):hover, .discovery-primary:not(:disabled):hover { background: var(--brand-hover); }
   .button-ghost:not(:disabled):hover { border-color: var(--line-strong); background: var(--surface-soft); }
   .button-danger:not(:disabled):hover { background: #963237; }
   .button-quiet-danger:not(:disabled):hover { background: #fff3f2; }
   .toast-close:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 
   .bottom-nav button:not([aria-current="page"]):hover {
-    background: rgba(255, 244, 236, 0.7);
+    background: rgba(255, 245, 191, 0.7);
     color: var(--ink-soft);
   }
 }
@@ -1352,9 +1353,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 /* C的轻表面与弹窗结构，沿用B的键盘/焦点交互。 */
-.app-dialog-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 20px; background: #2c241d70; backdrop-filter: blur(3px); }
+.app-dialog-backdrop { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 20px; background: #1d1d1f70; backdrop-filter: blur(3px); }
 .app-dialog { width: min(500px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 24px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); }
-.app-dialog::backdrop { background: #2c241d70; backdrop-filter: blur(3px); }
+.app-dialog::backdrop { background: #1d1d1f70; backdrop-filter: blur(3px); }
 .app-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .app-dialog-heading h2, .app-dialog h2 { font-size: 22px; line-height: 1.35; font-weight: 700; }
 .app-dialog-close { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: var(--radius-sm); color: var(--ink-muted); }
@@ -1367,4 +1368,4 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .state-panel .button { margin-top: 16px; }
 .state-panel p { margin-block: 8px; }
 .filter-chip { min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-muted); }
-.filter-chip[aria-pressed="true"] { border-color: var(--brand-strong); background: var(--brand-strong); color: #fff; font-weight: 600; }
+.filter-chip[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--ink-strong); font-weight: 600; }

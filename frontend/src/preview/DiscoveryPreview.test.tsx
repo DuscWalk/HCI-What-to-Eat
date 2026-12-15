@@ -22,6 +22,21 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
+it('shows six taste choices and requests only the selected taste', async () => {
+  render(<DiscoveryPreview />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const tastes = within(screen.getByRole('group', { name: '口味' }));
+  expect(tastes.getAllByRole('button').map(button => button.textContent))
+    .toEqual(['不限', '家常', '清淡', '香辣', '酸辣', '甜口']);
+  for (const taste of ['酸辣', '甜口', '不限']) {
+    fireEvent.click(tastes.getByRole('button', { name: taste }));
+    expect(tastes.getByRole('button', { pressed: true })).toHaveTextContent(taste);
+    await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith(
+      { budget: 0, eta: 0, taste }, 0, expect.anything(),
+    ));
+  }
+});
+
 it('uses authoritative candidates in connected mode and retains them when removal fails', async () => {
   const requests: { url: string; method: string }[] = [];
   let added = false;

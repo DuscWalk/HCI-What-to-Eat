@@ -70,4 +70,29 @@ export const demoShops: DemoShop[] = [
     { id: 'japanese-2', name: '清汤乌冬面', price: 24, sales: 360, image: photo('noodles'), tasteTags: ['清淡'], allergenTags: ['小麦', '海鲜'] },
     { id: 'japanese-3', name: '韩式香辣拌饭', price: 27, sales: 410, image: photo('rice'), tasteTags: ['香辣', '酸辣'], allergenTags: ['辣椒', '葱蒜', '香菜'] },
   ] },
+  { id: 'alley', name: '陶谷新村·小炒盖饭', subtitle: '', category: '米饭快餐', rating: 4.7, sales: 1648, negativeReviewRatePermille: 29, distance: 540, eta: 19, image: photo('rice'), tags: ['学生套餐', '可加饭'], dishes: [
+    { id: 'alley-1', name: '番茄鸡蛋盖饭', price: 12.5, sales: 610, image: photo('rice'), tasteTags: ['家常'], allergenTags: ['鸡蛋'] },
+    { id: 'alley-2', name: '葱油鸡腿饭', price: 16, sales: 534, image: photo('chicken'), tasteTags: ['家常'], allergenTags: ['葱蒜', '大豆'] },
+    { id: 'alley-3', name: '酸辣土豆丝饭', price: 11, sales: 327, image: photo('salad'), tasteTags: ['酸辣'], allergenTags: ['辣椒', '葱蒜'] },
+  ] },
+  { id: 'duck', name: '金陵鸭血粉丝汤', subtitle: '', category: '粉面饺子', rating: 4.8, sales: 2415, negativeReviewRatePermille: 20, distance: 880, eta: 24, image: photo('noodles'), tags: ['鸭汤现煮'], dishes: [
+    { id: 'duck-1', name: '鸭血粉丝汤', price: 15, sales: 1021, image: photo('noodles'), tasteTags: ['清淡'], allergenTags: ['香菜', '葱蒜'] },
+    { id: 'duck-2', name: '盐水鸭饭', price: 22, sales: 647, image: photo('rice'), tasteTags: ['家常'], allergenTags: ['葱蒜'] },
+    { id: 'duck-3', name: '香辣鸭腿粉', price: 21, sales: 365, image: photo('chicken'), tasteTags: ['香辣'], allergenTags: ['辣椒', '葱蒜'] },
+  ] },
+  { id: 'brunch', name: '北园早餐铺', subtitle: '', category: '米饭快餐', rating: 4.5, sales: 975, negativeReviewRatePermille: 44, distance: 625, eta: 18, image: photo('sandwich'), tags: ['早餐', '现做'], dishes: [
+    { id: 'brunch-1', name: '鸡蛋三明治', price: 9, sales: 421, image: photo('sandwich'), tasteTags: ['清淡'], allergenTags: ['鸡蛋', '小麦'] },
+    { id: 'brunch-2', name: '紫米饭团', price: 8, sales: 257, image: photo('rice'), tasteTags: ['家常'], allergenTags: [] },
+    { id: 'brunch-3', name: '冰豆浆', price: 5, sales: 235, image: photo('coffee'), tasteTags: ['甜口'], allergenTags: ['大豆'] },
+  ] },
+  { id: 'korean', name: '汉口路石锅拌饭', subtitle: '', category: '日韩料理', rating: 4.6, sales: 1140, negativeReviewRatePermille: 36, distance: 1400, eta: 33, image: photo('rice'), tags: ['酱料分装'], dishes: [
+    { id: 'korean-1', name: '石锅牛肉拌饭', price: 26, sales: 487, image: photo('rice'), tasteTags: ['香辣'], allergenTags: ['辣椒', '牛羊肉', '鸡蛋'] },
+    { id: 'korean-2', name: '韩式炸鸡', price: 28, sales: 344, image: photo('chicken'), tasteTags: ['甜口'], allergenTags: ['小麦', '大豆'] },
+    { id: 'korean-3', name: '蔬菜冷面', price: 19, sales: 227, image: photo('noodles'), tasteTags: ['酸辣'], allergenTags: ['小麦', '辣椒'] },
+  ] },
+  { id: 'bakery', name: '鼓楼巷口咖啡', subtitle: '', category: '奶茶咖啡', rating: 4.9, sales: 526, negativeReviewRatePermille: 13, distance: 1070, eta: 27, image: photo('coffee'), tags: ['咖啡配简餐'], dishes: [
+    { id: 'bakery-1', name: '燕麦拿铁', price: 18, sales: 220, image: photo('coffee'), tasteTags: ['家常'], allergenTags: ['燕麦'] },
+    { id: 'bakery-2', name: '巴斯克蛋糕', price: 23, sales: 147, image: photo('dessert'), tasteTags: ['甜口'], allergenTags: ['乳制品', '鸡蛋'] },
+    { id: 'bakery-3', name: '火腿芝士吐司', price: 15, sales: 118, image: photo('sandwich'), tasteTags: ['家常'], allergenTags: ['小麦', '乳制品'] },
+  ] },
 ];
