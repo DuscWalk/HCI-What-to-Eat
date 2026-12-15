@@ -31,7 +31,7 @@
 .shop-sort-options { position: absolute; z-index: 65; top: calc(100% + 8px); right: 0; width: 170px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-float); }
 .shop-sort-options button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: var(--control-height); padding: 10px; border-radius: var(--radius-sm); text-align: left; }
 .shop-sort-options button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-deep); font-weight: 600; }
-/* 列表延伸到屏幕底部，从导航和“帮我选”下方滚过；底部留白让最后一家能滚到它们上方。 */
+/* 列表延伸到屏幕底部，从导航框和“帮我选”后面滚过；底部留白让最后一家能滚到它们上方。 */
 .shops-section { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 2px 4px calc(var(--nav-clearance) + 64px); }
 .shops-section:focus-visible { outline-offset: -3px; }
 .shop-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
@@ -70,7 +70,7 @@
 .discovery-empty h3, .candidate-empty h3 { margin: 12px 0; color: var(--ink-soft); font-size: 18px; }
 .discovery-empty p, .recommend-no-result p { margin-block: 12px; }
 .help-fab, .cart-fab { position: fixed; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: var(--shadow-float); }
-.help-fab { z-index: 40; left: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); min-height: 44px; padding: 10px 16px; border-radius: 24px; background: var(--ink); color: white; border: 0; }
+.help-fab { z-index: 40; left: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); min-height: 44px; padding: 10px 16px; border-radius: 24px; background: var(--ink); color: white; border: 0; }
 .help-fab--hidden { visibility: hidden; pointer-events: none; }
 .discovery-app .nav-fade { position: fixed; z-index: 35; }
 .cart-fab { z-index: 55; right: max(20px, calc((100vw - var(--content-max))/2)); bottom: var(--nav-clearance); flex-direction: column; width: 64px; height: 64px; border-radius: var(--radius-xl); border: 1px solid var(--brand-line); background: var(--brand); color: var(--ink-strong); }
