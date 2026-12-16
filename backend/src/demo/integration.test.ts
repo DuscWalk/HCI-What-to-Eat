@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { buildApp } from '../app.js';
 import { createTestDatabase } from '../testing/database.js';
+import { demoShops } from './catalog.js';
 import { demoId, seedDemo } from './seed.js';
+
+const dishCount = demoShops.reduce((sum, shop) => sum + shop.dishes.length, 0);
+const platformsPerShop = 2;
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
 let app: ReturnType<typeof buildApp>;
@@ -21,17 +25,20 @@ afterAll(async () => { try { await app?.close(); } finally { await db?.close(); 
 test('re-seeding is idempotent and preserves existing users and unrelated shops', async () => {
   const extra = await db.prisma.shop.create({ data: { name: '非演示商家' } });
   const users = await db.prisma.user.count();
-  expect(await seedDemo(db.prisma)).toEqual({ shops: 18, dishes: 54, shopListings: 36, dishListings: 108 });
-  expect(await db.prisma.shop.count()).toBe(19);
-  expect(await db.prisma.dish.count()).toBe(54);
-  expect(await db.prisma.dishListing.count()).toBe(108);
+  expect(await seedDemo(db.prisma)).toEqual({
+    shops: demoShops.length, dishes: dishCount,
+    shopListings: demoShops.length * platformsPerShop, dishListings: dishCount * platformsPerShop,
+  });
+  expect(await db.prisma.shop.count()).toBe(demoShops.length + 1);
+  expect(await db.prisma.dish.count()).toBe(dishCount);
+  expect(await db.prisma.dishListing.count()).toBe(dishCount * platformsPerShop);
   expect(await db.prisma.user.count()).toBe(users);
   expect(await db.prisma.shop.findUnique({ where: { id: extra.id } })).not.toBeNull();
 });
 test('home searches names, categories and dish names and returns database prices and sales', async () => {
   const home = await app.inject({ url: '/api/v1/discovery?sort=DISTANCE&pageSize=100' });
   expect(home.statusCode).toBe(200);
-  expect(home.json().data.total).toBe(18);
+  expect(home.json().data.total).toBe(demoShops.length);
   expect(home.json().data.items[0].shop.name).toBe('米香便当');
   for (const q of ['小满', '炒饭', '家常炒菜']) {
     const result = await app.inject({ url: `/api/v1/discovery?q=${encodeURIComponent(q)}` });
@@ -54,18 +61,18 @@ async function recommend(conditions = {}, offset = 0) {
 test('dish recommendation pages cover all matches once in descending quality order', async () => {
   const seen = new Set<string>();
   let previous = Infinity;
-  for (let offset = 0; offset < 54; offset += 3) {
+  for (let offset = 0; offset < dishCount; offset += 3) {
     const page = await recommend({}, offset);
-    expect(page).toMatchObject({ total: 54, offset, pageSize: 3 });
-    expect(page.items).toHaveLength(3);
+    expect(page).toMatchObject({ total: dishCount, offset, pageSize: 3 });
+    expect(page.items).toHaveLength(Math.min(page.pageSize, dishCount - offset));
     for (const item of page.items) {
       expect(seen.has(item.dish.id)).toBe(false); seen.add(item.dish.id);
       expect(item.qualityScore).toBeLessThanOrEqual(previous); previous = item.qualityScore;
       expect(item.matchingOfferIds).toContain(item.lowestMatchingOfferId);
     }
   }
-  expect(seen.size).toBe(54);
-  expect((await recommend({}, 54)).items).toEqual([]);
+  expect(seen.size).toBe(dishCount);
+  expect((await recommend({}, dishCount)).items).toEqual([]);
 });
 test('budget and ETA apply to the same offer and explicit taste is a hard filter', async () => {
   const conditions = { maxPriceCents: 2000, maxEtaMinutes: 25, tasteTags: ['清淡'] };

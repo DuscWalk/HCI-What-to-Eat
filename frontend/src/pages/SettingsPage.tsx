@@ -457,7 +457,7 @@ export function SettingsPage({ onOpenRecords }: { onOpenRecords?: () => void } =
   return (
     <>
       <div className="page-content">
-        <PageHeader title="个性化" actions={<span className="page-note">改动即时保存</span>} />
+        <PageHeader title="个性化"  />
 
         {screen.kind === 'loading' && (
           <div className="state-panel" role="status">正在加载设置…</div>

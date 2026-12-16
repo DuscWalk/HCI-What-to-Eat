@@ -5,7 +5,7 @@ export interface MemoryRecord {
   shopId: string;
   shopListingId: string | null;
   platformCode: 'MEITUAN' | 'ELEME' | null;
-  dishes: { dishId: string; dishNameSnapshot: string }[];
+  dishes: { dishId: string; dishNameSnapshot: string; imageUrl?: string | null }[];
   kind: RecordKind;
   source: 'USER_ACTION' | 'MOCK_HISTORY';
   occurredAt: string;
@@ -18,6 +18,7 @@ export interface MemoryRecord {
 export interface ShopHistory {
   shopId: string;
   shopName: string;
+  imageUrl?: string | null;
   kinds: RecordKind[];
   counts: { selected: number; candidateNotSelected: number; previouslyOrdered: number };
   lastOccurredAt: string;
