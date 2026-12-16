@@ -8,7 +8,7 @@ import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { ApiError, ensureSession } from '../api/http';
 import { addCandidate, fetchCandidates, removeCandidate, replaceCandidate, type Candidate } from '../api/candidates';
-import { clearCandidates } from '../api/profile';
+import { clearCandidates, fetchMySettings } from '../api/profile';
 import { requestMessage } from '../requestMessage';
 import { CandidateDialog, CandidatesPage } from '../pages/CandidatesPage';
 import { RecordsPage } from '../features/records/RecordsPage';
@@ -158,6 +158,10 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [autoPopupSeconds, setAutoPopupSeconds] = useState<number | null>(null);
+  const [autoPopupDue, setAutoPopupDue] = useState(false);
+  const autoPopupUsed = useRef(false);
+  const autoOpening = useRef(false);
   const [recommendation, setRecommendation] = useState({
     conditions: { budget: 0, eta: 0, taste: '不限' } satisfies PreviewConditions,
     batchIndex: 0,
@@ -189,8 +193,11 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }, []);
   useEffect(() => {
     drawer.current?.toggleAttribute('inert', !helpOpen);
-    if (helpOpen) drawer.current?.focus({ preventScroll: true });
-    else if (drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
+    if (helpOpen) {
+      // An automatic popup must not take focus from someone who is searching or browsing.
+      if (!autoOpening.current) drawer.current?.focus({ preventScroll: true });
+      autoOpening.current = false;
+    } else if (drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
   }, [helpOpen]);
   useEffect(() => {
     homeSurface.current?.toggleAttribute('inert', Boolean(detail));
@@ -220,6 +227,35 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [cartOpen, detail, helpOpen]);
+  useEffect(() => {
+    // Re-read on every return home so a change made on the settings tab applies at once.
+    if (!connectedCandidates || activeTab !== 'home') return;
+    let ignore = false;
+    void ensureSession().then(fetchMySettings)
+      .then((data) => { if (!ignore) setAutoPopupSeconds(data.settings.autoPopupAfterSeconds); })
+      .catch(() => { /* Without settings the drawer simply stays manual. */ });
+    return () => { ignore = true; };
+  }, [connectedCandidates, activeTab]);
+  useEffect(() => {
+    // The countdown restarts whenever the user leaves the home tab.
+    if (activeTab !== 'home' || autoPopupSeconds === null || autoPopupUsed.current) return;
+    const timer = window.setTimeout(() => setAutoPopupDue(true), autoPopupSeconds * 1000);
+    return () => { window.clearTimeout(timer); setAutoPopupDue(false); };
+  }, [activeTab, autoPopupSeconds]);
+  useEffect(() => {
+    // Wait until shop details, the candidate panel and the replacement dialog are closed.
+    if (!autoPopupDue || detail || cartOpen || replacement) return;
+    setAutoPopupDue(false);
+    if (autoPopupUsed.current) return;
+    autoPopupUsed.current = true;
+    autoOpening.current = true;
+    setSortOpen(false);
+    setHelpOpen(true);
+  }, [autoPopupDue, detail, cartOpen, replacement]);
+  useEffect(() => {
+    // Opening the drawer once, by hand or automatically, ends automatic popups for this visit.
+    if (helpOpen) autoPopupUsed.current = true;
+  }, [helpOpen]);
 
   const has = (dish: PreviewDish) => selected.some((item) => item.dish.id === dish.id);
   function selectTab(tab: TabId) {
@@ -353,7 +389,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
 
     {activeTab !== 'home' && <main className="preview-secondary" aria-label="当前主页面" ref={secondarySurface}>
         {activeTab === 'records' ? <RecordsPage onChooseShop={openRecordedShop} />
-          : activeTab === 'settings' ? <SettingsPage />
+          : activeTab === 'settings' ? <SettingsPage onOpenRecords={() => selectTab('records')} />
           : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage onHome={() => selectTab('home')} onRecords={() => selectTab('records')} /> : <PlaceholderTab tab={activeTab} />}
         {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}

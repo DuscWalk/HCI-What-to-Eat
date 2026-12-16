@@ -25,7 +25,7 @@ export type RecommendationPolicy = {
 };
 export type RecommendInput = {
   catalog: readonly CatalogEntry[];
-  /** Already merged with authorized preferences; merged avoidTags may contain up to 40 tags. */
+  /** This request's own conditions; saved taste weights reach ranking through context, never through here. */
   conditions: Conditions;
   context: RecommendationContext;
   requestedShopCount: number;

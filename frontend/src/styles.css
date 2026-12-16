@@ -269,58 +269,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 /* =========================================================================
-   偏好概览卡
-   ========================================================================= */
-
-.overview-card {
-  position: relative;
-  overflow: hidden;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
-  background: var(--surface-soft);
-}
-
-.overview-chips {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 4px;
-}
-
-.overview-chips li {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 5px 6px;
-  border: 1px solid rgba(183, 144, 0, 0.13);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
-  color: #45454a;
-  font-size: 11.5px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.overview-chips li b {
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-}
-
-.overview-chips svg { color: var(--brand-strong); opacity: 0.9; }
-.overview-chips li.is-avoid svg { color: var(--danger-strong); }
-
-.overview-chips li.is-on {
-  border-color: rgba(47, 125, 93, 0.25);
-  background: #fff;
-  color: #2f6b52;
-}
-
-.overview-chips li.is-on svg { color: var(--ok); }
-
-/* =========================================================================
    卡片
    ========================================================================= */
 
@@ -401,119 +349,253 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 /* =========================================================================
-   标签（口味 / 忌口）
+   数据授权
    ========================================================================= */
 
-.tag-editor + .tag-editor { margin-top: 16px; }
+.setting-extra { margin-top: 2px; }
 
-.tag-editor-head {
-  display: flex;
+.text-link {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  min-height: 32px;
+  color: var(--brand-deep);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--brand-line);
 }
 
-.tag-editor-head h3 {
+/* =========================================================================
+   口味三档 / 不吃
+   ========================================================================= */
+
+.pref-section + .pref-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.pref-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+
+.pref-head h3 {
   color: var(--ink-strong);
   font-size: 14px;
   font-weight: 700;
 }
 
-.tag-count {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 1px;
-  padding: 3px 9px;
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  background: var(--surface-soft);
+.pref-head p {
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: 12px;
+}
+
+/* 口味偏好分布：环形图 + 图例（图例同时是文字版数据） */
+.taste-donut {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.taste-donut-figure {
+  position: relative;
+  flex: none;
+  margin: 0;
+}
+
+.taste-donut svg { display: block; }
+.taste-donut-track { stroke: var(--line-soft); }
+.taste-donut-slice { transition: stroke-dasharray 0.25s var(--ease), stroke-dashoffset 0.25s var(--ease); }
+
+.taste-donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.taste-donut-center span {
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.taste-donut-center b {
+  color: var(--ink-strong);
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.taste-legend {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 5px;
+  min-width: 0;
+}
+
+.taste-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.taste-legend li[data-empty] { opacity: 0.55; }
+
+.taste-swatch {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.taste-legend-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taste-legend-value {
+  color: var(--ink-strong);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.tag-count b {
-  color: var(--ink-soft);
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.tag-editor--avoid .tag-count b { color: var(--danger-strong); }
-
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+/* 口味偏好调节：整行就是滑块，拖动浅色填充部分 */
+.taste-sliders {
+  display: grid;
+  gap: 8px;
   margin-top: 10px;
 }
 
-.chip {
-  display: inline-flex;
+.taste-slider {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 4px 12px 4px 9px;
-  border: 1px solid var(--line-strong);
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  overflow: hidden;
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 550;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-  transition:
-    background 0.18s var(--ease),
-    border-color 0.18s var(--ease),
-    color 0.18s var(--ease),
-    transform 0.18s var(--ease),
-    box-shadow 0.18s var(--ease);
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
 }
 
-.chip:active { transform: scale(0.97); }
+.taste-slider-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--weight);
+  border-radius: 999px;
+  background: var(--brand-soft);
+}
 
-.chip-icon {
+.taste-slider[data-strength="more"] .taste-slider-fill { background: var(--brand-line); }
+.taste-slider[data-strength="less"] .taste-slider-fill { background: var(--canvas-deep); }
+
+.taste-slider-name, .taste-slider-level, .taste-slider-remove {
+  position: relative;
+  pointer-events: none;
+}
+
+.taste-slider-name {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ink-strong);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.taste-slider-level {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.taste-slider[data-strength="more"] .taste-slider-level { color: var(--brand-deep); }
+
+.taste-slider input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.taste-slider:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+.taste-slider:has(input:disabled) { opacity: 0.7; }
+
+.taste-slider-remove {
+  z-index: 2;
   display: grid;
   flex: none;
   place-items: center;
-  width: 15px;
-  height: 15px;
-  color: #cacad1;
-  transition: color 0.18s var(--ease);
+  width: 32px;
+  height: 32px;
+  margin-right: -8px;
+  border-radius: 50%;
+  color: var(--ink-muted);
+  pointer-events: auto;
 }
 
-.chip[aria-pressed="true"] {
-  border-color: var(--brand-line);
-  background: var(--brand-soft);
-  box-shadow: inset 0 1px 0 #fff;
-  color: var(--brand-deep);
+/* =========================================================================
+   更多设置（折叠）
+   ========================================================================= */
+
+.more-heading { font-size: inherit; }
+
+.more-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  text-align: left;
 }
 
-.chip[aria-pressed="true"] .chip-icon {
-  color: var(--ink);
-  animation: chip-pop 0.2s var(--ease);
+
+.more-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-strong);
+  font-size: 16px;
+  font-weight: 750;
 }
 
-.tag-editor--avoid .chip[aria-pressed="true"] {
-  border-color: var(--danger-line);
-  background: linear-gradient(180deg, #fff5f4, #fde8e7);
-  color: var(--danger-strong);
+.more-chevron {
+  flex: none;
+  color: var(--ink-muted);
+  transition: transform 0.2s var(--ease);
 }
 
-.tag-editor--avoid .chip[aria-pressed="true"] .chip-icon { color: var(--danger); }
+.more-toggle[aria-expanded="true"] .more-chevron { transform: rotate(180deg); }
 
-.chip--custom {
-  padding-left: 12px;
-  border-style: dashed;
-  border-color: var(--brand-line);
-  background: var(--brand-soft);
-  color: var(--brand-deep);
-}
-
-.tag-editor--avoid .chip--custom {
-  border-color: var(--danger-line);
-  background: var(--danger-soft);
-  color: var(--danger-strong);
+.more-body {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
 }
 
 /* =========================================================================
@@ -836,56 +918,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   font-variant-numeric: tabular-nums;
 }
 
-.status-pill {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: #f4f4f7;
-  color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.status-pill:disabled { opacity: 0.92; cursor: not-allowed; }
-
-/* =========================================================================
-   危险操作区
-   ========================================================================= */
-
-.danger-zone {
-  padding: 10px 11px;
-  border: 1px solid var(--danger-line);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #fff9f8, #fdf0ef);
-}
-
-.danger-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.danger-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: #fde3e2;
-  color: var(--danger-strong);
-}
-
-.danger-head h3 {
-  color: var(--danger-strong);
-  font-size: 13.5px;
-  font-weight: 700;
-}
-
 .button, .discovery-primary, .b-primary, .b-secondary, .b-danger {
   display: inline-flex;
   align-items: center;
@@ -940,31 +972,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   font-size: 12.5px;
 }
 
-.confirm-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--danger-line);
-}
-
-.confirm-strip p {
-  flex: 1 0 auto;
-  max-width: 100%;
-  color: var(--danger-strong);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.confirm-actions {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  margin-left: auto;
-}
-
 /* =========================================================================
    隐私说明
    ========================================================================= */
@@ -986,6 +993,24 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   flex: none;
   color: var(--ok);
 }
+
+/* 口味未授权提示：保存的口味和忌口要授权后才参与推荐 */
+.consent-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 11px;
+  border: 1px solid #f3dfb4;
+  border-radius: 12px;
+  background: var(--amber-soft);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.consent-hint svg { flex: none; color: var(--amber); }
+.consent-hint p { flex: 1; min-width: 0; }
+.consent-hint .button { flex: none; }
 
 /* =========================================================================
    悬浮提示 Toast（绝对定位，不参与页面流，避免布局抖动）
@@ -1277,11 +1302,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   to { opacity: 1; transform: none; }
 }
 
-@keyframes chip-pop {
-  from { opacity: 0; transform: scale(0.5); }
-  to { opacity: 1; transform: scale(1); }
-}
-
 @keyframes shimmer {
   to { background-position: -200% 0; }
 }
@@ -1295,18 +1315,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
    ========================================================================= */
 
 @media (hover: hover) {
-  .chip:not(:disabled):hover {
-    border-color: #eac340;
-    background: #fafafc;
-  }
-
-  .chip[aria-pressed="true"]:not(:disabled):hover {
-    background: linear-gradient(180deg, #ffefe5, #ffe2d3);
-  }
-
-  .tag-editor--avoid .chip[aria-pressed="true"]:not(:disabled):hover {
-    background: linear-gradient(180deg, #ffefee, #fcdedc);
-  }
+  .taste-slider:hover { box-shadow: inset 0 0 0 1px var(--brand-line); }
+  .text-link:hover { text-decoration-color: currentColor; }
 
   .field-action:not(:disabled):hover { background: #ffe2d3; }
   .field-action--solid:not(:disabled):hover { background: var(--brand-hover); }
@@ -1331,9 +1341,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   .page-hero h1 { font-size: 26px; }
 }
 
-@media (max-width: 374px) {
-  .overview-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-chips li { justify-content: center; }
+@media (max-width: 359px) {
+  .taste-donut { gap: 12px; }
+  .taste-donut svg { width: 116px; height: 116px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

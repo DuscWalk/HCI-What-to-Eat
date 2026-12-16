@@ -1,5 +1,5 @@
 export { recommendationController } from './recommendation.controller.js';
-export { recommend, mergeConditions } from './recommendation.core.js';
+export { recommend } from './recommendation.core.js';
 export { getRecommendations } from './recommendation.service.js';
 export { DEFAULT_QUALITY_WEIGHTS, DEFAULT_RECOMMENDATION_POLICY } from './recommendation.policy.js';
 export type { Conditions } from './recommendation.schemas.js';
