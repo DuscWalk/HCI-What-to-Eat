@@ -20,10 +20,13 @@
 .b-group-manage-actions button { min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-strong); }
 .b-group-manage-actions button:disabled { opacity: .45; }
 
-.b-filters { display: grid; gap: 8px; padding-top: 14px; }
+.b-filters { display: grid; gap: 6px; padding-top: 12px; }
 .b-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
 .b-filter > span { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
-.b-filter .segmented { margin-top: 0; }
+/* 只压高度：外圈和按钮变矮，字号不变。 */
+.b-filter .segmented { margin-top: 0; padding: 2px; border-radius: 11px; }
+.b-filter .segmented-thumb { top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--seg-count, 3)); border-radius: 9px; }
+.b-filter .segmented button { height: 28px; border-radius: 9px; }
 .b-platform { flex-shrink: 0; padding: 3px 7px; border-radius: var(--radius-sm); background: #ffdc37; color: #493c16; font-size: 12px; font-weight: 600; }
 .b-platform--ELEME { background: #ddf6ff; color: #00688c; }
 .b-platform--NONE { background: var(--surface-soft); color: var(--ink-soft); }
