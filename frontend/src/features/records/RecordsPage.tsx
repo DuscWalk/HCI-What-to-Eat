@@ -4,7 +4,6 @@ import { ensureSession } from '../../api/http';
 import { ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
 import { PageHeader } from '../../components/PageHeader';
 import { SettingToggle } from '../../components/controls';
-import { Toast, useToast } from '../../components/Toast';
 import './records.css';
 
 const recordDate = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -115,7 +114,6 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
   const [ready, setReady] = useState(false);
   const [retry, setRetry] = useState(0);
   const [revision, setRevision] = useState(0);
-  const { toast, notify, dismiss } = useToast();
   useEffect(() => {
     let ignore = false;
     setError('');
@@ -135,13 +133,13 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
       }).catch(e => { if (!ignore) setError(e.message); });
     return () => { ignore = true; };
   }, [ready, kind, page, revision]);
-  function refresh() { notify('success', '已更新'); setRevision(r => r + 1); }
+  function refresh() { setRevision(r => r + 1); }
   return <div className="records-view">
     <section id="records">
       <PageHeader title="我的记录" summary={data ? `${data.total} 家店` : undefined} />
       <section className="records-section" aria-labelledby="records-heading">
         <h2 id="records-heading" className="sr-only">历史店铺</h2>
-        <div className="filters" role="group" aria-label="按记录类型筛选">{(['', 'SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED'] as const).map(value => <button className="filter-chip" key={value} aria-pressed={kind === value} onClick={() => { setKind(value); setPage(1); setOpen(null); dismiss(); }}>{value ? labels[value] : '全部记录'}</button>)}</div>
+        <div className="filters" role="group" aria-label="按记录类型筛选">{(['', 'SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED'] as const).map(value => <button className="filter-chip" key={value} aria-pressed={kind === value} onClick={() => { setKind(value); setPage(1); setOpen(null); }}>{value ? labels[value] : '全部记录'}</button>)}</div>
         {error ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={() => { setRetry(r => r + 1); setRevision(r => r + 1); }}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
           <div className="shop-list">{data.items.map(shop => <section className="shop-card" key={shop.shopId}>
             <div className="shop-row">
@@ -175,6 +173,5 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
         </>}
       </section>
     </section>
-    <Toast key={toast?.id ?? 0} toast={toast} onDismiss={dismiss} />
   </div>;
 }

@@ -35,7 +35,6 @@ const popupLabels = new Map<number | null, string>([[null, '不弹出'], [20, '2
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
 type Screen = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: SettingsDTO };
-type ActionLabels = { pending: string; success: string; failure: string };
 type Save = (patch: SettingsPatchInput) => Promise<boolean>;
 
 const DEFAULT_WEIGHT = 50;
@@ -406,28 +405,30 @@ function SettingsPanel({
   data,
   onSaved,
   notify,
+  dismiss,
   onOpenRecords,
 }: {
   data: SettingsDTO;
   onSaved: (data: SettingsDTO) => void;
   notify: (tone: ToastTone, text: string) => void;
+  dismiss: () => void;
   onOpenRecords?: () => void;
 }) {
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  async function runAction(labels: ActionLabels, action: () => Promise<void>) {
+  // 保存成功不提示：控件本身就显示了新值；只在失败时提示。
+  async function runAction(failure: string, action: () => Promise<void>) {
     // One write at a time: a late response can never overwrite newer state.
     if (writing.current) return false;
     writing.current = true;
     setBusy(true);
-    notify('pending', labels.pending);
+    dismiss();
     try {
       await action();
-      notify('success', labels.success);
       return true;
     } catch (error) {
-      notify('error', `${labels.failure}${requestMessage(error)}`);
+      notify('error', `${failure}${requestMessage(error)}`);
       return false;
     } finally {
       writing.current = false;
@@ -436,7 +437,7 @@ function SettingsPanel({
   }
 
   function save(patch: SettingsPatchInput) {
-    return runAction({ pending: '正在保存…', success: '已保存。', failure: '保存失败。' }, async () => {
+    return runAction('保存失败。', async () => {
       // Never adopt optimistic values: only the full server DTO may replace the controls.
       onSaved(await patchMySettings(patch));
     });
@@ -490,6 +491,7 @@ export function SettingsPage({ onOpenRecords }: { onOpenRecords?: () => void } =
             data={screen.data}
             onSaved={(data) => setScreen({ kind: 'ready', data })}
             notify={notify}
+            dismiss={dismissToast}
             onOpenRecords={onOpenRecords}
           />
         )}

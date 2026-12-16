@@ -178,7 +178,6 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const [candidateBusy, setCandidateBusy] = useState(false);
   const candidateLock = useRef(false);
   const { toast, notify, dismiss } = useToast();
-  const setToast = (text: string) => notify('success', text);
   // 份数先在界面上改好，再按“分组|菜”逐个写回服务器；连点时只发最后的份数。
   const [quantities] = useState(() => createQuantityQueue(
     async (key, quantity) => { const [group, dish] = key.split('|'); await ensureSession(); return setCandidateQuantity(dish!, quantity, group); },
@@ -350,7 +349,6 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     if (!group) return;
     if (connectedCandidates) { void mutateCandidates(() => clearCandidateGroup(group.id)); return; }
     setPicks(previous => previous.filter(item => item.groupId !== group.id));
-    setToast('已清空这组');
   }
   function createGroup() {
     if (connectedCandidates) {
@@ -421,7 +419,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     if (!shopId || homeData.status !== 'ready') return;
     const shop = homeData.data?.find(shop => shop.id === shopId);
     if (shop) openDetail(shop);
-    else setToast('这家店暂不可用');
+    else notify('error', '这家店暂不可用');
     window.history.replaceState(null, '', window.location.pathname);
   }, [homeData.status, homeData.data]);
   const recommendationData = useRemoteData(JSON.stringify([conditions, batchIndex]), helpOpen,
@@ -542,7 +540,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     </aside>
     <div className="nav-fade" aria-hidden="true" />
     <MainNavigation active={activeTab} onSelect={selectTab} className="discovery-nav" />
-    {replacement && <CandidateDialog title={`${currentGroup?.name ?? '这组'}已满`} onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>选择一个移出，加入「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend>替换哪个候选？</legend>{candidateRows.filter(row => row.groupId === currentGroup?.id).map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id, currentGroup?.id); setReplacement(null); setToast('已替换候选'); })}>替换所选候选</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>暂不添加</button></CandidateDialog>}
+    {replacement && <CandidateDialog title={`${currentGroup?.name ?? '这组'}已满`} onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>选择一个移出，加入「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend>替换哪个候选？</legend>{candidateRows.filter(row => row.groupId === currentGroup?.id).map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id, currentGroup?.id); setReplacement(null); })}>替换所选候选</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>暂不添加</button></CandidateDialog>}
     <Toast key={toast?.id ?? 0} toast={toast} onDismiss={dismiss} className="discovery-toast" />
   </div>;
 }

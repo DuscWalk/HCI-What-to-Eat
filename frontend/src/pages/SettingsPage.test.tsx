@@ -271,7 +271,7 @@ describe('SettingsPage', () => {
     for (const seconds of ['10', '3600']) {
       fireEvent.change(customSeconds(), { target: { value: seconds } });
       fireEvent.click(button('保存'));
-      await screen.findByText('已保存。');
+      expect(await screen.findByText(`${seconds} 秒`)).toBeVisible();
       expect(customSeconds()).toHaveValue(seconds);
     }
     expectPatches(fetch, { settings: { autoPopupAfterSeconds: 10 } }, { settings: { autoPopupAfterSeconds: 3600 } });
@@ -357,18 +357,22 @@ describe('SettingsPage', () => {
     expectPatches(fetch, { preferences: { tasteWeights: { 甜口: 20 } } }, { preferences: { tasteWeights: { 甜口: 20 } } });
   });
 
-  it('reports save feedback through a floating toast outside the cards and the fieldset', async () => {
-    await openSettings();
+  it('says nothing when a save succeeds, and reports a failure in a floating toast that the next save clears', async () => {
+    const fetch = await openSettings();
+    fetch.mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     fireEvent.click(toggle('历史记录'));
     const toast = await waitFor(() => {
-      const found = toastOf('已保存。');
+      const found = toastOf('保存失败。服务正忙，请稍后重试。');
       expect(found).not.toBeNull();
       return found;
     });
-    expect(toast).toHaveAttribute('role', 'status');
+    expect(toast).toHaveAttribute('role', 'alert');
     expect(toast?.closest('.card')).toBeNull();
     expect(toast?.closest('fieldset')).toBeNull();
     expect(toast?.closest('.page-content')).toBeNull();
+    fireEvent.click(toggle('历史记录'));
+    await waitFor(() => expect(toggle('历史记录')).toBeChecked());
+    expect(document.querySelector('.toast')).toBeNull();
   });
 
   it('shows exactly three consents with their sources, and only preferences under more settings', async () => {

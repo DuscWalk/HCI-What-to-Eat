@@ -12,7 +12,6 @@ import { PageHeader } from '../components/PageHeader';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
-import { Toast, useToast } from '../components/Toast';
 import { SegmentedControl } from '../components/controls';
 import { groupByShop, rankOffers, shopOffers, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
@@ -64,7 +63,6 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [error, setError] = useState('');
-  const { toast, notify, dismiss } = useToast();
   const [reload, setReload] = useState(0);
   const [nameDraft, setNameDraft] = useState('');
   const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null);
@@ -107,7 +105,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   }
   async function action(work: () => Promise<void>) {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setError(''); dismiss();
+    lock.current = true; setBusy(true); setError('');
     try { await work(); } catch (e) { setError(requestMessage(e)); }
     finally { lock.current = false; setBusy(false); }
   }
@@ -161,14 +159,12 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     const pick = filled[Math.floor(Math.random() * filled.length)];
     if (!pick) return;
     selectGroup(pick.id); setManage(false);
-    notify('success', `随机选中「${pick.name}」`);
   }
 
   return <section className="b-page" aria-label="候选页面" aria-busy={busy}>
     <PageHeader title="我的候选" summary={current ? `${current.name} · ${groupItems.length} / ${settings?.settings.candidateLimit ?? '—'} 道菜` : '正在加载候选…'}
       actions={<button className="button button-ghost" disabled={busy || !current} onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>} />
     {error && !confirming && <div className="b-error" role="alert">{error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
-    <Toast key={toast?.id ?? 0} toast={toast} onDismiss={dismiss} className="b-notice" />
     {groups && current && <>
       <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={busy} />
       <div className="b-group-panel" role="region" aria-label={`${current.name}的菜`}>
@@ -180,7 +176,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
             <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除这组</button>
           </div>
         </form>}
-        {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>这组还没有菜</h2><p>在首页点“+”，菜会加进当前分组。</p><button className="b-primary button button-primary" onClick={onHome}>去首页逛逛</button></div>
+        {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>这组还没有菜</h2><p>在首页点“+”，菜会加进当前分组。</p><button className="b-primary button button-primary" onClick={onHome}>去首页</button></div>
           : <>
             <div className="b-filters">
               <div className="b-filter"><span aria-hidden="true">平台</span><SegmentedControl label="平台" value={platform} options={platformOptions} onChange={setPlatform} /></div>
