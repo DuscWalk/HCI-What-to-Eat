@@ -47,7 +47,7 @@ test.each(['清淡', '香辣', '酸辣', '重口', '健康', '甜口'])('unlimit
   const cookie = await session();
   await settings(cookie, { preferences: { tasteTags: [taste] }, consents: { taste: true } });
   const items = await allDishes(cookie); // No tasteTags field: the frontend's fixed “不限” request.
-  expect(items).toHaveLength(54); // Preferences change order, not eligibility.
+  expect(items).toHaveLength(69); // Preferences change order, not eligibility.
   expect(items[0]!.dish.tasteTags).toContain(taste);
   const firstNonmatching = items.findIndex((item) => !item.dish.tasteTags?.includes(taste));
   expect(firstNonmatching).toBeGreaterThan(0);
@@ -59,7 +59,7 @@ test.each(['香菜', '葱蒜', '辣椒', '海鲜', '牛羊肉', '乳制品', '�
   await settings(cookie, { preferences: { avoidTags: [avoid] }, consents: { taste: true } });
   const items = await allDishes(cookie);
   expect(items.length).toBeGreaterThan(0);
-  expect(items.length).toBeLessThan(54);
+  expect(items.length).toBeLessThan(69);
   expect(items.every((item) => item.dish.allergenTags !== null && !item.dish.allergenTags.includes(avoid))).toBe(true);
 });
 
@@ -93,7 +93,7 @@ test('disabling consent stops saved tastes and exclusions without deleting them 
 
 test('every fictional recipe has explicit labels and each spicy recipe declares chili', () => {
   const dishes = demoShops.flatMap((shop) => shop.dishes);
-  expect(dishes).toHaveLength(54);
+  expect(dishes).toHaveLength(69);
   for (const dish of dishes) {
     expect(dish.tasteTags.length).toBeGreaterThan(0);
     expect(new Set(dish.tasteTags).size).toBe(dish.tasteTags.length);

@@ -1,33 +1,42 @@
-/* C的分组、记忆层级与精简编辑；颜色/排版/控件继承公共主题。 */
-.records-view { width: 100%; max-width: var(--page-max); margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); }
-.records-view .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-.records-view .shop-list { display: grid; gap: 16px; }
-.records-view .shop-card { border: 1px solid var(--line); border-radius: var(--radius-xl); overflow: hidden; background: var(--surface); }
-.records-view .shop-summary { display: flex; align-items: center; gap: 16px; width: 100%; padding: 22px; text-align: left; }
-.records-view .shop-summary:hover { background: var(--surface-soft); }
-.records-view .shop-number { align-self: flex-start; width: 28px; color: var(--ink-muted); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.records-view .shop-info { display: flex; flex-direction: column; flex: 1; gap: 8px; min-width: 0; }
-.records-view .shop-info > strong { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
-.records-view .shop-counts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--ink-soft); font-size: 12px; }
-.records-view .last-time { color: var(--ink-muted); font-size: 12px; }
-.records-view .expand-symbol { display: grid; place-items: center; color: var(--ink-muted); }
-.records-view .shop-details { padding: 0 22px 12px 54px; border-top: 1px solid var(--line); }
-.records-view .shop-again { padding-block: 16px; border-bottom: 1px dashed var(--line); }
-.records-view .memory { display: flex; gap: 16px; padding-block: 24px; border-bottom: 1px dashed var(--line); }
-.records-view .memory:last-of-type { border-bottom: 0; }
-.records-view .memory-marker { flex-shrink: 0; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--brand-line); }
-.records-view .memory-content { flex: 1; min-width: 0; }
-.records-view .memory-topline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
-.records-view .kind { padding: 3px 8px; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--brand-deep); font-size: 12px; }
-.records-view .kind.candidate_not_selected { background: var(--amber-soft); color: var(--amber); }
+.records-view { max-width: 608px; margin-inline: auto; padding: 18px 16px var(--nav-clearance); color: var(--ink); }
+.records-view .page-heading { margin: 0 0 6px; }
+.records-view .page-heading > div { display: flex; align-items: baseline; gap: 10px; }
+.records-view .page-heading h1 { font-size: 23px; }
+.records-view .page-summary { margin: 0; }
+.records-view .filters { display: flex; justify-content: space-between; margin-bottom: 10px; gap: 6px; }
+.records-view .filter-chip { padding: 0 4px; min-height: 44px; border: none; border-radius: 0; background: transparent; font-size: 14px; }
+.records-view .filter-chip[aria-pressed="true"] { background: transparent; box-shadow: inset 0 -3px var(--brand); }
+.records-view .shop-list { border-radius: 12px; background: var(--surface); overflow: hidden; }
+.records-view .shop-card + .shop-card { border-top: 1px solid var(--line); }
+.records-view .shop-row { display: flex; align-items: center; }
+.records-view .shop-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; }
+.records-view .shop-summary:focus-visible { outline-offset: -3px; }
+.records-view .shop-summary:hover { background: var(--surface-warm); }
+.records-view .shop-photo, .records-view .dish-thumb { position: relative; display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 8px; overflow: hidden; background: var(--surface-soft); color: var(--ink-muted); }
+.records-view .shop-photo img, .records-view .dish-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.records-view .shop-info { flex: 1; min-width: 0; }
+.records-view .shop-title { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.records-view .shop-title strong { font-size: 16px; overflow-wrap: anywhere; }
+.records-view .shop-title time { white-space: nowrap; }
+.records-view .shop-counts { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; color: var(--ink-muted); font-size: 12px; }
+.records-view .expand-symbol { flex: none; color: var(--ink-muted); }
+.records-view [aria-expanded="true"] .expand-symbol { transform: rotate(180deg); }
+.records-view .shop-details { margin: 0 16px 14px 46px; padding-inline: 14px; border-radius: 10px; background: var(--surface-soft); }
+.records-view .shop-again { display: flex; flex-shrink: 0; align-items: center; margin-right: 12px; min-height: 44px; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.records-view .shop-again:hover { color: var(--ink-strong); text-decoration: underline; }
+.records-view .memory { display: flex; gap: 12px; padding-block: 12px; align-items: flex-start; }
+.records-view .memory + .memory { border-top: 1px solid var(--line); }
+.records-view .dish-thumb { width: 38px; height: 38px; margin-top: 2px; border-radius: 6px; background: var(--surface); }
+.records-view .dish-thumb small { position: absolute; inset: auto 0 0; text-align: center; color: white; background: #0009; }
+.records-view .memory-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.records-view .memory-content h3 { font-size: 14px; font-weight: 600; }
+.records-view .memory-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; margin-block: 3px 1px; }
+.records-view .kind { color: var(--ink); padding: 1px 6px; border-radius: 4px; background: var(--brand-soft); }
+.records-view .kind.candidate_not_selected { background: var(--line); color: var(--ink-soft); }
 .records-view .kind.previously_ordered { background: var(--ok-soft); color: var(--ok); }
 .records-view time, .records-view .memory-meta, .records-view .muted { color: var(--ink-muted); font-size: 12px; }
-.records-view .dishes { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-block: 14px 8px; font-size: 14px; }
-.records-view .dishes li { overflow-wrap: anywhere; }
-.records-view .dishes li:not(:last-child)::after { content: ' /'; margin-left: 12px; color: var(--line-strong); }
-.records-view .memory-meta { display: flex; flex-wrap: wrap; gap: 12px; }
-.records-view .reason { margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--brand-line); color: var(--ink-soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.records-view .edit-button { min-height: var(--control-height); margin-top: 8px; padding-right: 12px; color: var(--brand-deep); font-weight: 600; }
+.records-view .reason { margin-top: 5px; color: var(--ink-soft); font-size: 13px; white-space: pre-wrap; }
+.records-view .edit-button { margin-top: -10px; min-height: 42px; min-width: 40px; text-align: right; color: var(--ink-soft); font-size: 13px; }
 .records-view .edit-button:hover { text-decoration: underline; }
 .records-view .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 24px; color: var(--ink-muted); font-size: 12px; }
 .records-view .dish-summary { margin-block: 12px 20px; padding-bottom: 16px; border-bottom: 1px dashed var(--line); font-size: 14px; overflow-wrap: anywhere; }
@@ -40,10 +49,19 @@
 .records-view .consent-row { padding-block: 20px; }
 .records-view .error { margin-block: 12px; color: var(--danger-strong); font-size: 13px; }
 .records-view .delete-explanation { color: var(--ink-soft); }
-@media (max-width: 600px) {
-  .records-view .shop-summary { gap: 12px; padding: 18px 16px; }
-  .records-view .shop-details { padding: 0 16px 8px; }
-  .records-view .memory { gap: 10px; }
-  .records-view .filters { gap: 6px; }
-  .records-view .filter-chip { padding-inline: 12px; font-size: 12px; }
+@media (max-width: 480px) {
+  .records-view { padding: 14px 12px var(--nav-clearance); }
+  .records-view .filter-chip { padding: 0; font-size: 13px; }
+  .records-view .shop-summary { padding: 12px; gap: 8px; }
+  .records-view .shop-photo { width: 40px; height: 40px; }
+  .records-view .shop-title strong { font-size: 15px; }
+  .records-view .shop-counts { column-gap: 8px; }
+  .records-view .shop-details { margin: 0 12px 12px 30px; padding-inline: 12px; }
+  .records-view .memory { gap: 9px; }
+  .records-view .dish-thumb { width: 34px; height: 34px; }
+  .records-view .memory-content h3 { font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .records-view .filter-chip { font-size: 12px; }
+  .records-view .filters { flex-wrap: wrap; }
 }

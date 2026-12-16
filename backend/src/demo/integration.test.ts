@@ -21,10 +21,10 @@ afterAll(async () => { try { await app?.close(); } finally { await db?.close(); 
 test('re-seeding is idempotent and preserves existing users and unrelated shops', async () => {
   const extra = await db.prisma.shop.create({ data: { name: '非演示商家' } });
   const users = await db.prisma.user.count();
-  expect(await seedDemo(db.prisma)).toEqual({ shops: 18, dishes: 54, shopListings: 36, dishListings: 108 });
+  expect(await seedDemo(db.prisma)).toEqual({ shops: 18, dishes: 69, shopListings: 36, dishListings: 138 });
   expect(await db.prisma.shop.count()).toBe(19);
-  expect(await db.prisma.dish.count()).toBe(54);
-  expect(await db.prisma.dishListing.count()).toBe(108);
+  expect(await db.prisma.dish.count()).toBe(69);
+  expect(await db.prisma.dishListing.count()).toBe(138);
   expect(await db.prisma.user.count()).toBe(users);
   expect(await db.prisma.shop.findUnique({ where: { id: extra.id } })).not.toBeNull();
 });
@@ -54,9 +54,9 @@ async function recommend(conditions = {}, offset = 0) {
 test('dish recommendation pages cover all matches once in descending quality order', async () => {
   const seen = new Set<string>();
   let previous = Infinity;
-  for (let offset = 0; offset < 54; offset += 3) {
+  for (let offset = 0; offset < 69; offset += 3) {
     const page = await recommend({}, offset);
-    expect(page).toMatchObject({ total: 54, offset, pageSize: 3 });
+    expect(page).toMatchObject({ total: 69, offset, pageSize: 3 });
     expect(page.items).toHaveLength(3);
     for (const item of page.items) {
       expect(seen.has(item.dish.id)).toBe(false); seen.add(item.dish.id);
@@ -64,8 +64,8 @@ test('dish recommendation pages cover all matches once in descending quality ord
       expect(item.matchingOfferIds).toContain(item.lowestMatchingOfferId);
     }
   }
-  expect(seen.size).toBe(54);
-  expect((await recommend({}, 54)).items).toEqual([]);
+  expect(seen.size).toBe(69);
+  expect((await recommend({}, 69)).items).toEqual([]);
 });
 test('budget and ETA apply to the same offer and explicit taste is a hard filter', async () => {
   const conditions = { maxPriceCents: 2000, maxEtaMinutes: 25, tasteTags: ['清淡'] };
