@@ -2,6 +2,7 @@ export { ApiError, apiRequest, ensureSession, type ApiRequestOptions } from './h
 export {
   clearCandidates,
   fetchMySettings,
+  GROUP_LIMIT_MAX,
   patchMySettings,
   type SessionResponseDTO,
   type SettingsDTO,

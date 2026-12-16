@@ -5,6 +5,7 @@ export const defaultSettings: SettingsDTO = {
   consents: { history: false, taste: false, healthGoal: false },
   settings: {
     candidateLimit: 5,
+    groupLimit: 5,
     recommendationCount: 3,
     autoPopupAfterSeconds: null,
     showRandom: true,

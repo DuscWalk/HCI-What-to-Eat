@@ -8,6 +8,7 @@ const errors = {
   NOT_FOUND: [404, 'Resource not found.'],
   REQUEST_ID_REUSED: [409, 'The request ID was used for a different selection.'],
   CANDIDATE_LIMIT_REACHED: [409, 'The candidate limit has been reached.'],
+  CANDIDATE_GROUP_LIMIT_REACHED: [409, 'The candidate group limit has been reached.'],
   CANDIDATE_POLICY_PENDING: [409, 'The candidate policy is not configured.'],
   CANDIDATE_STATE_CONFLICT: [409, 'The candidate is not in the required state.'],
   OFFER_NOT_SELECTABLE: [409, 'The offer cannot be selected.'],

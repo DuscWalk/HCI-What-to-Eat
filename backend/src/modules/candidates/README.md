@@ -1,6 +1,8 @@
 # B：候选模块
 
-本模块只负责菜品候选的查询、增删、上限、原子替换、清空、过期归一、平台选择与随机建议。店铺确认位于同级 [selections](../selections/README.md)，两个模块均归 B。HTTP 路径与 v2 契约保持一致。
+本模块只负责菜品候选的查询、增删、上限、原子替换、清空、过期归一、平台选择与随机建议。
+
+2026-12-16 起候选按分组存放：`/candidate-groups` 管分组的增删改名和组内每家店的下单平台，单菜接口可带 `?groupId=`（不带则落在用户第一个分组），份数与上限都按组计算；整组选定见 selections 的 `POST /selections/batch`。字段与错误码见 [接口契约](../../../../docs/正式材料/接口契约.md) 2026-12-16 说明。店铺确认位于同级 [selections](../selections/README.md)，两个模块均归 B。HTTP 路径与 v2 契约保持一致。
 
 ## 目录与出口
 
@@ -15,6 +17,7 @@
 | `candidates.test.ts` | Service、状态、事务与并发检查 |
 | `candidates.controller.test.ts` | HTTP、模块独立注册、Cookie 隔离及设置联动检查 |
 | `candidates.migration.test.ts` | 从已有 D 数据库升级并保留数据 |
+| `candidates.groups.test.ts` | 分组、同菜多组、按组上限、店铺平台与整组选定 |
 
 跨模块通过 `index.ts` 导入。目录与报价 DTO 直接复用 A 的 [catalog 模块](../catalog/index.ts)；不在候选和选定模块分别定义。`contracts/catalog.ts` 仅保留兼容类型转导出，没有第二套字段定义。B 的固定输入与记录替身集中于 `backend/test/support/decision.fixture.ts`，不参与生产构建。
 

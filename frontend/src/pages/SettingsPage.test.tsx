@@ -51,7 +51,7 @@ function expectPatches(fetch: ReturnType<typeof mockSettings>, ...patches: Setti
 
 const button = (name: string) => screen.getByRole('button', { name });
 const toggle = (name: string) => screen.getByRole('switch', { name });
-const currentLimit = () => screen.getByLabelText('当前候选上限');
+const currentLimit = () => screen.getByLabelText('当前每组候选上限');
 const customSeconds = () => screen.getByRole('textbox', { name: '自定义秒数' });
 const region = (name: string) => within(screen.getByRole('region', { name }));
 const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
@@ -88,8 +88,8 @@ describe('SettingsPage', () => {
     expect(toggle('口味偏好')).not.toBeChecked();
     expect(toggle('历史记录')).not.toBeChecked();
     expect(toggle('健康目标')).not.toBeChecked();
-    expect(consentDesc('口味偏好')).toHaveTextContent('已关闭，暂不参与推荐');
-    expect(consentDesc('历史记录')).toHaveTextContent('已关闭，暂不参与推荐');
+    expect(consentDesc('口味偏好')).toHaveTextContent('不参与推荐');
+    expect(consentDesc('历史记录')).toHaveTextContent('不参与推荐');
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
 
     expect(moreToggle()).toHaveAttribute('aria-expanded', 'false');
@@ -110,9 +110,9 @@ describe('SettingsPage', () => {
     }).mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     render(<SettingsPage />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('加载设置失败');
+    expect(await screen.findByRole('heading', { name: '设置加载失败' })).toBeVisible();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    fireEvent.click(button('重试加载'));
+    fireEvent.click(button('重试'));
     expect(await screen.findByRole('slider', { name: '清淡的推荐强度' })).toBeVisible();
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '增加推荐，100');
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，0');
@@ -245,12 +245,14 @@ describe('SettingsPage', () => {
       await waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', 'true'));
     }
     fireEvent.change(customSeconds(), { target: { value: ' 125 ' } });
-    fireEvent.click(button('保存秒数'));
+    fireEvent.click(button('保存'));
     await waitFor(() => expect(customSeconds()).toHaveValue('125'));
     expect(screen.getByText('125 秒')).toBeVisible();
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     fireEvent.click(button('不弹出'));
     await waitFor(() => expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByText('125 秒')).not.toBeInTheDocument();
+    expect(screen.getAllByText('不弹出')).toHaveLength(1);
     expectPatches(fetch,
       { settings: { autoPopupAfterSeconds: 20 } }, { settings: { autoPopupAfterSeconds: 60 } },
       { settings: { autoPopupAfterSeconds: 180 } }, { settings: { autoPopupAfterSeconds: 125 } },
@@ -262,14 +264,14 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(undefined, { more: true });
     for (const seconds of ['', '9', '3601', '10.5']) {
       fireEvent.change(customSeconds(), { target: { value: seconds } });
-      fireEvent.click(button('保存秒数'));
+      fireEvent.click(button('保存'));
       expect(screen.getByRole('alert')).toHaveTextContent('10 到 3600 之间的整数');
     }
     expectPatches(fetch);
     for (const seconds of ['10', '3600']) {
       fireEvent.change(customSeconds(), { target: { value: seconds } });
-      fireEvent.click(button('保存秒数'));
-      await screen.findByText('已保存。');
+      fireEvent.click(button('保存'));
+      expect(await screen.findByText(`${seconds} 秒`)).toBeVisible();
       expect(customSeconds()).toHaveValue(seconds);
     }
     expectPatches(fetch, { settings: { autoPopupAfterSeconds: 10 } }, { settings: { autoPopupAfterSeconds: 3600 } });
@@ -278,8 +280,8 @@ describe('SettingsPage', () => {
   it.each([1, 20])('bounds the candidate stepper at %d and PATCHes the exact limit leaf', async (limit) => {
     const fetch = await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, candidateLimit: limit } },
       { more: true });
-    const lower = button('减少候选上限');
-    const higher = button('增加候选上限');
+    const lower = button('减少每组候选上限');
+    const higher = button('增加每组候选上限');
     expect(screen.getByText('降低上限不会删除已有候选')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 19;
@@ -288,10 +290,23 @@ describe('SettingsPage', () => {
     expectPatches(fetch, { settings: { candidateLimit: next } });
   });
 
+  it.each([1, 10])('bounds the group stepper at %d and PATCHes groupLimit', async (limit) => {
+    const fetch = await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, groupLimit: limit } },
+      { more: true });
+    const lower = button('减少分组上限');
+    const higher = button('增加分组上限');
+    expect(screen.getByText('降低上限不会删除已有分组')).toBeVisible();
+    expect(limit === 1 ? lower : higher).toBeDisabled();
+    const next = limit === 1 ? 2 : 9;
+    fireEvent.click(limit === 1 ? higher : lower);
+    await waitFor(() => expect(screen.getByLabelText('当前分组上限')).toHaveTextContent(String(next)));
+    expectPatches(fetch, { settings: { groupLimit: next } });
+  });
+
   it('PATCHes the random switch and each consent as separate Boolean leaves', async () => {
     const fetch = await openSettings(undefined, { more: true });
     const history = consentDesc('历史记录');
-    expect(history).toHaveTextContent('已关闭，暂不参与推荐');
+    expect(history).toHaveTextContent('不参与推荐');
     for (const name of ['显示随机挑选按钮', '历史记录', '口味偏好', '健康目标']) {
       const input = toggle(name);
       const previous = (input as HTMLInputElement).checked;
@@ -316,7 +331,7 @@ describe('SettingsPage', () => {
     expect(button('3 分钟')).toBeDisabled();
     expect(slider('清淡')).toBeDisabled();
     fireEvent.click(button('3 分钟'));
-    fireEvent.click(button('增加候选上限'));
+    fireEvent.click(button('增加每组候选上限'));
     expectPatches(fetch, { settings: { autoPopupAfterSeconds: 20 } });
 
     await act(async () => finish(Response.json({ data: {
@@ -342,18 +357,22 @@ describe('SettingsPage', () => {
     expectPatches(fetch, { preferences: { tasteWeights: { 甜口: 20 } } }, { preferences: { tasteWeights: { 甜口: 20 } } });
   });
 
-  it('reports save feedback through a floating toast outside the cards and the fieldset', async () => {
-    await openSettings();
+  it('says nothing when a save succeeds, and reports a failure in a floating toast that the next save clears', async () => {
+    const fetch = await openSettings();
+    fetch.mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     fireEvent.click(toggle('历史记录'));
     const toast = await waitFor(() => {
-      const found = toastOf('已保存。');
+      const found = toastOf('保存失败。服务正忙，请稍后重试。');
       expect(found).not.toBeNull();
       return found;
     });
-    expect(toast).toHaveAttribute('role', 'status');
+    expect(toast).toHaveAttribute('role', 'alert');
     expect(toast?.closest('.card')).toBeNull();
     expect(toast?.closest('fieldset')).toBeNull();
     expect(toast?.closest('.page-content')).toBeNull();
+    fireEvent.click(toggle('历史记录'));
+    await waitFor(() => expect(toggle('历史记录')).toBeChecked());
+    expect(document.querySelector('.toast')).toBeNull();
   });
 
   it('shows exactly three consents with their sources, and only preferences under more settings', async () => {
@@ -362,13 +381,13 @@ describe('SettingsPage', () => {
     expect(sources.getAllByRole('switch')).toHaveLength(3);
     expect(sources.queryByRole('textbox')).not.toBeInTheDocument();
     expect(sources.getByText('暂未用于推荐')).toBeVisible();
-    expect(sources.getByText('关闭后不删除数据，仅停止用于推荐')).toBeVisible();
+    expect(sources.getByText('关闭不会删除数据')).toBeVisible();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: '去记录页修正' })).not.toBeInTheDocument();
 
     fireEvent.click(moreToggle());
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好分布', '口味偏好调节', '首页自动弹出“帮我选”', '候选上限']);
+      .toEqual(['口味偏好分布', '口味偏好调节', '首页自动弹出“帮我选”', '每组候选上限', '分组上限']);
     expect(toggle('显示随机挑选按钮')).toBeVisible();
     expect(screen.queryByText(/候选保留|规则暂未配置|清空/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /清空/ })).not.toBeInTheDocument();

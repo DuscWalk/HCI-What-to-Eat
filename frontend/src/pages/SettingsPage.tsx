@@ -13,6 +13,7 @@ import {
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   fetchMySettings,
+  GROUP_LIMIT_MAX,
   patchMySettings,
   type SettingsDTO,
   type SettingsPatchInput,
@@ -34,16 +35,11 @@ const popupLabels = new Map<number | null, string>([[null, '不弹出'], [20, '2
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
 type Screen = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: SettingsDTO };
-type ActionLabels = { pending: string; success: string; failure: string };
 type Save = (patch: SettingsPatchInput) => Promise<boolean>;
 
 const DEFAULT_WEIGHT = 50;
 const NEW_TASTE_WEIGHT = 80;
 const COMMIT_DELAY_MS = 700;
-
-function popupSummary(seconds: number | null) {
-  return popupLabels.get(seconds) ?? `${seconds} 秒`;
-}
 
 export function strengthLabel(weight: number) {
   if (weight > DEFAULT_WEIGHT) return '增加推荐';
@@ -145,7 +141,6 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
       <div className="pref-section" role="group" aria-labelledby={distributionHeading}>
         <div className="pref-head">
           <h3 id={distributionHeading}>口味偏好分布</h3>
-          <p>推荐会按这个比例偏向你</p>
         </div>
         <TasteDonut
           presets={tastePresets}
@@ -157,7 +152,6 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
       <div className="pref-section" role="group" aria-labelledby={adjustHeading}>
         <div className="pref-head">
           <h3 id={adjustHeading}>口味偏好调节</h3>
-          <p>左右拖动，调整推荐强度</p>
         </div>
         <ul className="taste-sliders">
           {tastes.map((tag) => {
@@ -234,14 +228,14 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
       <div className="toggle-list">
         <SettingToggle
           title="口味偏好"
-          description={consents.taste ? '推荐按上面的口味偏好排序' : '已关闭，暂不参与推荐'}
+          description={consents.taste ? '推荐按上面的口味偏好排序' : '不参与推荐'}
           checked={consents.taste}
           icon={<Utensils size={16} />}
           onChange={(taste) => { void save({ consents: { taste } }); }}
         />
         <SettingToggle
           title="历史记录"
-          description={consents.history ? '常点的店会优先推荐' : '已关闭，暂不参与推荐'}
+          description={consents.history ? '常点的店会优先推荐' : '不参与推荐'}
           checked={consents.history}
           icon={<History size={16} />}
           extra={onOpenRecords && (
@@ -259,7 +253,7 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
       </div>
       <p className="privacy-note">
         <Info size={15} aria-hidden="true" />
-        <span>关闭后不删除数据，仅停止用于推荐</span>
+        <span>关闭不会删除数据</span>
       </p>
     </SettingsCard>
   );
@@ -317,7 +311,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
           <div className="control-block">
             <div className="control-title">
               <h3>首页自动弹出“帮我选”</h3>
-              <span className="control-value">{popupSummary(popupSeconds)}</span>
+              {!popupLabels.has(popupSeconds) && <span className="control-value">{popupSeconds} 秒</span>}
             </div>
             <SegmentedControl<number | null>
               label="自动弹出时机"
@@ -350,7 +344,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
                   }}
                 />
                 <span className="field-suffix" aria-hidden="true">秒</span>
-                <button className="field-action field-action--solid" type="submit">保存秒数</button>
+                <button className="field-action field-action--solid" type="submit">保存</button>
               </form>
               {secondsError && (
                 <p className="field-error" id={secondsErrorId} role="alert">
@@ -364,15 +358,31 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
           <div className="control-block">
             <div className="setting-row">
               <div className="setting-copy">
-                <h3 className="setting-title">候选上限</h3>
+                <h3 className="setting-title">每组候选上限</h3>
                 <p className="setting-desc">降低上限不会删除已有候选</p>
               </div>
               <Stepper
-                label="候选上限"
+                label="每组候选上限"
                 value={settings.candidateLimit}
                 min={1}
                 max={20}
                 onChange={(candidateLimit) => { void save({ settings: { candidateLimit } }); }}
+              />
+            </div>
+          </div>
+
+          <div className="control-block">
+            <div className="setting-row">
+              <div className="setting-copy">
+                <h3 className="setting-title">分组上限</h3>
+                <p className="setting-desc">降低上限不会删除已有分组</p>
+              </div>
+              <Stepper
+                label="分组上限"
+                value={settings.groupLimit}
+                min={1}
+                max={GROUP_LIMIT_MAX}
+                onChange={(groupLimit) => { void save({ settings: { groupLimit } }); }}
               />
             </div>
           </div>
@@ -395,28 +405,30 @@ function SettingsPanel({
   data,
   onSaved,
   notify,
+  dismiss,
   onOpenRecords,
 }: {
   data: SettingsDTO;
   onSaved: (data: SettingsDTO) => void;
   notify: (tone: ToastTone, text: string) => void;
+  dismiss: () => void;
   onOpenRecords?: () => void;
 }) {
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  async function runAction(labels: ActionLabels, action: () => Promise<void>) {
+  // 保存成功不提示：控件本身就显示了新值；只在失败时提示。
+  async function runAction(failure: string, action: () => Promise<void>) {
     // One write at a time: a late response can never overwrite newer state.
     if (writing.current) return false;
     writing.current = true;
     setBusy(true);
-    notify('pending', labels.pending);
+    dismiss();
     try {
       await action();
-      notify('success', labels.success);
       return true;
     } catch (error) {
-      notify('error', `${labels.failure}${requestMessage(error)}`);
+      notify('error', `${failure}${requestMessage(error)}`);
       return false;
     } finally {
       writing.current = false;
@@ -425,7 +437,7 @@ function SettingsPanel({
   }
 
   function save(patch: SettingsPatchInput) {
-    return runAction({ pending: '正在保存…', success: '已保存。', failure: '保存失败。' }, async () => {
+    return runAction('保存失败。', async () => {
       // Never adopt optimistic values: only the full server DTO may replace the controls.
       onSaved(await patchMySettings(patch));
     });
@@ -465,12 +477,12 @@ export function SettingsPage({ onOpenRecords }: { onOpenRecords?: () => void } =
 
         {screen.kind === 'error' && (
           <div className="state-panel" data-tone="error">
-            <h2>设置暂时没加载出来</h2>
-            <p role="alert">加载设置失败。{screen.message}</p>
+            <h2>设置加载失败</h2>
+            <p role="alert">{screen.message}</p>
             <button className="button button-primary" type="button" onClick={() => {
               setScreen({ kind: 'loading' });
               setAttempt((previous) => previous + 1);
-            }}>重试加载</button>
+            }}>重试</button>
           </div>
         )}
 
@@ -479,6 +491,7 @@ export function SettingsPage({ onOpenRecords }: { onOpenRecords?: () => void } =
             data={screen.data}
             onSaved={(data) => setScreen({ kind: 'ready', data })}
             notify={notify}
+            dismiss={dismissToast}
             onOpenRecords={onOpenRecords}
           />
         )}

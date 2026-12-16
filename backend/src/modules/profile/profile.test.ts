@@ -225,7 +225,7 @@ describe('/api/v1/me/settings authentication and storage', () => {
     expect(response.json()).toEqual({ data: {
       preferences: { tasteWeights: {} },
       consents: { history: false, taste: false, healthGoal: false },
-      settings: { candidateLimit: 5, recommendationCount: 3, autoPopupAfterSeconds: null,
+      settings: { candidateLimit: 5, groupLimit: 5, recommendationCount: 3, autoPopupAfterSeconds: null,
         showRandom: true, candidateRetention: null },
     } });
   });
@@ -252,7 +252,7 @@ describe('/api/v1/me/settings authentication and storage', () => {
       const expected = { data: {
         preferences: { tasteWeights: { spicy: 90, mild: 0, fresh: 50 } },
         consents: { history: true, taste: false, healthGoal: true },
-        settings: { candidateLimit: 7, recommendationCount: 4, autoPopupAfterSeconds: 90,
+        settings: { candidateLimit: 7, groupLimit: 5, recommendationCount: 4, autoPopupAfterSeconds: 90,
           showRandom: false, candidateRetention: null },
       } };
       expect(response.statusCode).toBe(200);

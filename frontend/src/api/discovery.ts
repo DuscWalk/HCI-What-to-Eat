@@ -11,7 +11,7 @@ type DishDTO = { category?: string | null; id: string; name: string; imageUrl: s
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 export type DisplayDish = { category?: string; id: string; name: string; image: string; taste: string; price: number | null;
   sales: number | null; offerId?: string | null; tag?: string };
-export type DisplayShop = { id: string; name: string; category: string; image: string; subtitle: string; tags: string[];
+export type DisplayShop = { id: string; name: string; category: string; image: string; tags: string[];
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
   negativeReviewRatePermille: number | null; dishes: DisplayDish[] };
 export type LiveConditions = { budget: number; eta: number; taste: string };
@@ -20,7 +20,7 @@ export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish
 function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
   const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE');
   return { id: shop.id, name: shop.name, category: shop.category ?? '其他', image: shop.imageUrl ?? '/food/fallback.svg',
-    subtitle: '', tags: [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
+    tags: [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
     rating: chosen?.ratingTenths == null ? null : chosen.ratingTenths / 10, sales: chosen?.salesCount ?? null,
     negativeReviewRatePermille: chosen?.negativeReviewRatePermille ?? null, dishes: [] };
 }

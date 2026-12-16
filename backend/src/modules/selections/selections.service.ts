@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import type { SelectionCatalog, SelectionInput, SelectionRecords, SelectionResult, StoredSelection } from './selections.types.js';
@@ -15,28 +15,36 @@ export class SelectionsService {
     if (deletedAt) throw new AppError('RECORD_DELETED');
     return { created: false, record };
   }
-  async select(userId: string, input: SelectionInput): Promise<SelectionResult> {
+  private async selectIn(tx: Prisma.TransactionClient, userId: string, input: SelectionInput): Promise<SelectionResult> {
+    const existing = await this.records.findByRequestId(tx, userId, input.requestId);
+    if (existing) return this.retry(existing, input);
+    const shop = await this.catalog.getShop(tx, input.shopId);
+    if (!shop) throw new AppError('NOT_FOUND');
+    const shopListing = input.shopListingId ? await this.catalog.getShopListing(tx, input.shopListingId) : null;
+    if (input.shopListingId && !shopListing) throw new AppError('NOT_FOUND');
+    if (shopListing && shopListing.shopId !== shop.id) throw new AppError('VALIDATION_ERROR');
+    if (shopListing && shopListing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
+    const record = await this.records.createSelected(tx, { userId, requestId: input.requestId, shop, shopListing, dishIds: input.dishIds, now: this.now() });
+    return { created: true, record };
+  }
+  private async run<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     try {
-      return await runSqliteWriteTransaction(this.db, async (tx) => {
-        const existing = await this.records.findByRequestId(tx, userId, input.requestId);
-        if (existing) return this.retry(existing, input);
-        const shop = await this.catalog.getShop(tx, input.shopId);
-        if (!shop) throw new AppError('NOT_FOUND');
-        const shopListing = input.shopListingId ? await this.catalog.getShopListing(tx, input.shopListingId) : null;
-        if (input.shopListingId && !shopListing) throw new AppError('NOT_FOUND');
-        if (shopListing && shopListing.shopId !== shop.id) throw new AppError('VALIDATION_ERROR');
-        if (shopListing && shopListing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
-        const record = await this.records.createSelected(tx, { userId, requestId: input.requestId, shop, shopListing, dishIds: input.dishIds, now: this.now() });
-        return { created: true, record };
-      });
+      return await runSqliteWriteTransaction(this.db, work);
     } catch (error) {
       if (!(error instanceof Error) || (error as Error & { code?: string }).code !== 'P2002') throw error;
-      // A failed transaction is rolled back before rereading a competing write.
-      return runSqliteWriteTransaction(this.db, async (tx) => {
-        const existing = await this.records.findByRequestId(tx, userId, input.requestId);
-        if (!existing) throw error;
-        return this.retry(existing, input);
-      });
+      // A failed transaction is rolled back; running it again reads the competing write as a retry.
+      return runSqliteWriteTransaction(this.db, work);
     }
+  }
+  async select(userId: string, input: SelectionInput): Promise<SelectionResult> {
+    return this.run((tx) => this.selectIn(tx, userId, input));
+  }
+  /** 整组选定：组里每家店一条记录，全部写成或全部不写。 */
+  async selectMany(userId: string, inputs: SelectionInput[]): Promise<SelectionResult[]> {
+    return this.run(async (tx) => {
+      const results: SelectionResult[] = [];
+      for (const input of inputs) results.push(await this.selectIn(tx, userId, input));
+      return results;
+    });
   }
 }

@@ -78,6 +78,7 @@ export function setupDecisionTests() {
     recordFailure.enabled = false;
     await db.record.deleteMany();
     await db.candidate.deleteMany();
+    await db.candidateGroup.deleteMany();
     await db.dishListing.deleteMany();
     await db.dish.deleteMany();
     await db.shopListing.deleteMany();
@@ -120,7 +121,7 @@ export function setupDecisionTests() {
 }
 
 export function dish(index: number) { return dishes[index]!; }
-export function row(index: number, user = userId) { return db.candidate.findUniqueOrThrow({ where: { userId_dishId: { userId: user, dishId: dish(index).id } } }); }
+export function row(index: number, user = userId) { return db.candidate.findFirstOrThrow({ where: { userId: user, dishId: dish(index).id } }); }
 export async function changeLimit(limit: number, tx: Prisma.TransactionClient = db) {
   const { settingsJson } = await tx.userSetting.findUniqueOrThrow({ where: { userId } });
   await tx.userSetting.update({ where: { userId }, data: { settingsJson: JSON.stringify({ ...JSON.parse(settingsJson), candidateLimit: limit }) } });

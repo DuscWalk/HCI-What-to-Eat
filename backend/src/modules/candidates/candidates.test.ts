@@ -28,7 +28,7 @@ test('full or over-limit one-for-one replacement succeeds and records its reason
 
 test('replacement failure rolls back expiry normalization and source removal', async () => {
   await service.add(userId, dish(0).id); await service.add(userId, dish(1).id);
-  await db.candidate.update({ where: { userId_dishId: { userId, dishId: dish(1).id } }, data: { expiresAt: LATER } });
+  await db.candidate.updateMany({ where: { userId, dishId: dish(1).id }, data: { expiresAt: LATER } });
   const snapshot = await db.candidate.findMany(); clock.now = LATER;
   await expect(service.replace(userId, dish(0).id, randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
   expect(await db.candidate.findMany()).toEqual(snapshot);
@@ -66,7 +66,7 @@ test('quantity is 1 to 9, changes only on ACTIVE rows, and leaves the chosen off
     await expect(service.update(userId, dish(0).id, { quantity })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   }
   for (const quantity of [0, 10]) {
-    await expect(db.candidate.update({ where: { userId_dishId: { userId, dishId: dish(0).id } }, data: { quantity } })).rejects.toBeDefined();
+    await expect(db.candidate.updateMany({ where: { userId, dishId: dish(0).id }, data: { quantity } })).rejects.toBeDefined();
   }
   await service.remove(userId, dish(0).id);
   await expect(service.update(userId, dish(0).id, { quantity: 2 })).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
@@ -111,7 +111,7 @@ test('random draws only own ACTIVE logical dishes equally, including dishes with
   expect(new Set(seen)).toEqual(new Set([dish(0).id, dish(1).id]));
   expect(await db.candidate.findMany()).toEqual(snapshot);
   await service.remove(userId, dish(0).id);
-  await db.candidate.update({ where: { userId_dishId: { userId, dishId: dish(1).id } }, data: { expiresAt: NOW } });
+  await db.candidate.updateMany({ where: { userId, dishId: dish(1).id }, data: { expiresAt: NOW } });
   expect(await service.random(userId)).toEqual({ item: null });
   expect(await db.$queryRaw`SELECT * FROM selection_test_sink`).toEqual([]);
 });
@@ -139,7 +139,7 @@ test('database rejects illegal candidate status/reason and cross-dish chosen lis
   await service.add(userId, dish(0).id);
   for (const data of [{ status: 'WRONG' }, { status: 'DELETED', removalReason: null }, { status: 'ACTIVE', removalReason: 'USER' },
     { status: 'DELETED', removalReason: 'WRONG' }, { chosenListingId: dish(1).offers[0]!.id }]) {
-    await expect(db.candidate.update({ where: { userId_dishId: { userId, dishId: dish(0).id } }, data })).rejects.toBeDefined();
+    await expect(db.candidate.updateMany({ where: { userId, dishId: dish(0).id }, data })).rejects.toBeDefined();
   }
   expect(await row(0)).toMatchObject({ status: 'ACTIVE', removalReason: null, chosenListingId: null });
 });
@@ -153,7 +153,7 @@ test('candidate boundaries enforce ownership, source/target state, and expired r
   await expect(service.replace(userId, dish(0).id, dish(1).id)).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
   await expect(service.chooseOffer(otherUser, dish(0).id, null)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   await expect(service.chooseOffer(userId, dish(0).id, randomUUID())).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  await db.candidate.update({ where: { userId_dishId: { userId, dishId: dish(0).id } }, data: { expiresAt: NOW } });
+  await db.candidate.updateMany({ where: { userId, dishId: dish(0).id }, data: { expiresAt: NOW } });
   await service.list(userId);
   const expired = await row(0);
   await service.remove(userId, dish(0).id);
