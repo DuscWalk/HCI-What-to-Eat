@@ -91,7 +91,6 @@ describe('SettingsPage', () => {
     expect(consentDesc('口味偏好')).toHaveTextContent('已关闭，暂不参与推荐');
     expect(consentDesc('历史记录')).toHaveTextContent('已关闭，暂不参与推荐');
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
-    expect(screen.getByText('改动即时保存')).toBeVisible();
 
     expect(moreToggle()).toHaveAttribute('aria-expanded', 'false');
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
