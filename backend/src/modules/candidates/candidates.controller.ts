@@ -4,7 +4,7 @@ import type { CandidateCatalog } from './candidates.types.js';
 import { requireSession } from '../../common/auth.js';
 import { AppError } from '../../common/errors.js';
 import { CandidatesService } from './candidates.service.js';
-import { candidateQuerySchema, chosenListingSchema, dishParamsSchema, emptySchema, replaceSchema } from './candidates.schemas.js';
+import { candidatePatchSchema, candidateQuerySchema, dishParamsSchema, emptySchema, replaceSchema } from './candidates.schemas.js';
 export type CandidatesControllerOptions = { prisma: PrismaClient; now: () => Date; catalog: CandidateCatalog };
 export const candidatesController: FastifyPluginAsync<CandidatesControllerOptions> = async (app, { prisma, now, catalog }) => {
   const candidates = new CandidatesService(prisma, catalog, { now });
@@ -26,8 +26,8 @@ export const candidatesController: FastifyPluginAsync<CandidatesControllerOption
     return { data: await candidates.add(user(request), id) };
   });
   app.patch('/candidates/:dishId', async (request) => {
-    const id = params(request); const { chosenListingId } = chosenListingSchema.parse(request.body);
-    return { data: await candidates.chooseOffer(user(request), id, chosenListingId) };
+    const id = params(request);
+    return { data: await candidates.update(user(request), id, candidatePatchSchema.parse(request.body)) };
   });
   app.delete('/candidates/:dishId', async (request, reply) => {
     if (request.body !== undefined) throw new AppError('VALIDATION_ERROR');

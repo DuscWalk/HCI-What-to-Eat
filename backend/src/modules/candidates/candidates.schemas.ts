@@ -9,6 +9,11 @@ export const candidateQuerySchema = z.object({
   page: pageNumber.default('1'),
   pageSize: pageNumber.pipe(z.number().max(100)).default('20'),
 }).strict();
-export const chosenListingSchema = z.object({ chosenListingId: uuid.nullable() }).strict();
+export const CANDIDATE_MAX_QUANTITY = 9;
+// PATCH 可单独改平台或份数，也可一起改；至少带一项。
+export const candidatePatchSchema = z.object({
+  chosenListingId: uuid.nullable().optional(),
+  quantity: z.number().int().min(1).max(CANDIDATE_MAX_QUANTITY).optional(),
+}).strict().refine((value) => value.chosenListingId !== undefined || value.quantity !== undefined, { message: 'Nothing to update.' });
 export const replaceSchema = z.object({ fromDishId: uuid, toDishId: uuid }).strict()
   .refine((value) => value.fromDishId !== value.toDishId, { path: ['toDishId'], message: 'Different dishes required.' });

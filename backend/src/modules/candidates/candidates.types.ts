@@ -3,7 +3,7 @@ import type { Availability, DishDTO } from '../catalog/index.js';
 
 export type CandidateStatus = 'ACTIVE' | 'DELETED' | 'EXPIRED';
 export type CandidateDTO = {
-  dishId: string; chosenListingId: string | null;
+  dishId: string; chosenListingId: string | null; quantity: number;
   chosenListingState: 'NONE' | Availability | 'INVALID'; status: CandidateStatus;
   createdAt: string; updatedAt: string; statusChangedAt: string; expiresAt: string | null;
   removalReason: 'USER' | 'CLEAR' | 'REPLACED' | null; dish: DishDTO;

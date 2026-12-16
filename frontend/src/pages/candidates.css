@@ -1,12 +1,14 @@
 /* B的紧凑比较与选择结构，复用公共暖色、按钮、分栏和弹层。 */
 .b-page { width: 100%; max-width: var(--page-max); min-height: 0; margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); background: var(--canvas); }
 .b-list { display: grid; gap: 16px; }
+.b-swipe { border-radius: var(--radius-xl); }
 .b-card { padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); }
 .b-dish { display: flex; align-items: flex-start; gap: 14px; }
 .b-dish img { width: 80px; height: 80px; flex-shrink: 0; border-radius: var(--radius-md); object-fit: cover; background: var(--surface-soft); }
 .b-dish > div { flex: 1; min-width: 0; }
 .b-dish h2 { font-size: 16px; line-height: 1.5; font-weight: 700; }
 .b-dish p { margin-top: 3px; color: var(--ink-muted); font-size: 13px; }
+.b-quantity { color: var(--ink-strong); font-weight: 600; }
 .b-dish small { display: block; margin-top: 6px; color: var(--ink-muted); font-size: 12px; line-height: 1.7; }
 .b-dish strong { color: var(--price); font-weight: 600; font-variant-numeric: tabular-nums; }
 .b-summary-quote { display: flex; flex-wrap: wrap; gap: 2px 8px; }

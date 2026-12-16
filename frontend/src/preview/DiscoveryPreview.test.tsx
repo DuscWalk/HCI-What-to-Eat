@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import '../test/pointerEvent';
 import { DiscoveryPreview } from './DiscoveryPreview';
 import { fetchDiscovery, fetchDishRecommendations } from '../api/discovery';
 import { shops } from './catalog';
@@ -108,6 +109,56 @@ it('adds the exact home dish, then preserves it through the candidates navigatio
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('turns the add button into a Meituan-style stepper and removes the dish when the count drops below one', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
+  const stepper = screen.getByRole('group', { name: '田园鸡肉饭的份数' });
+  expect(stepper).toHaveTextContent('1');
+  fireEvent.click(within(stepper).getByRole('button', { name: '增加一份：田园鸡肉饭' }));
+  fireEvent.click(within(stepper).getByRole('button', { name: '增加一份：田园鸡肉饭' }));
+  expect(stepper).toHaveTextContent('3');
+  expect(screen.getByRole('button', { name: '候选购物车，1道菜' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，1道菜' }));
+  const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
+  expect(panel.getByRole('group', { name: '田园鸡肉饭的份数' })).toHaveTextContent('3');
+  fireEvent.click(within(stepper).getByRole('button', { name: '减少一份：田园鸡肉饭' }));
+  fireEvent.click(within(stepper).getByRole('button', { name: '减少一份：田园鸡肉饭' }));
+  fireEvent.click(within(stepper).getByRole('button', { name: '移出候选：田园鸡肉饭' }));
+  expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toBeVisible();
+  expect(panel.getByRole('heading', { name: '暂无候选' })).toBeVisible();
+});
+
+it('writes only the latest portion count when the stepper is tapped quickly', async () => {
+  const patches: unknown[] = [];
+  let quantity = 1;
+  let release: () => void = () => undefined;
+  const dish = { id: 'rice-2', name: '田园鸡肉饭', imageUrl: null, shop: { id: shops[0].id, name: '小满食堂', platformListings: [] }, offers: [], lowestComparableOfferId: null };
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    if (init?.method === 'PATCH') {
+      patches.push(JSON.parse(String(init.body)));
+      await new Promise<void>(resolve => { release = resolve; });
+      quantity = (patches.at(-1) as { quantity: number }).quantity;
+      return Response.json({ data: { dishId: dish.id, dish, quantity } });
+    }
+    return Response.json({ data: String(url).endsWith('/session') ? { expiresAt: '2026-12-29T00:00:00.000Z' } : { items: [{ dishId: dish.id, dish, quantity }], total: 1, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
+  }));
+  render(<DiscoveryPreview connectedCandidates />);
+  const stepper = await screen.findByRole('group', { name: '田园鸡肉饭的份数' });
+  const plus = within(stepper).getByRole('button', { name: '增加一份：田园鸡肉饭' });
+  fireEvent.click(plus);
+  await vi.waitFor(() => expect(patches).toHaveLength(1));
+  fireEvent.click(plus);
+  fireEvent.click(plus);
+  expect(stepper).toHaveTextContent('4');
+  release();
+  await vi.waitFor(() => expect(patches).toHaveLength(2));
+  release();
+  expect(patches).toEqual([{ quantity: 2 }, { quantity: 4 }]);
+  await vi.waitFor(() => expect(quantity).toBe(4));
+  expect(stepper).toHaveTextContent('4');
+});
+
 it('hides help in shop details and restores it when navigating home', async () => {
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });
@@ -152,8 +203,9 @@ it('clears all candidates, resets dish buttons and disables checkout while leavi
   expect(panel.getByRole('button', { name: '全部删除' })).toBeDisabled();
   expect(panel.getByRole('button', { name: '去下单' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '候选购物车，0道菜' })).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toHaveAttribute('aria-pressed', 'false');
-  expect(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' })).toBeVisible();
+  expect(screen.queryByRole('group', { name: /的份数$/ })).not.toBeInTheDocument();
   fireEvent.click(panel.getByRole('button', { name: '收起候选购物车' }));
   fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
   expect(screen.getByRole('button', { name: '候选购物车，1道菜' })).toBeVisible();
@@ -273,7 +325,7 @@ it('collapses the nonmodal drawer while preserving conditions, batch and selecte
   fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
   expect(drawer.getByRole('button', { name: '20元内' })).toHaveAttribute('aria-pressed', 'true');
   expect(await drawer.findByText('第 2 / 2 批')).toBeVisible();
-  expect(drawer.getByRole('button', { name: '已加入：经典拿铁' })).toHaveAttribute('aria-pressed', 'true');
+  expect(drawer.getByRole('group', { name: '经典拿铁的份数' })).toHaveTextContent('1');
   fireEvent.keyDown(panel, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
@@ -360,4 +412,23 @@ it('restarts the countdown and re-reads the setting after leaving the home tab',
   expect(helpDrawer()).not.toBeInTheDocument();
   await wait(5_500);
   expect(helpDrawer()).toBeVisible();
+});
+
+it('closes the recommendation drawer with a left swipe and springs back after a short one', async () => {
+  render(<DiscoveryPreview />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const drawer = screen.getByRole('dialog', { name: '帮你选一顿好饭' });
+  // 以每 100ms 一个采样的正常速度横向拖动。
+  const swipe = (dx: number) => {
+    const at = (step: number) => ({ pointerId: 1, pointerType: 'touch', button: 0, clientX: 300 + dx * step / 2, clientY: 200, timeStamp: 1000 + step * 100 });
+    fireEvent.pointerDown(drawer, at(0));
+    fireEvent.pointerMove(drawer, at(1));
+    fireEvent.pointerMove(drawer, at(2));
+    fireEvent.pointerUp(drawer, at(2));
+  };
+  swipe(-40);
+  expect(helpDrawer()).toBeInTheDocument();
+  swipe(-140);
+  expect(helpDrawer()).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
 });

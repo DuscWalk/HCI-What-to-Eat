@@ -1098,13 +1098,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   right: 0;
   bottom: 0;
   left: 0;
-  height: 104px;
-  background: linear-gradient(
-    to top,
-    var(--canvas) 0%,
-    rgba(245, 245, 247, 0.85) 42%,
-    rgba(245, 245, 247, 0) 100%
-  );
+  /* 渐隐从导航框下沿往上 10px 开始，到屏幕底边淡出，过渡更柔和。 */
+  height: calc(20px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, rgba(245, 245, 247, 0) 0%, var(--canvas) 100%);
   pointer-events: none;
 }
 
@@ -1121,8 +1117,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.82);
+  /* 投影贴着框、很浅，不往下拖，免得把框下方的渐隐区域染灰。 */
   box-shadow:
-    0 18px 40px -20px rgba(24, 24, 32, 0.45),
+    0 2px 12px rgba(24, 24, 32, 0.1),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(18px) saturate(160%);
   max-width: calc(var(--content-max) - 48px);
@@ -1379,3 +1376,36 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .state-panel p { margin-block: 8px; }
 .filter-chip { min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-muted); }
 .filter-chip[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--ink-strong); font-weight: 600; }
+
+/* =========================================================================
+   左划删除：内容跟手左移，露出右侧红色删除按钮；纵向滑动仍交给页面滚动
+   ========================================================================= */
+
+.swipe-row { position: relative; overflow: hidden; }
+.swipe-content {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+  transition: transform 0.24s var(--ease);
+}
+.swipe-row.is-swiping .swipe-content { transition: none; }
+.swipe-delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 80px;
+  border: 0;
+  border-radius: 0;
+  background: var(--danger);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+.swipe-row.is-open .swipe-delete,
+.swipe-row.is-swiping .swipe-delete { opacity: 1; }
+.swipe-delete:disabled { background: var(--danger-line); }

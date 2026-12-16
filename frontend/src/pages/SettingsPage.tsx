@@ -29,7 +29,7 @@ import { PageHeader } from '../components/PageHeader';
 const tastePresets = ['家常', '清淡', '香辣', '酸辣', '甜口'];
 const MAX_TAGS = 20;
 const popupOptions: readonly (number | null)[] = [null, 20, 60, 180];
-const popupLabels = new Map<number | null, string>([[null, '不自动'], [20, '20 秒'], [60, '1 分钟'], [180, '3 分钟']]);
+const popupLabels = new Map<number | null, string>([[null, '不弹出'], [20, '20 秒'], [60, '1 分钟'], [180, '3 分钟']]);
 
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
@@ -323,7 +323,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
               label="自动弹出时机"
               value={popupSeconds}
               options={[
-                { value: null, label: '不自动' },
+                { value: null, label: '不弹出' },
                 { value: 20, label: '20 秒' },
                 { value: 60, label: '1 分钟' },
                 { value: 180, label: '3 分钟' },

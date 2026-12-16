@@ -40,7 +40,7 @@ export class CandidatesService {
     // An existing linked offer cannot disappear physically (FK Restrict).
     if (row.chosenListingId && !chosen) throw new AppError('INTERNAL_ERROR');
     return {
-      dishId: row.dishId, chosenListingId: row.chosenListingId,
+      dishId: row.dishId, chosenListingId: row.chosenListingId, quantity: row.quantity,
       chosenListingState: !chosen ? 'NONE' : chosen.priceStatus === 'INVALID' ? 'INVALID' : chosen.availability,
       status: row.status as CandidateStatus, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
       statusChangedAt: row.statusChangedAt.toISOString(), expiresAt: row.expiresAt?.toISOString() ?? null,
@@ -51,13 +51,17 @@ export class CandidatesService {
   async add(userId: string, dishId: string): Promise<CandidateDTO> {
     return this.write(userId, async (tx, now) => {
       const current = await tx.candidate.findUnique({ where: { userId_dishId: { userId, dishId } } });
-      if (current) { this.active(current); return this.dto(tx, current); }
+      if (current?.status === 'ACTIVE') return this.dto(tx, current);
       await this.dish(tx, dishId);
       const { settings } = await getUserSettings(tx, userId);
       const count = await tx.candidate.count({ where: { userId, status: 'ACTIVE' } });
       if (count >= settings.candidateLimit) throw new AppError('CANDIDATE_LIMIT_REACHED');
-      return this.dto(tx, await tx.candidate.create({ data: { userId, dishId, status: 'ACTIVE', createdAt: now,
-        updatedAt: now, statusChangedAt: now, chosenListingId: null, expiresAt: null, removalReason: null } }));
+      // 删掉或过期的菜再次加入时按新候选处理：一份、不指定平台、排到最前。
+      const fresh = { status: 'ACTIVE', createdAt: now, updatedAt: now, statusChangedAt: now,
+        chosenListingId: null, expiresAt: null, removalReason: null, quantity: 1 };
+      return this.dto(tx, current
+        ? await tx.candidate.update({ where: { userId_dishId: { userId, dishId } }, data: fresh })
+        : await tx.candidate.create({ data: { userId, dishId, ...fresh } }));
     });
   }
   async list(userId: string, { status = 'ACTIVE', page = 1, pageSize = 20 }: {
@@ -73,9 +77,13 @@ export class CandidatesService {
     });
   }
   async chooseOffer(userId: string, dishId: string, chosenListingId: string | null): Promise<CandidateDTO> {
+    return this.update(userId, dishId, { chosenListingId });
+  }
+  async update(userId: string, dishId: string, { chosenListingId, quantity }: { chosenListingId?: string | null; quantity?: number }): Promise<CandidateDTO> {
+    if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > 9)) throw new AppError('VALIDATION_ERROR');
     return this.write(userId, async (tx, now) => {
       const current = await this.getRow(tx, userId, dishId); this.active(current);
-      if (chosenListingId !== null) {
+      if (chosenListingId !== undefined && chosenListingId !== null) {
         const owner = await this.catalog.getOfferDishId(tx, chosenListingId);
         if (!owner) throw new AppError('NOT_FOUND');
         if (owner !== dishId) throw new AppError('VALIDATION_ERROR');
@@ -83,7 +91,7 @@ export class CandidatesService {
         if (!offer) throw new AppError('INTERNAL_ERROR');
         if (offer.availability !== 'AVAILABLE' || offer.priceStatus === 'INVALID') throw new AppError('OFFER_NOT_SELECTABLE');
       }
-      return this.dto(tx, await tx.candidate.update({ where: { userId_dishId: { userId, dishId } }, data: { chosenListingId, updatedAt: now } }));
+      return this.dto(tx, await tx.candidate.update({ where: { userId_dishId: { userId, dishId } }, data: { chosenListingId, quantity, updatedAt: now } }));
     });
   }
   async remove(userId: string, dishId: string): Promise<void> {
@@ -112,11 +120,14 @@ export class CandidatesService {
       this.active(await this.getRow(tx, userId, fromDishId)); await this.dish(tx, toDishId);
       const target = await tx.candidate.findUnique({ where: { userId_dishId: { userId, dishId: toDishId } } });
       if (target?.status === 'ACTIVE') throw new AppError('CANDIDATE_STATE_CONFLICT');
-      if (target) throw new AppError('CANDIDATE_POLICY_PENDING');
       await tx.candidate.update({ where: { userId_dishId: { userId, dishId: fromDishId } },
         data: { status: 'DELETED', removalReason: 'REPLACED', updatedAt: now, statusChangedAt: now } });
-      return this.dto(tx, await tx.candidate.create({ data: { userId, dishId: toDishId, status: 'ACTIVE',
-        createdAt: now, updatedAt: now, statusChangedAt: now, chosenListingId: null, expiresAt: null, removalReason: null } }));
+      // 换入以前删过的菜同样按新候选处理。
+      const fresh = { status: 'ACTIVE', createdAt: now, updatedAt: now, statusChangedAt: now,
+        chosenListingId: null, expiresAt: null, removalReason: null, quantity: 1 };
+      return this.dto(tx, target
+        ? await tx.candidate.update({ where: { userId_dishId: { userId, dishId: toDishId } }, data: fresh })
+        : await tx.candidate.create({ data: { userId, dishId: toDishId, ...fresh } }));
     });
   }
   async random(userId: string): Promise<{ item: DishDTO | null }> {
