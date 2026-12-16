@@ -117,7 +117,7 @@ function ShopMenu({ dishes, initialDish, renderAction }: {
       rail.scrollTop = button.offsetTop + button.offsetHeight - rail.clientHeight;
   }, [active]);
 
-  return <div className="shop-menu">
+  return <div className={`shop-menu ${grouped ? 'has-rail' : ''}`}>
     {grouped && <nav className="menu-rail" aria-label="店内分类" ref={nav}>
       {groups.map(([name], index) => <button key={name} aria-current={active === index ? 'true' : undefined}
         onClick={() => jump(index)}>{name}</button>)}

@@ -117,7 +117,9 @@
 .detail-shop-header .merchant-tags:empty { display: none; }
 .detail-shop-header .merchant-tags span { padding: 1px 5px; font-size: 11px; }
 .detail-metrics > span { display: inline-flex; align-items: center; gap: 4px; }
-.shop-menu { --rail-width: 114px; display: flex; align-items: flex-start; flex: 1; border-top: 1px solid var(--line); background: linear-gradient(to right, var(--surface-soft) var(--rail-width), transparent var(--rail-width)); }
+.shop-menu { --rail-width: 114px; display: flex; align-items: flex-start; flex: 1; border-top: 1px solid var(--line); }
+/* 左侧分类吸顶后高度有限，灰色底由整块菜单画出，分类列表多长都一直铺到底。 */
+.shop-menu.has-rail { background: linear-gradient(to right, var(--surface-soft) var(--rail-width), transparent var(--rail-width)); }
 .menu-rail { position: sticky; top: var(--detail-bar); flex: 0 0 var(--rail-width); max-height: calc(100dvh - var(--detail-bar)); padding-bottom: var(--nav-clearance); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; touch-action: pan-y; }
 .menu-rail button { display: block; width: 100%; min-height: 52px; padding: 10px 6px; font-size: 14px; color: var(--ink-soft); overflow-wrap: anywhere; }
 .menu-rail button[aria-current] { background: white; box-shadow: inset 4px 0 var(--brand); color: var(--ink); font-weight: 700; }
