@@ -2,6 +2,8 @@
 
 本阶段交付 B 页面及请求适配，跨模块整合与真实记录写入联调另行进行。现有两个应用入口暂时保留，不在本阶段统一导航。
 
+2026-12-16：候选页改为按分组展示，组内先按平台、再按店铺分，底部“就选这组”调用 `confirmGroupSelection` 一次记下组里每家店。`CandidatesPage` 新增可选的 `groupId` / `onGroupChange`，与首页的“当前分组”保持一致。下表中的单菜函数都多了可选的 `groupId` 参数，另有 `fetchCandidateGroups`、`createCandidateGroup`、`renameCandidateGroup`、`deleteCandidateGroup`、`chooseGroupShopListing`、`clearCandidateGroup`。
+
 ## 页面入口
 
 ```tsx

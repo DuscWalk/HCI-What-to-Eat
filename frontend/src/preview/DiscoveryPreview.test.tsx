@@ -22,7 +22,12 @@ vi.mock('../api/discovery', async () => {
 
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  localStorage.clear();
 });
+
+// 连后端时首页先读分组；测试里只有一个“分组1”。
+const GROUP = { id: 'group-1', name: '分组1', position: 0, shops: [] };
+const groupsReply = (url: unknown) => String(url).includes('/candidate-groups') ? Response.json({ data: { items: [GROUP], limit: 10 } }) : null;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -33,6 +38,7 @@ async function openConnectedHome(autoPopupAfterSeconds: number | null) {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const fetch = vi.fn(async (url: string | URL | Request) => {
     const path = String(url);
+    const groups = groupsReply(url); if (groups) return groups;
     if (path.endsWith('/session')) return Response.json({ data: { expiresAt: '2026-12-29T00:00:00.000Z' } });
     if (path.endsWith('/me/settings')) {
       return Response.json({ data: { ...defaultSettings, settings: { ...defaultSettings.settings, autoPopupAfterSeconds } } });
@@ -71,18 +77,19 @@ it('uses authoritative candidates in connected mode and retains them when remova
   const dish = { id: 'rice-2', name: '田园鸡肉饭', imageUrl: null, shop: { id: shops[0].id, name: '小满食堂', platformListings: [] }, offers: [], lowestComparableOfferId: null };
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
     requests.push({ url: String(url), method: init?.method ?? 'GET' });
-    if (init?.method === 'PUT') { added = true; return Response.json({ data: { dishId: dish.id, dish } }); }
+    const groups = groupsReply(url); if (groups) return groups;
+    if (init?.method === 'PUT') { added = true; return Response.json({ data: { groupId: GROUP.id, dishId: dish.id, dish } }); }
     if (init?.method === 'DELETE') return Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 });
-    return Response.json({ data: String(url).endsWith('/session') ? { expiresAt: '2026-12-29T00:00:00.000Z' } : { items: added ? [{ dishId: dish.id, dish }] : [], total: added ? 1 : 0, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
+    return Response.json({ data: String(url).endsWith('/session') ? { expiresAt: '2026-12-29T00:00:00.000Z' } : { items: added ? [{ groupId: GROUP.id, dishId: dish.id, dish }] : [], total: added ? 1 : 0, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
   }));
   render(<DiscoveryPreview connectedCandidates />);
   fireEvent.click(await screen.findByRole('button', { name: '加入候选：田园鸡肉饭' }));
-  fireEvent.click(await screen.findByRole('button', { name: '候选购物车，1道菜' }));
+  fireEvent.click(await screen.findByRole('button', { name: '候选购物车，分组1，1道菜' }));
   const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
   fireEvent.click(panel.getByRole('button', { name: '移除田园鸡肉饭' }));
   expect(await screen.findByText('服务正忙，请稍后重试。')).toBeVisible();
   expect(panel.getByRole('heading', { name: '田园鸡肉饭' })).toBeVisible();
-  expect(requests).toContainEqual({ url: `/api/v1/candidates/${encodeURIComponent(dish.id)}`, method: 'PUT' });
+  expect(requests).toContainEqual({ url: `/api/v1/candidates/${encodeURIComponent(dish.id)}?groupId=${GROUP.id}`, method: 'PUT' });
   expect(requests.some(r => r.url.endsWith('/selections'))).toBe(false);
 });
 
@@ -94,7 +101,7 @@ it('adds the exact home dish, then preserves it through the candidates navigatio
   const dish = screen.getByRole('button', { name: '加入候选：田园鸡肉饭' });
   expect(dish.textContent).toBe('');
   fireEvent.click(dish);
-  fireEvent.click(screen.getByRole('button', { name: '候选购物车，1道菜' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' }));
   const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
   expect(panel.getByRole('heading', { name: '田园鸡肉饭' })).toBeVisible();
   expect(panel.queryByRole('heading', { name: '招牌鲜蔬炒饭' })).not.toBeInTheDocument();
@@ -104,7 +111,7 @@ it('adds the exact home dish, then preserves it through the candidates navigatio
   expect(nav.getByRole('button', { name: '候选' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByText('已保留 1 道预览候选')).toBeVisible();
   fireEvent.click(nav.getByRole('button', { name: '首页' }));
-  fireEvent.click(screen.getByRole('button', { name: '候选购物车，1道菜' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' }));
   expect(within(screen.getByRole('complementary', { name: '候选购物车' })).getByRole('heading', { name: '田园鸡肉饭' })).toBeVisible();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -118,15 +125,15 @@ it('turns the add button into a Meituan-style stepper and removes the dish when 
   fireEvent.click(within(stepper).getByRole('button', { name: '增加一份：田园鸡肉饭' }));
   fireEvent.click(within(stepper).getByRole('button', { name: '增加一份：田园鸡肉饭' }));
   expect(stepper).toHaveTextContent('3');
-  expect(screen.getByRole('button', { name: '候选购物车，1道菜' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '候选购物车，1道菜' }));
+  expect(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' }));
   const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
   expect(panel.getByRole('group', { name: '田园鸡肉饭的份数' })).toHaveTextContent('3');
   fireEvent.click(within(stepper).getByRole('button', { name: '减少一份：田园鸡肉饭' }));
   fireEvent.click(within(stepper).getByRole('button', { name: '减少一份：田园鸡肉饭' }));
   fireEvent.click(within(stepper).getByRole('button', { name: '移出候选：田园鸡肉饭' }));
   expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toBeVisible();
-  expect(panel.getByRole('heading', { name: '暂无候选' })).toBeVisible();
+  expect(panel.getByRole('heading', { name: '这组还没有菜' })).toBeVisible();
 });
 
 it('writes only the latest portion count when the stepper is tapped quickly', async () => {
@@ -135,13 +142,14 @@ it('writes only the latest portion count when the stepper is tapped quickly', as
   let release: () => void = () => undefined;
   const dish = { id: 'rice-2', name: '田园鸡肉饭', imageUrl: null, shop: { id: shops[0].id, name: '小满食堂', platformListings: [] }, offers: [], lowestComparableOfferId: null };
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    const groups = groupsReply(url); if (groups) return groups;
     if (init?.method === 'PATCH') {
       patches.push(JSON.parse(String(init.body)));
       await new Promise<void>(resolve => { release = resolve; });
       quantity = (patches.at(-1) as { quantity: number }).quantity;
-      return Response.json({ data: { dishId: dish.id, dish, quantity } });
+      return Response.json({ data: { groupId: GROUP.id, dishId: dish.id, dish, quantity } });
     }
-    return Response.json({ data: String(url).endsWith('/session') ? { expiresAt: '2026-12-29T00:00:00.000Z' } : { items: [{ dishId: dish.id, dish, quantity }], total: 1, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
+    return Response.json({ data: String(url).endsWith('/session') ? { expiresAt: '2026-12-29T00:00:00.000Z' } : { items: [{ groupId: GROUP.id, dishId: dish.id, dish, quantity }], total: 1, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
   }));
   render(<DiscoveryPreview connectedCandidates />);
   const stepper = await screen.findByRole('group', { name: '田园鸡肉饭的份数' });
@@ -167,7 +175,7 @@ it('hides help in shop details and restores it when navigating home', async () =
   expect(screen.queryByRole('button', { name: '打开帮我选' })).not.toBeInTheDocument();
   expect(screen.getByRole('region', { name: '小满食堂商家页面' })).toBeVisible();
   expect(screen.queryByRole('navigation', { name: '店内分类' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '候选购物车，0道菜' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '候选购物车，分组1，0道菜' })).toBeVisible();
   fireEvent.click(within(screen.getByRole('navigation', { name: '主导航' })).getByRole('button', { name: '首页' }));
   expect(screen.queryByRole('region', { name: '小满食堂商家页面' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
@@ -187,7 +195,7 @@ it('limits the home preview while keeping every dish accessible by menu category
   fireEvent.click(drinks);
   expect(drinks).toHaveAttribute('aria-current', 'true');
   fireEvent.click(within(menu).getByRole('button', { name: '加入候选：红茶' }));
-  expect(screen.getByRole('button', { name: '候选购物车，1道菜' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' })).toBeVisible();
 });
 
 it('clears all candidates, resets dish buttons and disables checkout while leaving the panel open', async () => {
@@ -195,20 +203,20 @@ it('clears all candidates, resets dish buttons and disables checkout while leavi
   await screen.findByRole('button', { name: '进入小满食堂' });
   fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
   fireEvent.click(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' }));
-  fireEvent.click(screen.getByRole('button', { name: '候选购物车，2道菜' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，2道菜' }));
   const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
-  fireEvent.click(panel.getByRole('button', { name: '全部删除' }));
-  expect(panel.getByRole('heading', { name: '暂无候选' })).toBeVisible();
+  fireEvent.click(panel.getByRole('button', { name: '清空这组' }));
+  expect(panel.getByRole('heading', { name: '这组还没有菜' })).toBeVisible();
   expect(panel.queryAllByRole('article')).toHaveLength(0);
-  expect(panel.getByRole('button', { name: '全部删除' })).toBeDisabled();
+  expect(panel.getByRole('button', { name: '清空这组' })).toBeDisabled();
   expect(panel.getByRole('button', { name: '去下单' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '候选购物车，0道菜' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: '候选购物车，分组1，0道菜' })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toBeVisible();
   expect(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' })).toBeVisible();
   expect(screen.queryByRole('group', { name: /的份数$/ })).not.toBeInTheDocument();
   fireEvent.click(panel.getByRole('button', { name: '收起候选购物车' }));
   fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
-  expect(screen.getByRole('button', { name: '候选购物车，1道菜' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' })).toBeVisible();
 });
 
 it('filters the new drinks category and allows returning from other categories with no results', async () => {
@@ -431,4 +439,44 @@ it('closes the recommendation drawer with a left swipe and springs back after a 
   swipe(-140);
   expect(helpDrawer()).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
+});
+
+it('adds to the current group, shows which other groups already have a dish, and keeps counts per group', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
+  fireEvent.click(screen.getByRole('button', { name: '增加一份：田园鸡肉饭' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' }));
+  const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
+  fireEvent.click(panel.getByRole('button', { name: '新建分组' }));
+  expect(panel.getByRole('button', { name: '分组2，0道菜' })).toHaveAttribute('aria-pressed', 'true');
+  expect(panel.getByRole('heading', { name: '这组还没有菜' })).toBeVisible();
+  // 换到分组2以后，首页的按钮回到“+”，图上标着这道菜已在分组1。
+  expect(screen.getAllByText('已在分组1')[0]).toBeVisible();
+  fireEvent.click(screen.getAllByRole('button', { name: '加入候选：田园鸡肉饭' })[0]!);
+  expect(screen.getByRole('button', { name: '候选购物车，分组2，1道菜' })).toBeVisible();
+  expect(screen.getAllByRole('group', { name: '田园鸡肉饭的份数' })[0]).toHaveTextContent('1');
+  fireEvent.click(panel.getByRole('button', { name: '分组1，1道菜' }));
+  expect(screen.getAllByRole('group', { name: '田园鸡肉饭的份数' })[0]).toHaveTextContent('2');
+  expect(screen.getAllByText('已在分组2')[0]).toBeVisible();
+});
+
+it('sends dishes to the group created from the drawer in connected mode', async () => {
+  const requests: string[] = [];
+  const groups = [GROUP];
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    const method = init?.method ?? 'GET';
+    requests.push(`${method} ${String(url)}`);
+    if (String(url).endsWith('/candidate-groups') && method === 'POST') { const created = { ...GROUP, id: 'group-2', name: '分组2', position: 1 }; groups.push(created); return Response.json({ data: created }, { status: 201 }); }
+    if (String(url).includes('/candidate-groups')) return Response.json({ data: { items: groups, limit: 10 } });
+    if (method === 'PUT') return Response.json({ data: {} });
+    return Response.json({ data: String(url).endsWith('/session') ? { expiresAt: '2026-12-29T00:00:00.000Z' } : { items: [], total: 0, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
+  }));
+  render(<DiscoveryPreview connectedCandidates />);
+  fireEvent.click(await screen.findByRole('button', { name: '候选购物车，分组1，0道菜' }));
+  fireEvent.click(within(screen.getByRole('complementary', { name: '候选购物车' })).getByRole('button', { name: '新建分组' }));
+  await screen.findByRole('button', { name: '候选购物车，分组2，0道菜' });
+  expect(localStorage.getItem('wte.candidateGroup')).toBe('group-2');
+  fireEvent.click(screen.getAllByRole('button', { name: '加入候选：田园鸡肉饭' })[0]!);
+  await waitFor(() => expect(requests).toContain('PUT /api/v1/candidates/rice-2?groupId=group-2'));
 });

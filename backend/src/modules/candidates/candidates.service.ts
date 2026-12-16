@@ -1,16 +1,22 @@
 import type { DishDTO } from '../catalog/index.js';
 import { randomInt } from 'node:crypto';
-import type { Candidate, Prisma, PrismaClient } from '@prisma/client';
+import type { Candidate, CandidateGroup, CandidateGroupShop, Prisma, PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { getUserSettings, type CandidateLimitChange } from '../profile/profile.service.js';
-import type { CandidateCatalog, CandidateDTO, CandidateStatus } from './candidates.types.js';
+import type { CandidateCatalog, CandidateDTO, CandidateGroupDTO, CandidateStatus } from './candidates.types.js';
+
+export const CANDIDATE_GROUP_LIMIT = 10;
+type GroupRow = CandidateGroup & { shops: CandidateGroupShop[] };
+const groupOrder = [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] as const;
 
 export async function normalizeCandidateExpiry(tx: Prisma.TransactionClient, userId: string, now: Date): Promise<void> {
   await tx.candidate.updateMany({ where: { userId, status: 'ACTIVE', expiresAt: { lte: now } },
     data: { status: 'EXPIRED', updatedAt: now, statusChangedAt: now, removalReason: null } });
 }
 
+// 候选按分组存放：同一道菜可以在多个分组里，份数、上限都按组算。
+// 不带 groupId 的单菜操作落在用户的第一个分组（没有分组时自动建“分组1”）。
 export class CandidatesService {
   private readonly now: () => Date;
   private readonly draw: (max: number) => number;
@@ -23,8 +29,22 @@ export class CandidatesService {
       const now = this.now(); await normalizeCandidateExpiry(tx, userId, now); return action(tx, now);
     });
   }
-  private async getRow(tx: Prisma.TransactionClient, userId: string, dishId: string): Promise<Candidate> {
-    const row = await tx.candidate.findUnique({ where: { userId_dishId: { userId, dishId } } });
+  private async groups(tx: Prisma.TransactionClient, userId: string, now: Date): Promise<GroupRow[]> {
+    const rows = await tx.candidateGroup.findMany({ where: { userId }, include: { shops: true }, orderBy: [...groupOrder] });
+    if (rows.length) return rows;
+    return [await tx.candidateGroup.create({ data: { userId, name: '分组1', position: 0, createdAt: now, updatedAt: now }, include: { shops: true } })];
+  }
+  private async group(tx: Prisma.TransactionClient, userId: string, groupId: string | undefined, now: Date): Promise<GroupRow> {
+    if (!groupId) return (await this.groups(tx, userId, now))[0]!;
+    const row = await tx.candidateGroup.findFirst({ where: { id: groupId, userId }, include: { shops: true } });
+    if (!row) throw new AppError('NOT_FOUND'); return row;
+  }
+  private groupDto(row: GroupRow): CandidateGroupDTO {
+    return { id: row.id, name: row.name, position: row.position, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      shops: [...row.shops].sort((a, b) => a.shopId < b.shopId ? -1 : 1).map(({ shopId, shopListingId }) => ({ shopId, shopListingId })) };
+  }
+  private async getRow(tx: Prisma.TransactionClient, groupId: string, dishId: string): Promise<Candidate> {
+    const row = await tx.candidate.findUnique({ where: { groupId_dishId: { groupId, dishId } } });
     if (!row) throw new AppError('NOT_FOUND'); return row;
   }
   private active(row: Candidate): void {
@@ -40,7 +60,7 @@ export class CandidatesService {
     // An existing linked offer cannot disappear physically (FK Restrict).
     if (row.chosenListingId && !chosen) throw new AppError('INTERNAL_ERROR');
     return {
-      dishId: row.dishId, chosenListingId: row.chosenListingId, quantity: row.quantity,
+      groupId: row.groupId, dishId: row.dishId, chosenListingId: row.chosenListingId, quantity: row.quantity,
       chosenListingState: !chosen ? 'NONE' : chosen.priceStatus === 'INVALID' ? 'INVALID' : chosen.availability,
       status: row.status as CandidateStatus, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
       statusChangedAt: row.statusChangedAt.toISOString(), expiresAt: row.expiresAt?.toISOString() ?? null,
@@ -48,41 +68,92 @@ export class CandidatesService {
       canRestore: false, restoreBlockedReason: row.status === 'ACTIVE' ? 'NOT_RESTORABLE' : 'POLICY_PENDING',
     };
   }
-  async add(userId: string, dishId: string): Promise<CandidateDTO> {
+  private fresh(now: Date) {
+    // 删掉或过期的菜再次加入时按新候选处理：一份、不指定平台、排到最前。
+    return { status: 'ACTIVE', createdAt: now, updatedAt: now, statusChangedAt: now,
+      chosenListingId: null, expiresAt: null, removalReason: null, quantity: 1 };
+  }
+
+  async listGroups(userId: string): Promise<{ items: CandidateGroupDTO[]; limit: number }> {
+    return this.write(userId, async (tx, now) => ({ items: (await this.groups(tx, userId, now)).map((row) => this.groupDto(row)), limit: CANDIDATE_GROUP_LIMIT }));
+  }
+  async createGroup(userId: string, name?: string): Promise<CandidateGroupDTO> {
     return this.write(userId, async (tx, now) => {
-      const current = await tx.candidate.findUnique({ where: { userId_dishId: { userId, dishId } } });
+      const rows = await tx.candidateGroup.findMany({ where: { userId }, select: { name: true, position: true } });
+      if (rows.length >= CANDIDATE_GROUP_LIMIT) throw new AppError('CANDIDATE_GROUP_LIMIT_REACHED');
+      const taken = new Set(rows.map((row) => row.name));
+      for (let i = 1; !name; i++) if (!taken.has(`分组${i}`)) name = `分组${i}`;
+      const position = rows.reduce((max, row) => Math.max(max, row.position + 1), 0);
+      return this.groupDto(await tx.candidateGroup.create({ data: { userId, name, position, createdAt: now, updatedAt: now }, include: { shops: true } }));
+    });
+  }
+  async renameGroup(userId: string, groupId: string, name: string): Promise<CandidateGroupDTO> {
+    return this.write(userId, async (tx, now) => {
+      const group = await this.group(tx, userId, groupId, now);
+      return this.groupDto(await tx.candidateGroup.update({ where: { id: group.id }, data: { name, updatedAt: now }, include: { shops: true } }));
+    });
+  }
+  async deleteGroup(userId: string, groupId: string): Promise<void> {
+    return this.write(userId, async (tx, now) => {
+      const group = await this.group(tx, userId, groupId, now);
+      // 组里的候选和店铺平台随分组一起删掉。
+      await tx.candidateGroup.delete({ where: { id: group.id } });
+    });
+  }
+  async chooseGroupShopListing(userId: string, groupId: string, shopId: string, shopListingId: string | null): Promise<CandidateGroupDTO> {
+    return this.write(userId, async (tx, now) => {
+      const group = await this.group(tx, userId, groupId, now);
+      const key = { groupId_shopId: { groupId: group.id, shopId } };
+      if (shopListingId === null) await tx.candidateGroupShop.deleteMany({ where: { groupId: group.id, shopId } });
+      else {
+        // Identity-only read, like getOfferDishId: A owns everything else about the listing.
+        const listing = await tx.shopListing.findUnique({ where: { id: shopListingId }, select: { shopId: true, availability: true } });
+        if (!listing) throw new AppError('NOT_FOUND');
+        if (listing.shopId !== shopId) throw new AppError('VALIDATION_ERROR');
+        if (listing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
+        await tx.candidateGroupShop.upsert({ where: key, create: { groupId: group.id, shopId, shopListingId }, update: { shopListingId } });
+      }
+      await tx.candidateGroup.update({ where: { id: group.id }, data: { updatedAt: now } });
+      return this.groupDto(await this.group(tx, userId, group.id, now));
+    });
+  }
+
+  async add(userId: string, dishId: string, groupId?: string): Promise<CandidateDTO> {
+    return this.write(userId, async (tx, now) => {
+      const group = await this.group(tx, userId, groupId, now);
+      const key = { groupId_dishId: { groupId: group.id, dishId } };
+      const current = await tx.candidate.findUnique({ where: key });
       if (current?.status === 'ACTIVE') return this.dto(tx, current);
       await this.dish(tx, dishId);
       const { settings } = await getUserSettings(tx, userId);
-      const count = await tx.candidate.count({ where: { userId, status: 'ACTIVE' } });
+      const count = await tx.candidate.count({ where: { groupId: group.id, status: 'ACTIVE' } });
       if (count >= settings.candidateLimit) throw new AppError('CANDIDATE_LIMIT_REACHED');
-      // 删掉或过期的菜再次加入时按新候选处理：一份、不指定平台、排到最前。
-      const fresh = { status: 'ACTIVE', createdAt: now, updatedAt: now, statusChangedAt: now,
-        chosenListingId: null, expiresAt: null, removalReason: null, quantity: 1 };
       return this.dto(tx, current
-        ? await tx.candidate.update({ where: { userId_dishId: { userId, dishId } }, data: fresh })
-        : await tx.candidate.create({ data: { userId, dishId, ...fresh } }));
+        ? await tx.candidate.update({ where: key, data: this.fresh(now) })
+        : await tx.candidate.create({ data: { groupId: group.id, userId, dishId, ...this.fresh(now) } }));
     });
   }
-  async list(userId: string, { status = 'ACTIVE', page = 1, pageSize = 20 }: {
-    status?: CandidateStatus; page?: number; pageSize?: number;
+  async list(userId: string, { status = 'ACTIVE', page = 1, pageSize = 20, groupId }: {
+    status?: CandidateStatus; page?: number; pageSize?: number; groupId?: string;
   } = {}) {
-    return this.write(userId, async (tx) => {
-      const where = { userId, status }; const total = await tx.candidate.count({ where });
+    return this.write(userId, async (tx, now) => {
+      if (groupId) await this.group(tx, userId, groupId, now);
+      const where = { userId, status, ...(groupId ? { groupId } : {}) }; const total = await tx.candidate.count({ where });
       const skip = (page - 1) * pageSize;
       const rows = skip >= total ? [] : await tx.candidate.findMany({ where, skip, take: pageSize,
-        orderBy: [{ createdAt: 'desc' }, { dishId: 'desc' }] });
+        orderBy: [{ createdAt: 'desc' }, { dishId: 'desc' }, { groupId: 'desc' }] });
       const items = []; for (const row of rows) items.push(await this.dto(tx, row));
       return { items, page, pageSize, total, capabilities: { retentionConfigured: false, restoreConfigured: false } };
     });
   }
-  async chooseOffer(userId: string, dishId: string, chosenListingId: string | null): Promise<CandidateDTO> {
-    return this.update(userId, dishId, { chosenListingId });
+  async chooseOffer(userId: string, dishId: string, chosenListingId: string | null, groupId?: string): Promise<CandidateDTO> {
+    return this.update(userId, dishId, { chosenListingId }, groupId);
   }
-  async update(userId: string, dishId: string, { chosenListingId, quantity }: { chosenListingId?: string | null; quantity?: number }): Promise<CandidateDTO> {
+  async update(userId: string, dishId: string, { chosenListingId, quantity }: { chosenListingId?: string | null; quantity?: number }, groupId?: string): Promise<CandidateDTO> {
     if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > 9)) throw new AppError('VALIDATION_ERROR');
     return this.write(userId, async (tx, now) => {
-      const current = await this.getRow(tx, userId, dishId); this.active(current);
+      const group = await this.group(tx, userId, groupId, now);
+      const current = await this.getRow(tx, group.id, dishId); this.active(current);
       if (chosenListingId !== undefined && chosenListingId !== null) {
         const owner = await this.catalog.getOfferDishId(tx, chosenListingId);
         if (!owner) throw new AppError('NOT_FOUND');
@@ -91,48 +162,52 @@ export class CandidatesService {
         if (!offer) throw new AppError('INTERNAL_ERROR');
         if (offer.availability !== 'AVAILABLE' || offer.priceStatus === 'INVALID') throw new AppError('OFFER_NOT_SELECTABLE');
       }
-      return this.dto(tx, await tx.candidate.update({ where: { userId_dishId: { userId, dishId } }, data: { chosenListingId, quantity, updatedAt: now } }));
+      return this.dto(tx, await tx.candidate.update({ where: { groupId_dishId: { groupId: group.id, dishId } }, data: { chosenListingId, quantity, updatedAt: now } }));
     });
   }
-  async remove(userId: string, dishId: string): Promise<void> {
+  async remove(userId: string, dishId: string, groupId?: string): Promise<void> {
     return this.write(userId, async (tx, now) => {
-      const row = await this.getRow(tx, userId, dishId); if (row.status !== 'ACTIVE') return;
-      await tx.candidate.update({ where: { userId_dishId: { userId, dishId } },
+      const group = await this.group(tx, userId, groupId, now);
+      const row = await this.getRow(tx, group.id, dishId); if (row.status !== 'ACTIVE') return;
+      await tx.candidate.update({ where: { groupId_dishId: { groupId: group.id, dishId } },
         data: { status: 'DELETED', removalReason: 'USER', updatedAt: now, statusChangedAt: now } });
     });
   }
-  async clear(userId: string): Promise<void> {
+  /** 带 groupId 只清空这一组；不带则清空所有分组（分组本身保留）。 */
+  async clear(userId: string, groupId?: string): Promise<void> {
     return this.write(userId, async (tx, now) => {
-      await tx.candidate.updateMany({ where: { userId, status: 'ACTIVE' },
+      if (groupId) await this.group(tx, userId, groupId, now);
+      await tx.candidate.updateMany({ where: { userId, status: 'ACTIVE', ...(groupId ? { groupId } : {}) },
         data: { status: 'DELETED', removalReason: 'CLEAR', updatedAt: now, statusChangedAt: now } });
     });
   }
-  async restore(userId: string, dishId: string): Promise<CandidateDTO> {
-    return this.write(userId, async (tx) => {
-      const row = await this.getRow(tx, userId, dishId);
+  async restore(userId: string, dishId: string, groupId?: string): Promise<CandidateDTO> {
+    return this.write(userId, async (tx, now) => {
+      const group = await this.group(tx, userId, groupId, now);
+      const row = await this.getRow(tx, group.id, dishId);
       if (row.status === 'ACTIVE') throw new AppError('CANDIDATE_STATE_CONFLICT');
       throw new AppError('CANDIDATE_POLICY_PENDING');
     });
   }
-  async replace(userId: string, fromDishId: string, toDishId: string): Promise<CandidateDTO> {
+  async replace(userId: string, fromDishId: string, toDishId: string, groupId?: string): Promise<CandidateDTO> {
     if (fromDishId === toDishId) throw new AppError('VALIDATION_ERROR');
     return this.write(userId, async (tx, now) => {
-      this.active(await this.getRow(tx, userId, fromDishId)); await this.dish(tx, toDishId);
-      const target = await tx.candidate.findUnique({ where: { userId_dishId: { userId, dishId: toDishId } } });
+      const group = await this.group(tx, userId, groupId, now);
+      this.active(await this.getRow(tx, group.id, fromDishId)); await this.dish(tx, toDishId);
+      const key = { groupId_dishId: { groupId: group.id, dishId: toDishId } };
+      const target = await tx.candidate.findUnique({ where: key });
       if (target?.status === 'ACTIVE') throw new AppError('CANDIDATE_STATE_CONFLICT');
-      await tx.candidate.update({ where: { userId_dishId: { userId, dishId: fromDishId } },
+      await tx.candidate.update({ where: { groupId_dishId: { groupId: group.id, dishId: fromDishId } },
         data: { status: 'DELETED', removalReason: 'REPLACED', updatedAt: now, statusChangedAt: now } });
       // 换入以前删过的菜同样按新候选处理。
-      const fresh = { status: 'ACTIVE', createdAt: now, updatedAt: now, statusChangedAt: now,
-        chosenListingId: null, expiresAt: null, removalReason: null, quantity: 1 };
       return this.dto(tx, target
-        ? await tx.candidate.update({ where: { userId_dishId: { userId, dishId: toDishId } }, data: fresh })
-        : await tx.candidate.create({ data: { userId, dishId: toDishId, ...fresh } }));
+        ? await tx.candidate.update({ where: key, data: this.fresh(now) })
+        : await tx.candidate.create({ data: { groupId: group.id, userId, dishId: toDishId, ...this.fresh(now) } }));
     });
   }
   async random(userId: string): Promise<{ item: DishDTO | null }> {
     return this.write(userId, async (tx) => {
-      const rows = await tx.candidate.findMany({ where: { userId, status: 'ACTIVE' }, select: { dishId: true }, orderBy: { dishId: 'asc' } });
+      const rows = await tx.candidate.findMany({ where: { userId, status: 'ACTIVE' }, select: { dishId: true }, distinct: ['dishId'], orderBy: { dishId: 'asc' } });
       if (!rows.length) return { item: null };
       const selected = rows[this.draw(rows.length)]; if (!selected) throw new AppError('INTERNAL_ERROR');
       return { item: await this.dish(tx, selected.dishId) };
