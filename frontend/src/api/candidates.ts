@@ -29,8 +29,6 @@ export const fetchCandidateGroups = () => apiRequest<{ items: CandidateGroup[]; 
 export const createCandidateGroup = (name?: string) => apiRequest<CandidateGroup>('/candidate-groups', { method: 'POST', body: name ? { name } : {} });
 export const renameCandidateGroup = (groupId: string, name: string) => apiRequest<CandidateGroup>(`/candidate-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: { name } });
 export const deleteCandidateGroup = (groupId: string) => apiRequest<void>(`/candidate-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
-export const chooseGroupShopListing = (groupId: string, shopId: string, shopListingId: string | null) =>
-  apiRequest<CandidateGroup>(`/candidate-groups/${encodeURIComponent(groupId)}/shops/${encodeURIComponent(shopId)}`, { method: 'PUT', body: { shopListingId } });
 export const addCandidate = (dishId: string, groupId?: string) => apiRequest<Candidate>(dishPath(dishId, groupId), { method: 'PUT', body: {} });
 export const removeCandidate = (dishId: string, groupId?: string) => apiRequest<void>(dishPath(dishId, groupId), { method: 'DELETE' });
 export const chooseCandidateOffer = (dishId: string, chosenListingId: string | null, groupId?: string) => apiRequest<Candidate>(dishPath(dishId, groupId), { method: 'PATCH', body: { chosenListingId } });
@@ -51,8 +49,6 @@ export function newRequestId(): string {
 }
 export type SelectionInput = { requestId: string; shopId: string; shopListingId: string | null; dishIds: string[] };
 export const confirmSelection = (input: SelectionInput) => apiRequest<unknown>('/selections', { method: 'POST', body: input });
-/** 整组选定：每家店一条记录，要么全部写成，要么都不写。 */
-export const confirmGroupSelection = (items: SelectionInput[]) => apiRequest<{ items: unknown[] }>('/selections/batch', { method: 'POST', body: { items } });
 
 /**
  * 份数先在界面上改好，再按 key 逐个写回服务器；连点时只发最后的份数。

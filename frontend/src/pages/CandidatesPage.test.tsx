@@ -33,12 +33,10 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
     if (url.includes('/me/settings')) return Response.json({ data: defaultSettings });
     if (url.endsWith('/candidate-groups') && method === 'GET') return Response.json({ data: { items: groups, limit: 10 } });
     if (url.endsWith('/candidate-groups') && method === 'POST') { const created = { id: `g${groups.length + 1}`, name: `分组${groups.length + 1}`, position: groups.length, shops: [] }; groups.push(created); return Response.json({ data: created }, { status: 201 }); }
-    const shopMatch = url.match(/candidate-groups\/([^/]+)\/shops\/([^/?]+)/);
-    if (shopMatch) { const target = groups.find(g => g.id === shopMatch[1])!; target.shops = [...target.shops.filter(s => s.shopId !== shopMatch[2]), { shopId: shopMatch[2]!, shopListingId: body.shopListingId }]; return Response.json({ data: target }); }
     const groupMatch = url.match(/candidate-groups\/([^/?]+)$/);
     if (groupMatch && method === 'PATCH') { const target = groups.find(g => g.id === groupMatch[1])!; target.name = body.name; return Response.json({ data: target }); }
     if (groupMatch && method === 'DELETE') { groups.splice(groups.findIndex(g => g.id === groupMatch[1]), 1); items = items.filter(i => i.groupId !== groupMatch[1]); if (!groups.length) groups.push({ id: 'g9', name: '分组1', position: 0, shops: [] }); return new Response(null, { status: 204 }); }
-    if (url.includes('/selections/batch')) return Response.json({ data: { items: body.items } }, { status: 201 });
+    if (url.endsWith('/selections') && method === 'POST') return Response.json({ data: body }, { status: 201 });
     const dishMatch = url.match(/candidates\/([^/?]+)/);
     if (dishMatch && method === 'DELETE') { items = items.filter(i => !(i.groupId === group && i.dishId === dishMatch[1])); return new Response(null, { status: 204 }); }
     if (dishMatch && method === 'PATCH') { const row = items.find(i => i.groupId === group && i.dishId === dishMatch[1])!; row.quantity = body.quantity; return Response.json({ data: row }); }
@@ -49,51 +47,50 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
   return { calls, groups };
 }
 
-it('splits a group by platform and shop, charges delivery once per shop and lets each shop switch platform', async () => {
-  const { calls } = server({ items: [{ groupId: 'g1', dish: rice, quantity: 2 }, { groupId: 'g1', dish: soup }, { groupId: 'g1', dish: noodle }] });
-  render(<CandidatesPage onHome={() => {}} />);
-  // 谷香小馆：美团 (2300-300)×2 + (800-300) + 300 = 4800；饿了么 (2500-300)×2 + (700-300) + 300 = 5100，默认美团。
-  const meituan = await screen.findByRole('region', { name: '美团' });
-  const guxiangCard = within(meituan).getByRole('article', { name: '谷香小馆' });
-  expect(within(guxiangCard).getByText('¥48.00')).toBeVisible();
-  expect(within(guxiangCard).getByText('¥20.00/份')).toBeVisible();
-  const platforms = within(guxiangCard).getByRole('group', { name: '谷香小馆的下单平台' });
-  expect(within(platforms).getByRole('button', { name: /美团/ })).toHaveAttribute('aria-pressed', 'true');
-  expect(within(platforms).getByRole('button', { name: /饿了么.*¥51\.00/ })).toHaveAttribute('aria-pressed', 'false');
-  // 面面俱到只有饿了么，不出平台选择。
-  const eleme = screen.getByRole('region', { name: '饿了么' });
-  expect(within(eleme).getByRole('article', { name: '面面俱到' })).toBeVisible();
-  expect(screen.queryByRole('group', { name: '面面俱到的下单平台' })).not.toBeInTheDocument();
-  // 不能跨店下单：结算条按店分别列出估价，没有两家店加起来的 ¥66.00。
-  const orders = screen.getByRole('list', { name: '各店估价' });
-  expect(within(orders).getAllByRole('listitem').map(li => li.textContent)).toEqual(['谷香小馆¥48.00', '面面俱到¥18.00']);
-  expect(screen.getByText('分 2 单')).toBeVisible();
-  expect(screen.queryByText('¥66.00')).not.toBeInTheDocument();
+const offerNames = () => within(screen.getByRole('list', { name: '可选的店' })).getAllByRole('article').map(card => card.getAttribute('aria-label'));
 
-  fireEvent.click(within(platforms).getByRole('button', { name: /饿了么/ }));
-  await waitFor(() => expect(within(screen.getByRole('region', { name: '饿了么' })).getByRole('article', { name: '谷香小馆' })).toBeVisible());
-  expect(screen.queryByRole('region', { name: '美团' })).not.toBeInTheDocument();
-  expect(calls).toContainEqual({ method: 'PUT', url: '/api/v1/candidate-groups/g1/shops/shop-1', body: { shopListingId: 'shop-1-e' } });
+it('lists every shop on every platform as its own order, filters by platform and sorts by delivery time or price', async () => {
+  server({ items: [{ groupId: 'g1', dish: rice, quantity: 2 }, { groupId: 'g1', dish: soup }, { groupId: 'g1', dish: noodle }] });
+  render(<CandidatesPage onHome={() => {}} />);
+  await screen.findByRole('list', { name: '可选的店' });
+  // 默认不限平台、按送达时间：面面俱到 20 分钟，谷香小馆饿了么 25 分钟、美团 30 分钟。
+  expect(offerNames()).toEqual(['面面俱到（饿了么）', '谷香小馆（饿了么）', '谷香小馆（美团）']);
+  // 谷香小馆：美团 (2300-300)×2 + (800-300) + 300 = 4800；饿了么 (2500-300)×2 + (700-300) + 300 = 5100。配送费一家店只算一次。
+  const meituan = within(screen.getByRole('article', { name: '谷香小馆（美团）' }));
+  expect(meituan.getByText('¥48.00')).toBeVisible();
+  expect(meituan.getByText('30分钟 · 鸡腿饭×2、紫菜汤')).toBeVisible();
+  expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByText('¥51.00')).toBeVisible();
+  expect(within(screen.getByRole('article', { name: '面面俱到（饿了么）' })).getByText('¥18.00')).toBeVisible();
+
+  fireEvent.click(within(screen.getByRole('group', { name: '排序' })).getByRole('button', { name: '价格' }));
+  expect(offerNames()).toEqual(['面面俱到（饿了么）', '谷香小馆（美团）', '谷香小馆（饿了么）']);
+  fireEvent.click(within(screen.getByRole('group', { name: '平台' })).getByRole('button', { name: '美团' }));
+  expect(offerNames()).toEqual(['谷香小馆（美团）']);
+  fireEvent.click(within(screen.getByRole('group', { name: '平台' })).getByRole('button', { name: '饿了么' }));
+  expect(offerNames()).toEqual(['面面俱到（饿了么）', '谷香小馆（饿了么）']);
+  // 菜在下面按店列出，份数照样能改。
+  expect(within(screen.getByRole('region', { name: '这组的菜' })).getByRole('group', { name: '鸡腿饭的份数' })).toHaveTextContent('2');
 });
 
-it('records the whole group at once, one selection per shop, and reuses request IDs on retry', async () => {
+it('records the chosen shop and platform right away without a notice, and reuses the request ID on retry', async () => {
   let failures = 1;
   const { calls } = server({ items: [{ groupId: 'g1', dish: rice }, { groupId: 'g1', dish: noodle }],
-    fail: (method, url) => url.includes('/selections/batch') && failures-- > 0 ? Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 }) : undefined });
-  render(<CandidatesPage onHome={() => {}} onRecords={() => {}} />);
-  fireEvent.click(await screen.findByRole('button', { name: '就选这组' }));
+    fail: (method, url) => method === 'POST' && url.endsWith('/selections') && failures-- > 0 ? Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 }) : undefined });
+  render(<CandidatesPage onHome={() => {}} />);
+  const card = () => within(screen.getByRole('article', { name: '谷香小馆（美团）' }));
+  await screen.findByRole('article', { name: '谷香小馆（美团）' });
+  fireEvent.click(card().getByRole('button', { name: '选这家' }));
   expect(await screen.findByText('服务正忙，请稍后重试。')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '就选这组' }));
-  expect(await screen.findByText('已记录本次选择')).toBeVisible();
-  const batches = calls.filter(call => call.url.endsWith('/selections/batch'));
-  expect(batches).toHaveLength(2);
-  expect(batches[0]!.body).toEqual(batches[1]!.body);
-  expect(batches[0]!.body).toEqual({ items: [
-    { requestId: expect.any(String), shopId: 'shop-1', shopListingId: 'shop-1-m', dishIds: ['dish-1'] },
-    { requestId: expect.any(String), shopId: 'shop-2', shopListingId: 'shop-2-e', dishIds: ['dish-3'] },
-  ] });
-  // 选定后这组还在。
+  fireEvent.click(card().getByRole('button', { name: '选这家' }));
+  await waitFor(() => expect(card().getByRole('button', { name: '已选' })).toBeDisabled());
+  expect(screen.queryByText(/已记录/)).not.toBeInTheDocument();
+  const posts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'));
+  expect(posts).toHaveLength(2);
+  expect(posts[0]!.body).toEqual(posts[1]!.body);
+  expect(posts[0]!.body).toEqual({ requestId: expect.any(String), shopId: 'shop-1', shopListingId: 'shop-1-m', dishIds: ['dish-1'] });
+  // 选定后这组还在，别的店、别的平台照样能选。
   expect(screen.getByRole('heading', { name: '鸡腿饭' })).toBeVisible();
+  expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByRole('button', { name: '选这家' })).toBeEnabled();
 });
 
 it('switches and creates groups, keeps quantities per group and only offers a random pick between filled groups', async () => {
@@ -111,7 +108,7 @@ it('switches and creates groups, keeps quantities per group and only offers a ra
   fireEvent.click(tabs.getByRole('button', { name: '新建分组' }));
   await waitFor(() => expect(onGroupChange).toHaveBeenLastCalledWith('g3'));
   expect(await screen.findByText('这组还没有菜')).toBeVisible();
-  expect(screen.queryByRole('button', { name: '就选这组' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: '可选的店' })).not.toBeInTheDocument();
 });
 
 it('keeps a dish whose removal failed, and renames and deletes the group from 管理', async () => {

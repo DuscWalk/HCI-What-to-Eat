@@ -1,4 +1,4 @@
-/* 候选页：顶上是分组标签（文件夹样式），组里先按平台、再按店铺分块。 */
+/* 候选页：顶上是分组标签（文件夹样式），组里先筛选、排序“店 × 平台”，下面是这组的菜。 */
 .b-page { width: 100%; max-width: var(--page-max); min-height: 0; margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); background: var(--canvas); }
 
 /* 分组标签：当前分组和下面的白色面板连成一体，其余标签是灰的。 */
@@ -20,41 +20,39 @@
 .b-group-manage-actions button { min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-strong); }
 .b-group-manage-actions button:disabled { opacity: .45; }
 
-.b-platform-section { padding-top: 14px; }
-.b-platform-section + .b-platform-section { margin-top: 14px; border-top: 1px dashed var(--line); }
-.b-platform-section > h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
-.b-platform-section > h2 small { color: var(--ink-muted); font-size: 12px; font-weight: 400; }
+.b-filters { display: grid; gap: 8px; padding-top: 14px; }
+.b-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.b-filter > span { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.b-filter .segmented { margin-top: 0; }
 .b-platform { flex-shrink: 0; padding: 3px 7px; border-radius: var(--radius-sm); background: #ffdc37; color: #493c16; font-size: 12px; font-weight: 600; }
 .b-platform--ELEME { background: #ddf6ff; color: #00688c; }
 .b-platform--NONE { background: var(--surface-soft); color: var(--ink-soft); }
 
-.b-shop { margin-top: 10px; padding: 12px; border-radius: var(--radius-lg); background: var(--surface-soft); }
-.b-shop > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.b-shop h3 { min-width: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
-.b-shop > header strong { flex-shrink: 0; color: var(--price); font-size: 15px; font-variant-numeric: tabular-nums; }
-.b-shop-platforms { display: flex; gap: 8px; margin-top: 8px; }
-.b-shop-platforms button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); text-align: left; }
-.b-shop-platforms button span { font-size: 13px; font-weight: 600; }
-.b-shop-platforms button small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.b-shop-platforms button[aria-pressed="true"] { border-color: #f2c94c; background: var(--brand-soft); color: var(--ink-strong); }
-.b-shop-platforms button:disabled:not([aria-pressed="true"]) { opacity: .5; }
-.b-shop .b-swipe { margin-top: 8px; border-radius: var(--radius-md); }
-.b-shop .swipe-content { background: var(--surface-soft); }
+/* 一项 = 一家店在一个平台上的一单。 */
+.b-offer-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.b-offer { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface-soft); }
+.b-offer--picked { border-color: #f2c94c; background: var(--brand-soft); }
+.b-offer-main { flex: 1; min-width: 0; }
+.b-offer h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 15px; font-weight: 700; }
+.b-offer h3 > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.b-offer p { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--ink-muted); font-size: 12px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.b-offer-side { display: grid; flex-shrink: 0; justify-items: end; gap: 6px; }
+.b-offer-side strong { color: var(--price); font-size: 15px; font-variant-numeric: tabular-nums; }
+.b-offer-side button { min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 13px; }
+.b-offer-side button:disabled { opacity: .55; }
+.b-offer--picked .b-offer-side button:disabled { opacity: 1; background: transparent; box-shadow: none; color: var(--brand-deep); }
+.b-muted { padding: 16px 4px 4px; color: var(--ink-muted); font-size: 13px; }
+
+.b-dishes { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.b-dishes > h2 { font-size: 14px; font-weight: 600; }
+.b-dish-shop { margin-top: 10px; }
+.b-dish-shop > h3 { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.b-dish-shop .b-swipe { margin-top: 6px; border-radius: var(--radius-md); }
 .b-shop-dish { display: flex; align-items: center; gap: 10px; padding-block: 2px; }
 .b-shop-dish img { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--radius-sm); object-fit: cover; background: var(--surface); }
 .b-shop-dish-copy { flex: 1; min-width: 0; }
 .b-shop-dish h4 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .b-shop-dish small { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-
-/* 结算条：吸在悬浮导航上方，跟美团购物车条一样深底黄按钮。 */
-.b-group-bar { position: sticky; z-index: 5; bottom: calc(84px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 8px 8px 8px 18px; border-radius: 30px; background: var(--ink-strong); color: #fff; box-shadow: var(--shadow-float); }
-.b-bar-orders { flex: 1; min-width: 0; }
-.b-bar-orders small { display: block; color: #ffffffb0; font-size: 11px; }
-.b-bar-orders ul { display: grid; gap: 2px; max-height: 78px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.b-bar-orders li { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
-.b-bar-orders li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.b-bar-orders li strong { flex-shrink: 0; margin-left: auto; color: var(--brand); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.b-group-bar button { flex-shrink: 0; min-height: 44px; padding-inline: 22px; border-radius: 999px; }
 
 .b-empty { padding: 32px 12px 16px; color: var(--ink-muted); text-align: center; }
 .b-empty svg { color: var(--ink-muted); }
@@ -78,6 +76,6 @@
 @media (max-width: 600px) {
   .b-page { padding-top: 16px; }
   .b-group-panel { padding-inline: 12px; }
-  .b-shop { padding: 10px; }
+  .b-offer { padding: 10px; }
   .group-tab { padding-inline: 12px; font-size: 13px; }
 }

@@ -71,7 +71,7 @@ function ConnectedApp() {
           {session.kind === 'ready' && (
             <>
               <div hidden={active !== 'settings'}><SettingsPage onOpenRecords={() => setActive('records')} /></div>
-              {active === 'candidates' && <CandidatesPage onHome={() => { window.location.href = '/preview'; }} onRecords={() => setActive('records')} />}
+              {active === 'candidates' && <CandidatesPage onHome={() => { window.location.href = '/preview'; }} />}
               {active === 'records' && <RecordsPage onChooseShop={shopId => { window.location.href = `/preview?shopId=${encodeURIComponent(shopId)}`; }} />}
             </>
           )}
