@@ -24,7 +24,7 @@ export async function seedDemo(prisma: PrismaClient) {
       }
       for (const dish of shop.dishes) {
         const dishId = demoId(`dish:${dish.id}`);
-        const data = { name: dish.name, imageUrl: dish.image, category: shop.category,
+        const data = { name: dish.name, imageUrl: dish.image, category: dish.category ?? shop.category,
           tasteTagsJson: JSON.stringify(dish.tasteTags), allergenTagsJson: JSON.stringify(dish.allergenTags),
           portion: 'REGULAR' };
         await tx.dish.upsert({ where: { id: dishId }, create: { id: dishId, shopId, ...data }, update: data });

@@ -6,10 +6,10 @@ type ShopDTO = { id: string; name: string; imageUrl: string | null; category: st
   platformListings: ListingDTO[] };
 type OfferDTO = { id: string; shopListingId: string; availability: string; etaMinutes: number | null; salesCount: number | null;
   priceStatus: string; price: { totalCents: number | null } | null };
-type DishDTO = { id: string; name: string; imageUrl: string | null; tasteTags: string[] | null;
+type DishDTO = { category?: string | null; id: string; name: string; imageUrl: string | null; tasteTags: string[] | null;
   shop: ShopDTO; offers: OfferDTO[]; lowestComparableOfferId: string | null };
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
-export type DisplayDish = { id: string; name: string; image: string; taste: string; price: number | null;
+export type DisplayDish = { category?: string; id: string; name: string; image: string; taste: string; price: number | null;
   sales: number | null; offerId?: string | null; tag?: string };
 export type DisplayShop = { id: string; name: string; category: string; image: string; subtitle: string; tags: string[];
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
@@ -26,7 +26,7 @@ function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
 }
 function displayDish(dish: DishDTO, offerId = dish.lowestComparableOfferId) {
   const offer = dish.offers.find((item) => item.id === offerId && item.availability === 'AVAILABLE' && item.priceStatus === 'COMPLETE');
-  const value: DisplayDish = { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg',
+  const value: DisplayDish = { category: dish.category?.trim() || undefined, id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg',
     taste: dish.tasteTags?.join('、') || '口味未提供', price: offer?.price?.totalCents == null ? null : offer.price.totalCents / 100,
     sales: offer?.salesCount ?? null, offerId: offer?.id ?? null };
   return { value, listing: dish.shop.platformListings.find((item) => item.id === offer?.shopListingId) };

@@ -1,7 +1,7 @@
 /** Fictional local demo recipes with explicit taste and ingredient/avoid labels.
  * Tags describe these invented recipes, not ingredients inferred from names or photos.
  * Imported only by the explicit demo seed command; [] is an intentionally known empty tag list. */
-export type DemoDish = { id: string; name: string; price: number; sales: number; image: string; tasteTags: string[]; allergenTags: string[]; tag?: string };
+export type DemoDish = { category?: string; id: string; name: string; price: number; sales: number; image: string; tasteTags: string[]; allergenTags: string[]; tag?: string };
 export type DemoShop = { id: string; name: string; subtitle: string; category: string; rating: number; sales: number; negativeReviewRatePermille: number | null; distance: number; eta: number; image: string; tags: string[]; dishes: DemoDish[] };
 const photo = (name: string) => `/food/${name}.jpg`;
 export const demoShops: DemoShop[] = [
@@ -26,9 +26,24 @@ export const demoShops: DemoShop[] = [
     { id: 'burger-3', name: '鸡肉三明治', price: 21, sales: 426, image: photo('sandwich'), tasteTags: ['家常'], allergenTags: ['小麦', '鸡蛋', '葱蒜'] },
   ] },
   { id: 'chicken', name: '谷里小厨', subtitle: '熟悉的味道，今天也想吃', category: '家常炒菜', rating: 4.8, sales: 2106, negativeReviewRatePermille: 26, distance: 850, eta: 26, image: photo('chicken'), tags: ['家常好味', '搭配丰富'], dishes: [
-    { id: 'chicken-1', name: '香烤鸡肉时蔬饭', price: 24, sales: 780, image: photo('chicken'), tasteTags: ['家常'], allergenTags: ['葱蒜'], tag: '人气' },
-    { id: 'chicken-2', name: '清爽蔬菜碗', price: 20, sales: 348, image: photo('salad'), tasteTags: ['清淡', '健康'], allergenTags: [] },
-    { id: 'chicken-3', name: '鲜蔬炒饭', price: 18.8, sales: 511, image: photo('rice'), tasteTags: ['家常'], allergenTags: ['鸡蛋', '葱蒜'] },
+    { id: 'chicken-1', category: '招牌盖饭', name: '香烤鸡肉时蔬饭', price: 24, sales: 780, image: photo('chicken'), tasteTags: ['家常'], allergenTags: ['葱蒜'], tag: '人气' },
+    { id: 'chicken-2', category: '轻食沙拉', name: '清爽蔬菜碗', price: 20, sales: 348, image: photo('salad'), tasteTags: ['清淡', '健康'], allergenTags: [] },
+    { id: 'chicken-3', category: '现炒主食', name: '鲜蔬炒饭', price: 18.8, sales: 511, image: photo('rice'), tasteTags: ['家常'], allergenTags: ['鸡蛋', '葱蒜'] },
+    { id: 'chicken-4', category: '招牌盖饭', name: '葱油鸡腿饭', price: 19, sales: 642, image: photo('chicken'), tasteTags: ['家常'], allergenTags: ['葱蒜', '大豆'] },
+    { id: 'chicken-5', category: '招牌盖饭', name: '黑椒牛肉饭', price: 25, sales: 432, image: photo('rice'), tasteTags: ['重口'], allergenTags: ['牛羊肉', '葱蒜'] },
+    { id: 'chicken-6', category: '现炒主食', name: '蛋炒饭', price: 14, sales: 384, image: photo('rice'), tasteTags: ['家常'], allergenTags: ['鸡蛋', '葱蒜'] },
+    { id: 'chicken-7', category: '现炒主食', name: '香辣鸡肉炒面', price: 18, sales: 260, image: photo('noodles'), tasteTags: ['香辣'], allergenTags: ['辣椒', '小麦', '葱蒜'] },
+    { id: 'chicken-8', category: '轻食沙拉', name: '嫩鸡藜麦沙拉', price: 21, sales: 238, image: photo('salad'), tasteTags: ['清淡', '健康'], allergenTags: [] },
+    { id: 'chicken-9', category: '轻食沙拉', name: '牛肉蔬菜碗', price: 24, sales: 186, image: photo('salad'), tasteTags: ['健康'], allergenTags: ['牛羊肉'] },
+    { id: 'chicken-10', category: '汤面拌面', name: '番茄鸡蛋面', price: 15, sales: 305, image: photo('noodles'), tasteTags: ['家常'], allergenTags: ['鸡蛋', '小麦'] },
+    { id: 'chicken-11', category: '汤面拌面', name: '酸辣凉面', price: 14, sales: 273, image: photo('noodles'), tasteTags: ['酸辣'], allergenTags: ['辣椒', '小麦', '花生'] },
+    { id: 'chicken-12', category: '汤面拌面', name: '清汤鸡丝面', price: 16, sales: 170, image: photo('noodles'), tasteTags: ['清淡'], allergenTags: ['小麦'] },
+    { id: 'chicken-13', category: '小食加餐', name: '香烤鸡翅', price: 10, sales: 201, image: photo('chicken'), tasteTags: ['香辣'], allergenTags: ['辣椒'] },
+    { id: 'chicken-14', category: '小食加餐', name: '时蔬小份', price: 6, sales: 143, image: photo('salad'), tasteTags: ['清淡'], allergenTags: [] },
+    { id: 'chicken-15', category: '小食加餐', name: '鸡蛋三明治', price: 9, sales: 98, image: photo('sandwich'), tasteTags: ['家常'], allergenTags: ['鸡蛋', '小麦'] },
+    { id: 'chicken-16', category: '饮品甜点', name: '冰美式', price: 9, sales: 195, image: photo('coffee'), tasteTags: ['家常'], allergenTags: [] },
+    { id: 'chicken-17', category: '饮品甜点', name: '鲜果酸奶杯', price: 12, sales: 133, image: photo('dessert'), tasteTags: ['甜口'], allergenTags: ['乳制品'] },
+    { id: 'chicken-18', category: '饮品甜点', name: '燕麦拿铁', price: 13, sales: 102, image: photo('coffee'), tasteTags: ['甜口'], allergenTags: ['燕麦'] },
   ] },
   { id: 'dessert', name: '半糖日记', subtitle: '给今天加一点甜', category: '甜品饮品', rating: 4.8, sales: 1680, negativeReviewRatePermille: 32, distance: 720, eta: 22, image: photo('dessert'), tags: ['下午茶时光', '手作甜品'], dishes: [
     { id: 'dessert-1', name: '莓果酸奶杯', price: 16, sales: 625, image: photo('dessert'), tasteTags: ['清淡', '甜口'], allergenTags: ['乳制品'], tag: '招牌' },

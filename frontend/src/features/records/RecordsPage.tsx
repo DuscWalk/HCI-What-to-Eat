@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { dateLabel, labels, request, type MemoryRecord, type Page, type RecordKind, type ShopHistory } from './records.api';
 import { ensureSession } from '../../api/http';
-import { Plus, Minus, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
 import { PageHeader } from '../../components/PageHeader';
 import { SettingToggle } from '../../components/controls';
 import { Toast, useToast } from '../../components/Toast';
 import './records.css';
+
+const recordDate = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
 function Pagination({ page, total, size, change }: { page: number; total: number; size: number; change: (page: number) => void }) {
   if (total <= size) return null;
@@ -60,7 +62,7 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
   </dialog>;
 }
 
-function ShopDetails({ shop, changed, onChooseShop }: { shop: ShopHistory; changed: () => void; onChooseShop?: (shopId: string) => void }) {
+function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: () => void }) {
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<Page<MemoryRecord> | null>(null);
@@ -78,18 +80,24 @@ function ShopDetails({ shop, changed, onChooseShop }: { shop: ShopHistory; chang
     return () => { ignore = true; };
   }, [shop.shopId, page, revision]);
   return <div className="shop-details">
-    {onChooseShop && <p className="shop-again"><button className="button button-ghost" onClick={() => onChooseShop(shop.shopId)}>重新选择这家店</button></p>}
     {error ? <p role="alert" className="error">{error} <button onClick={() => setRevision(r => r + 1)}>重试</button></p> : !data ? <p role="status" className="muted">加载中…</p> : <>
       {data.items.map(record => <article className="memory" key={record.id}>
-        <div className="memory-marker" aria-hidden="true" />
+        <span className="dish-thumb" aria-hidden="true">
+          <Utensils size={19} />
+          {record.dishes[0]?.imageUrl && <img src={record.dishes[0].imageUrl} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+          {record.dishes.length > 1 && <small>{record.dishes.length} 道</small>}
+        </span>
         <div className="memory-content">
-          <div className="memory-topline"><span className={`kind ${record.kind.toLowerCase()}`}>{labels[record.kind]}</span><time dateTime={record.occurredAt}>{dateLabel(record.occurredAt)}</time></div>
-          <ul className="dishes">{record.dishes.map(d => <li key={d.dishId}>{d.dishNameSnapshot}</li>)}</ul>
-          {!record.dishes.length && <p className="muted">未记录菜品明细</p>}
-          <div className="memory-meta">{record.platformCode && <span>{record.platformCode === 'MEITUAN' ? '美团' : '饿了么'}</span>}{!record.useForRecommendation && <span>不用于推荐</span>}</div>
-          {record.reason && <p className="reason">“{record.reason}”</p>}
-          <button className="edit-button" onClick={() => setEditing(record)}>编辑</button>
+          <h3>{record.dishes.map(d => d.dishNameSnapshot).join('、') || '未记录菜品明细'}</h3>
+          <div className="memory-meta">
+            <span className={`kind ${record.kind.toLowerCase()}`}>{labels[record.kind]}</span>
+            {record.platformCode && <span>{record.platformCode === 'MEITUAN' ? '美团' : '饿了么'}</span>}
+            {!record.useForRecommendation && <span>不用于推荐</span>}
+          </div>
+          <time dateTime={record.occurredAt}>{dateLabel(record.occurredAt)}</time>
+          {record.reason && <p className="reason">{record.reason}</p>}
         </div>
+        <button className="edit-button" onClick={() => setEditing(record)}>编辑</button>
       </article>)}
       {!data.items.length && <p className="muted">暂无记录</p>}
       <Pagination page={page} total={data.total} size={10} change={setPage} />
@@ -135,13 +143,33 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
         <h2 id="records-heading" className="sr-only">历史店铺</h2>
         <div className="filters" role="group" aria-label="按记录类型筛选">{(['', 'SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED'] as const).map(value => <button className="filter-chip" key={value} aria-pressed={kind === value} onClick={() => { setKind(value); setPage(1); setOpen(null); dismiss(); }}>{value ? labels[value] : '全部记录'}</button>)}</div>
         {error ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={() => { setRetry(r => r + 1); setRevision(r => r + 1); }}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
-          <div className="shop-list">{data.items.map((shop, index) => <section className="shop-card" key={shop.shopId}>
-            <button className="shop-summary" aria-expanded={open === shop.shopId} aria-controls={`details-${shop.shopId}`} onClick={() => setOpen(open === shop.shopId ? null : shop.shopId)}>
-              <span className="shop-number" aria-hidden="true">{String((page - 1) * 10 + index + 1).padStart(2, '0')}</span>
-              <span className="shop-info"><strong>{shop.shopName}</strong><span className="shop-counts">{shop.counts.selected > 0 && <span>选定 {shop.counts.selected} 次</span>}{shop.counts.candidateNotSelected > 0 && <span>候选未选 {shop.counts.candidateNotSelected} 次</span>}{shop.counts.previouslyOrdered > 0 && <span>曾点过 {shop.counts.previouslyOrdered} 次（模拟）</span>}</span><span className="last-time">最近记录 · {dateLabel(shop.lastOccurredAt)}</span></span>
-              <span className="expand-symbol" aria-hidden="true">{open === shop.shopId ? <Minus size={20} /> : <Plus size={20} />}</span>
-            </button>
-            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} changed={refresh} onChooseShop={onChooseShop} /></div>}
+          <div className="shop-list">{data.items.map(shop => <section className="shop-card" key={shop.shopId}>
+            <div className="shop-row">
+              <button className="shop-summary" aria-expanded={open === shop.shopId} aria-controls={`details-${shop.shopId}`} onClick={() => setOpen(open === shop.shopId ? null : shop.shopId)}>
+                <span className="shop-photo" aria-hidden="true">
+                  <Store size={20} />
+                  {shop.imageUrl && <img alt="" src={shop.imageUrl} onError={event => { event.currentTarget.hidden = true; }} />}
+                </span>
+                <span className="shop-info">
+                  <span className="shop-title">
+                    <strong>{shop.shopName}</strong>
+                    {open !== shop.shopId && <time dateTime={shop.lastOccurredAt} title={dateLabel(shop.lastOccurredAt)}>
+                      <span className="sr-only">最近记录</span>{recordDate.format(new Date(shop.lastOccurredAt))}
+                    </time>}
+                  </span>
+                  <span className="shop-counts">
+                    {shop.counts.selected > 0 && <span>选定 {shop.counts.selected} 次</span>}
+                    {shop.counts.candidateNotSelected > 0 && <span>候选未选 {shop.counts.candidateNotSelected} 次</span>}
+                    {shop.counts.previouslyOrdered > 0 && <span>曾点过 {shop.counts.previouslyOrdered} 次（模拟）</span>}
+                  </span>
+                </span>
+                <ChevronDown className="expand-symbol" size={16} aria-hidden="true" />
+              </button>
+              {open === shop.shopId && onChooseShop && <button className="shop-again" onClick={() => onChooseShop(shop.shopId)}>
+                重新选择这家店<ChevronRight size={14} aria-hidden="true" />
+              </button>}
+            </div>
+            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} changed={refresh} /></div>}
           </section>)}</div>
           <Pagination page={page} total={data.total} size={10} change={p => { setPage(p); setOpen(null); }} />
         </>}

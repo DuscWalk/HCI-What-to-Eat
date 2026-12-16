@@ -115,10 +115,28 @@ it('hides help in shop details and restores it when navigating home', async () =
   fireEvent.click(screen.getByRole('button', { name: '进入小满食堂' }));
   expect(screen.queryByRole('button', { name: '打开帮我选' })).not.toBeInTheDocument();
   expect(screen.getByRole('region', { name: '小满食堂商家页面' })).toBeVisible();
+  expect(screen.queryByRole('navigation', { name: '店内分类' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '候选购物车，0道菜' })).toBeVisible();
   fireEvent.click(within(screen.getByRole('navigation', { name: '主导航' })).getByRole('button', { name: '首页' }));
   expect(screen.queryByRole('region', { name: '小满食堂商家页面' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
+});
+
+it('limits the home preview while keeping every dish accessible by menu category', async () => {
+  const dishes = shops[0].dishes.map(dish => ({ ...dish, category: '主食' }));
+  dishes.push({ ...dishes[0], id: 'tea', name: '红茶', sales: 1, category: '饮品' });
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce([{ ...shops[0], dishes }]);
+  render(<DiscoveryPreview />);
+  const shop = await screen.findByRole('button', { name: '进入小满食堂' });
+  expect(screen.queryByRole('button', { name: '查看红茶' })).not.toBeInTheDocument();
+  fireEvent.click(shop);
+  const menu = screen.getByRole('region', { name: '店内菜单' });
+  expect(within(menu).getAllByRole('article')).toHaveLength(4);
+  const drinks = screen.getByRole('button', { name: '饮品' });
+  fireEvent.click(drinks);
+  expect(drinks).toHaveAttribute('aria-current', 'true');
+  fireEvent.click(within(menu).getByRole('button', { name: '加入候选：红茶' }));
+  expect(screen.getByRole('button', { name: '候选购物车，1道菜' })).toBeVisible();
 });
 
 it('clears all candidates, resets dish buttons and disables checkout while leaving the panel open', async () => {

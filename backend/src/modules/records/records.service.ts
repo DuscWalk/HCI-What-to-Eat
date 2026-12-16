@@ -112,9 +112,17 @@ export function createRecordsService(db: PrismaClient) {
       const where = { userId, deletedAt: null, ...(kind ? { kind } : {}), ...(shopId ? { shopId } : {}) };
       const [total, rows] = await db.$transaction([
         db.record.count({ where }),
-        db.record.findMany({ where, include, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
+        db.record.findMany({
+          where,
+          include: { ...include, dishes: { ...include.dishes, include: { dish: { select: { imageUrl: true } } } } },
+          orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize,
+        }),
       ]);
-      return { items: rows.map(recordDTO), page, pageSize, total };
+      const items = rows.map(row => ({
+        ...recordDTO(row),
+        dishes: row.dishes.map(({ dishId, dishNameSnapshot, dish }) => ({ dishId, dishNameSnapshot, imageUrl: dish.imageUrl })),
+      }));
+      return { items, page, pageSize, total };
     },
 
     async shops(userId: string, query: RecordQuery = {}) {
@@ -135,7 +143,14 @@ export function createRecordsService(db: PrismaClient) {
       const all = [...groups.values()].map(g => ({ ...g, kinds: kinds.filter(k => g.counts[countKey[k]] > 0) }))
         .filter(g => !kind || g.kinds.includes(kind))
         .sort((a, b) => b.lastOccurredAt.localeCompare(a.lastOccurredAt) || b.shopId.localeCompare(a.shopId));
-      return { items: all.slice((page - 1) * pageSize, page * pageSize), page, pageSize, total: all.length };
+      const visible = all.slice((page - 1) * pageSize, page * pageSize);
+      const shops = visible.length ? await db.shop.findMany({
+        where: { id: { in: visible.map(group => group.shopId) } },
+        select: { id: true, imageUrl: true },
+      }) : [];
+      const images = new Map(shops.map(shop => [shop.id, shop.imageUrl]));
+      const items = visible.map(group => ({ ...group, imageUrl: images.get(group.shopId) ?? null }));
+      return { items, page, pageSize, total: all.length };
     },
 
     async patch(userId: string, id: string, patch: { reason?: string | null; useForRecommendation?: boolean }) {
