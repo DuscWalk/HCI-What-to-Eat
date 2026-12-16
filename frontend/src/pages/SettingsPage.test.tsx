@@ -97,7 +97,7 @@ describe('SettingsPage', () => {
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     expect(screen.queryByRole('switch', { name: '显示随机挑选按钮' })).not.toBeInTheDocument();
     fireEvent.click(moreToggle());
-    expect(button('不自动')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true');
     expect(currentLimit()).toHaveTextContent('5');
     expect(toggle('显示随机挑选按钮')).toBeChecked();
     expect(customSeconds()).toHaveAccessibleDescription('10–3600 秒');
@@ -250,8 +250,8 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(customSeconds()).toHaveValue('125'));
     expect(screen.getByText('125 秒')).toBeVisible();
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
-    fireEvent.click(button('不自动'));
-    await waitFor(() => expect(button('不自动')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(button('不弹出'));
+    await waitFor(() => expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true'));
     expectPatches(fetch,
       { settings: { autoPopupAfterSeconds: 20 } }, { settings: { autoPopupAfterSeconds: 60 } },
       { settings: { autoPopupAfterSeconds: 180 } }, { settings: { autoPopupAfterSeconds: 125 } },
@@ -313,7 +313,7 @@ describe('SettingsPage', () => {
     let finish!: (response: Response) => void;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     fireEvent.click(button('20 秒'));
-    expect(button('不自动')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true');
     expect(button('3 分钟')).toBeDisabled();
     expect(slider('清淡')).toBeDisabled();
     fireEvent.click(button('3 分钟'));
