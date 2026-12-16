@@ -1,4 +1,4 @@
-/* 候选页：顶上是分组标签（文件夹样式），组里先筛选、排序“店 × 平台”，下面是这组的菜。 */
+/* 候选页：顶上是分组标签（文件夹样式），组里先筛选、排序“店 × 平台”，下面按店列出菜。 */
 .b-page { width: 100%; max-width: var(--page-max); min-height: 0; margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); background: var(--canvas); }
 
 /* 分组标签：当前分组和下面的白色面板连成一体，其余标签是灰的。 */
@@ -44,7 +44,6 @@
 .b-muted { padding: 16px 4px 4px; color: var(--ink-muted); font-size: 13px; }
 
 .b-dishes { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
-.b-dishes > h2 { font-size: 14px; font-weight: 600; }
 .b-dish-shop { margin-top: 10px; }
 .b-dish-shop > h3 { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
 .b-dish-shop .b-swipe { margin-top: 6px; border-radius: var(--radius-md); }

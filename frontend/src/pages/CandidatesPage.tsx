@@ -200,7 +200,6 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
               </article></li>;
             })}</ol> : <p className="b-muted">{platform === 'ALL' ? '这组的店暂时都点不了' : `${platformLabels[platform as PlatformCode]}上没有这组的店`}</p>}
             <section className="b-dishes" aria-label="这组的菜">
-              <h2>这组的菜</h2>
               {shops.map(({ shop, items: shopItems }) => <div className="b-dish-shop" key={shop.id}>
                 <h3>{shop.name}</h3>
                 {shopItems.map(item => <SwipeToDelete key={item.dishId} className="b-swipe" label={`移除${item.dish.name}`} disabled={busy} onDelete={() => remove(item)}>
