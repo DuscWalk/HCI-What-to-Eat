@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { setupDecisionTests, db, userId, otherUser, service, dish, openApi } from '../../../test/support/decision.fixture.js';
-import { CANDIDATE_GROUP_LIMIT } from './index.js';
+import { DEFAULT_GROUP_LIMIT } from '../profile/profile.schemas.js';
 
 setupDecisionTests();
 
@@ -44,7 +44,7 @@ test('groups are named, renamed, limited, private to their owner and deleted wit
   expect((await service.renameGroup(userId, first.id, '自己吃')).name).toBe('自己吃');
   await expect(service.renameGroup(otherUser, first.id, 'x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   await expect(service.add(otherUser, dish(0).id, first.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  while ((await service.listGroups(userId)).items.length < CANDIDATE_GROUP_LIMIT) await service.createGroup(userId);
+  while ((await service.listGroups(userId)).items.length < DEFAULT_GROUP_LIMIT) await service.createGroup(userId);
   await expect(service.createGroup(userId)).rejects.toMatchObject({ code: 'CANDIDATE_GROUP_LIMIT_REACHED' });
   await service.add(userId, dish(0).id, named.id);
   await service.chooseGroupShopListing(userId, named.id, dish(0).shopId, dish(0).shop.platformListings[0]!.id);
@@ -73,7 +73,7 @@ test('HTTP groups and a whole-group selection that writes one record per shop', 
   try {
     const groups = await app.inject({ url: '/api/v1/candidate-groups', headers });
     expect(groups.statusCode).toBe(200);
-    expect(groups.json().data).toMatchObject({ items: [{ name: '分组1' }], limit: CANDIDATE_GROUP_LIMIT });
+    expect(groups.json().data).toMatchObject({ items: [{ name: '分组1' }], limit: DEFAULT_GROUP_LIMIT });
     const created = await app.inject({ method: 'POST', url: '/api/v1/candidate-groups', headers, payload: { name: ' 和室友 ' } });
     expect(created.statusCode).toBe(201);
     const id = created.json().data.id as string;
@@ -117,5 +117,22 @@ test('HTTP groups and a whole-group selection that writes one record per shop', 
     expect((await app.inject({ url: `/api/v1/candidates?groupId=${id}`, headers })).json().data.total).toBe(0);
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/candidate-groups/${id}`, headers })).statusCode).toBe(204);
     expect((await app.inject({ url: '/api/v1/candidate-groups', headers })).json().data.items.map((group: { name: string }) => group.name)).toEqual(['分组1']);
+  } finally { await app.close(); }
+});
+
+test('the number of groups follows 个性化 groupLimit, and lowering it keeps existing groups', async () => {
+  const { app, headers } = await openApi();
+  try {
+    const set = (groupLimit: unknown) => app.inject({ method: 'PATCH', url: '/api/v1/me/settings', headers, payload: { settings: { groupLimit } } });
+    expect((await app.inject({ url: '/api/v1/me/settings', headers })).json().data.settings.groupLimit).toBe(DEFAULT_GROUP_LIMIT);
+    for (const bad of [0, 11, 2.5, '3']) expect((await set(bad)).statusCode).toBe(400);
+    expect((await set(2)).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/v1/candidate-groups', headers })).json().data.limit).toBe(2);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/candidate-groups', headers, payload: {} })).statusCode).toBe(201);
+    const full = await app.inject({ method: 'POST', url: '/api/v1/candidate-groups', headers, payload: {} });
+    expect(full.statusCode).toBe(409);
+    expect(full.json().error.code).toBe('CANDIDATE_GROUP_LIMIT_REACHED');
+    expect((await set(1)).statusCode).toBe(200);
+    expect((await app.inject({ url: '/api/v1/candidate-groups', headers })).json().data.items).toHaveLength(2);
   } finally { await app.close(); }
 });

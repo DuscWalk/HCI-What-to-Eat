@@ -51,7 +51,7 @@ function expectPatches(fetch: ReturnType<typeof mockSettings>, ...patches: Setti
 
 const button = (name: string) => screen.getByRole('button', { name });
 const toggle = (name: string) => screen.getByRole('switch', { name });
-const currentLimit = () => screen.getByLabelText('当前候选上限');
+const currentLimit = () => screen.getByLabelText('当前每组候选上限');
 const customSeconds = () => screen.getByRole('textbox', { name: '自定义秒数' });
 const region = (name: string) => within(screen.getByRole('region', { name }));
 const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
@@ -278,14 +278,27 @@ describe('SettingsPage', () => {
   it.each([1, 20])('bounds the candidate stepper at %d and PATCHes the exact limit leaf', async (limit) => {
     const fetch = await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, candidateLimit: limit } },
       { more: true });
-    const lower = button('减少候选上限');
-    const higher = button('增加候选上限');
-    expect(screen.getByText('降低上限不会删除已有候选')).toBeVisible();
+    const lower = button('减少每组候选上限');
+    const higher = button('增加每组候选上限');
+    expect(screen.getByText('每个分组最多放几道菜，降低上限不会删除已有候选')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 19;
     fireEvent.click(limit === 1 ? higher : lower);
     await waitFor(() => expect(currentLimit()).toHaveTextContent(String(next)));
     expectPatches(fetch, { settings: { candidateLimit: next } });
+  });
+
+  it.each([1, 10])('bounds the group stepper at %d and PATCHes groupLimit', async (limit) => {
+    const fetch = await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, groupLimit: limit } },
+      { more: true });
+    const lower = button('减少分组上限');
+    const higher = button('增加分组上限');
+    expect(screen.getByText('最多建几个候选分组，降低上限不会删除已有分组')).toBeVisible();
+    expect(limit === 1 ? lower : higher).toBeDisabled();
+    const next = limit === 1 ? 2 : 9;
+    fireEvent.click(limit === 1 ? higher : lower);
+    await waitFor(() => expect(screen.getByLabelText('当前分组上限')).toHaveTextContent(String(next)));
+    expectPatches(fetch, { settings: { groupLimit: next } });
   });
 
   it('PATCHes the random switch and each consent as separate Boolean leaves', async () => {
@@ -316,7 +329,7 @@ describe('SettingsPage', () => {
     expect(button('3 分钟')).toBeDisabled();
     expect(slider('清淡')).toBeDisabled();
     fireEvent.click(button('3 分钟'));
-    fireEvent.click(button('增加候选上限'));
+    fireEvent.click(button('增加每组候选上限'));
     expectPatches(fetch, { settings: { autoPopupAfterSeconds: 20 } });
 
     await act(async () => finish(Response.json({ data: {
@@ -368,7 +381,7 @@ describe('SettingsPage', () => {
 
     fireEvent.click(moreToggle());
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好分布', '口味偏好调节', '首页自动弹出“帮我选”', '候选上限']);
+      .toEqual(['口味偏好分布', '口味偏好调节', '首页自动弹出“帮我选”', '每组候选上限', '分组上限']);
     expect(toggle('显示随机挑选按钮')).toBeVisible();
     expect(screen.queryByText(/候选保留|规则暂未配置|清空/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /清空/ })).not.toBeInTheDocument();

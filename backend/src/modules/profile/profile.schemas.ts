@@ -33,13 +33,20 @@ function upgradeStoredPreferences(raw: unknown): unknown {
 }
 const preferencesSchema = z.preprocess(upgradeStoredPreferences, preferencesObjectSchema);
 const consentsSchema = z.object({ history: z.boolean(), taste: z.boolean(), healthGoal: z.boolean() }).strict();
-const settingsSchema = z.object({
+/** 候选分组最多几个（个性化里设置）；candidateLimit 是每组最多几道菜。 */
+export const GROUP_LIMIT_MAX = 10;
+export const DEFAULT_GROUP_LIMIT = 5;
+const settingsObjectSchema = z.object({
   candidateLimit: z.number().int().min(1).max(20),
+  groupLimit: z.number().int().min(1).max(GROUP_LIMIT_MAX),
   recommendationCount: z.number().int().min(1).max(5),
   autoPopupAfterSeconds: z.number().int().min(10).max(3600).nullable(),
   showRandom: z.boolean(),
   candidateRetention: z.null(),
 }).strict();
+/** 2026-12-16 以前保存的设置没有 groupLimit，读取时补默认值，下次保存时写入。 */
+const settingsSchema = z.preprocess((raw) => raw && typeof raw === 'object' && !Array.isArray(raw) && !('groupLimit' in raw)
+  ? { ...raw, groupLimit: DEFAULT_GROUP_LIMIT } : raw, settingsObjectSchema);
 
 const settingsDtoSchema = z.object({
   preferences: preferencesSchema,
@@ -56,6 +63,7 @@ export const DEFAULT_USER_SETTINGS: SettingsDTO = {
   consents: { history: false, taste: false, healthGoal: false },
   settings: {
     candidateLimit: 5,
+    groupLimit: DEFAULT_GROUP_LIMIT,
     recommendationCount: 3,
     autoPopupAfterSeconds: null,
     showRandom: true,
@@ -68,7 +76,7 @@ export const sessionBodySchema = z.object({}).strict();
 export const settingsPatchSchema = z.object({
   preferences: preferencesObjectSchema.partial().optional(),
   consents: consentsSchema.partial().optional(),
-  settings: settingsSchema.extend({ candidateRetention: z.unknown() }).partial().optional(),
+  settings: settingsObjectSchema.extend({ candidateRetention: z.unknown() }).partial().optional(),
 }).strict().refine((patch) => Object.values(patch).some((group) =>
   group && Object.values(group).some((value) => value !== undefined),
 ), { message: 'At least one settings field is required.' }).transform(({ settings, ...patch }): SettingsPatchInput => {

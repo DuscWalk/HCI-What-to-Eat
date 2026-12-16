@@ -4,9 +4,11 @@ import type { Candidate, CandidateGroup, CandidateGroupShop, Prisma, PrismaClien
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { getUserSettings, type CandidateLimitChange } from '../profile/profile.service.js';
+import { GROUP_LIMIT_MAX } from '../profile/profile.schemas.js';
 import type { CandidateCatalog, CandidateDTO, CandidateGroupDTO, CandidateStatus } from './candidates.types.js';
 
-export const CANDIDATE_GROUP_LIMIT = 10;
+// 分组个数上限来自个性化设置 groupLimit（1..GROUP_LIMIT_MAX）。
+export const CANDIDATE_GROUP_LIMIT = GROUP_LIMIT_MAX;
 type GroupRow = CandidateGroup & { shops: CandidateGroupShop[] };
 const groupOrder = [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] as const;
 
@@ -75,12 +77,16 @@ export class CandidatesService {
   }
 
   async listGroups(userId: string): Promise<{ items: CandidateGroupDTO[]; limit: number }> {
-    return this.write(userId, async (tx, now) => ({ items: (await this.groups(tx, userId, now)).map((row) => this.groupDto(row)), limit: CANDIDATE_GROUP_LIMIT }));
+    return this.write(userId, async (tx, now) => {
+      const items = (await this.groups(tx, userId, now)).map((row) => this.groupDto(row));
+      return { items, limit: (await getUserSettings(tx, userId)).settings.groupLimit };
+    });
   }
   async createGroup(userId: string, name?: string): Promise<CandidateGroupDTO> {
     return this.write(userId, async (tx, now) => {
       const rows = await tx.candidateGroup.findMany({ where: { userId }, select: { name: true, position: true } });
-      if (rows.length >= CANDIDATE_GROUP_LIMIT) throw new AppError('CANDIDATE_GROUP_LIMIT_REACHED');
+      // 降低上限不删已有分组，只是不能再建。
+      if (rows.length >= (await getUserSettings(tx, userId)).settings.groupLimit) throw new AppError('CANDIDATE_GROUP_LIMIT_REACHED');
       const taken = new Set(rows.map((row) => row.name));
       for (let i = 1; !name; i++) if (!taken.has(`分组${i}`)) name = `分组${i}`;
       const position = rows.reduce((max, row) => Math.max(max, row.position + 1), 0);

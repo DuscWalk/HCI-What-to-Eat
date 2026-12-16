@@ -13,6 +13,7 @@ import {
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   fetchMySettings,
+  GROUP_LIMIT_MAX,
   patchMySettings,
   type SettingsDTO,
   type SettingsPatchInput,
@@ -364,15 +365,31 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
           <div className="control-block">
             <div className="setting-row">
               <div className="setting-copy">
-                <h3 className="setting-title">候选上限</h3>
-                <p className="setting-desc">降低上限不会删除已有候选</p>
+                <h3 className="setting-title">每组候选上限</h3>
+                <p className="setting-desc">每个分组最多放几道菜，降低上限不会删除已有候选</p>
               </div>
               <Stepper
-                label="候选上限"
+                label="每组候选上限"
                 value={settings.candidateLimit}
                 min={1}
                 max={20}
                 onChange={(candidateLimit) => { void save({ settings: { candidateLimit } }); }}
+              />
+            </div>
+          </div>
+
+          <div className="control-block">
+            <div className="setting-row">
+              <div className="setting-copy">
+                <h3 className="setting-title">分组上限</h3>
+                <p className="setting-desc">最多建几个候选分组，降低上限不会删除已有分组</p>
+              </div>
+              <Stepper
+                label="分组上限"
+                value={settings.groupLimit}
+                min={1}
+                max={GROUP_LIMIT_MAX}
+                onChange={(groupLimit) => { void save({ settings: { groupLimit } }); }}
               />
             </div>
           </div>

@@ -1,11 +1,14 @@
 import { apiRequest } from './http';
 
+export const GROUP_LIMIT_MAX = 10;
 export type SettingsDTO = {
   /** Taste → 0 (减少推荐) … 50 (默认强度) … 100 (增加推荐); a taste not listed is 50. */
   preferences: { tasteWeights: Record<string, number> };
   consents: { history: boolean; taste: boolean; healthGoal: boolean };
   settings: {
     candidateLimit: number;
+    /** 最多几个候选分组，1..GROUP_LIMIT_MAX。 */
+    groupLimit: number;
     recommendationCount: number;
     autoPopupAfterSeconds: number | null;
     showRandom: boolean;
