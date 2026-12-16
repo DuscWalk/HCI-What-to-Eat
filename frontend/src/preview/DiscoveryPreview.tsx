@@ -388,9 +388,11 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }
   /** 这道菜还在哪些别的分组里，给菜品图上的小标记用。 */
   function groupNote(dish: PreviewDish) {
-    const others = groups.filter(group => group.id !== currentGroup?.id && picks.some(item => item.groupId === group.id && item.dish.id === dish.id));
-    if (!others.length) return null;
-    return <small className="dish-group-note">{others.length === 1 ? `已在${others[0]!.name}` : `已在${others.length}个分组`}</small>;
+    // 按这道菜所在的全部分组计数，换到哪个分组看都一样；只在当前分组里时，步进器已经说明了，不再标。
+    const homes = groups.filter(group => picks.some(item => item.groupId === group.id && item.dish.id === dish.id));
+    if (!homes.some(group => group.id !== currentGroup?.id)) return null;
+    return <small className="dish-group-note" title={homes.map(group => group.name).join('、')}>
+      {homes.length === 1 ? `已在${homes[0]!.name}` : `已在${homes.length}个分组`}</small>;
   }
   function toggleCart() {
     setHelpOpen(false);

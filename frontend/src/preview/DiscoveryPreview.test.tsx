@@ -441,7 +441,7 @@ it('closes the recommendation drawer with a left swipe and springs back after a 
   expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
 });
 
-it('adds to the current group, shows which other groups already have a dish, and keeps counts per group', async () => {
+it('adds to the current group, counts every group holding a dish the same way from any group, and keeps counts per group', async () => {
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });
   fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
@@ -456,9 +456,16 @@ it('adds to the current group, shows which other groups already have a dish, and
   fireEvent.click(screen.getAllByRole('button', { name: '加入候选：田园鸡肉饭' })[0]!);
   expect(screen.getByRole('button', { name: '候选购物车，分组2，1道菜' })).toBeVisible();
   expect(screen.getAllByRole('group', { name: '田园鸡肉饭的份数' })[0]).toHaveTextContent('1');
+  // 两个分组里都有这道菜：在分组2和分组1看到的是同一个数，也不再出现单个分组名。
+  expect(screen.getAllByText('已在2个分组')[0]).toBeVisible();
   fireEvent.click(panel.getByRole('button', { name: '分组1，1道菜' }));
   expect(screen.getAllByRole('group', { name: '田园鸡肉饭的份数' })[0]).toHaveTextContent('2');
-  expect(screen.getAllByText('已在分组2')[0]).toBeVisible();
+  expect(screen.getAllByText('已在2个分组')[0]).toBeVisible();
+  expect(screen.queryByText('已在分组1')).not.toBeInTheDocument();
+  expect(screen.queryByText('已在分组2')).not.toBeInTheDocument();
+  fireEvent.click(panel.getByRole('button', { name: '新建分组' }));
+  expect(panel.getByRole('button', { name: '分组3，0道菜' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByText('已在2个分组')[0]).toBeVisible();
 });
 
 it('sends dishes to the group created from the drawer in connected mode', async () => {
