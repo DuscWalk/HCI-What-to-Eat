@@ -88,8 +88,8 @@ describe('SettingsPage', () => {
     expect(toggle('口味偏好')).not.toBeChecked();
     expect(toggle('历史记录')).not.toBeChecked();
     expect(toggle('健康目标')).not.toBeChecked();
-    expect(consentDesc('口味偏好')).toHaveTextContent('已关闭，暂不参与推荐');
-    expect(consentDesc('历史记录')).toHaveTextContent('已关闭，暂不参与推荐');
+    expect(consentDesc('口味偏好')).toHaveTextContent('不参与推荐');
+    expect(consentDesc('历史记录')).toHaveTextContent('不参与推荐');
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
 
     expect(moreToggle()).toHaveAttribute('aria-expanded', 'false');
@@ -110,9 +110,9 @@ describe('SettingsPage', () => {
     }).mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     render(<SettingsPage />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('加载设置失败');
+    expect(await screen.findByRole('heading', { name: '设置加载失败' })).toBeVisible();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    fireEvent.click(button('重试加载'));
+    fireEvent.click(button('重试'));
     expect(await screen.findByRole('slider', { name: '清淡的推荐强度' })).toBeVisible();
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '增加推荐，100');
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，0');
@@ -245,12 +245,14 @@ describe('SettingsPage', () => {
       await waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', 'true'));
     }
     fireEvent.change(customSeconds(), { target: { value: ' 125 ' } });
-    fireEvent.click(button('保存秒数'));
+    fireEvent.click(button('保存'));
     await waitFor(() => expect(customSeconds()).toHaveValue('125'));
     expect(screen.getByText('125 秒')).toBeVisible();
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     fireEvent.click(button('不弹出'));
     await waitFor(() => expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByText('125 秒')).not.toBeInTheDocument();
+    expect(screen.getAllByText('不弹出')).toHaveLength(1);
     expectPatches(fetch,
       { settings: { autoPopupAfterSeconds: 20 } }, { settings: { autoPopupAfterSeconds: 60 } },
       { settings: { autoPopupAfterSeconds: 180 } }, { settings: { autoPopupAfterSeconds: 125 } },
@@ -262,13 +264,13 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(undefined, { more: true });
     for (const seconds of ['', '9', '3601', '10.5']) {
       fireEvent.change(customSeconds(), { target: { value: seconds } });
-      fireEvent.click(button('保存秒数'));
+      fireEvent.click(button('保存'));
       expect(screen.getByRole('alert')).toHaveTextContent('10 到 3600 之间的整数');
     }
     expectPatches(fetch);
     for (const seconds of ['10', '3600']) {
       fireEvent.change(customSeconds(), { target: { value: seconds } });
-      fireEvent.click(button('保存秒数'));
+      fireEvent.click(button('保存'));
       await screen.findByText('已保存。');
       expect(customSeconds()).toHaveValue(seconds);
     }
@@ -280,7 +282,7 @@ describe('SettingsPage', () => {
       { more: true });
     const lower = button('减少每组候选上限');
     const higher = button('增加每组候选上限');
-    expect(screen.getByText('每个分组最多放几道菜，降低上限不会删除已有候选')).toBeVisible();
+    expect(screen.getByText('降低上限不会删除已有候选')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 19;
     fireEvent.click(limit === 1 ? higher : lower);
@@ -293,7 +295,7 @@ describe('SettingsPage', () => {
       { more: true });
     const lower = button('减少分组上限');
     const higher = button('增加分组上限');
-    expect(screen.getByText('最多建几个候选分组，降低上限不会删除已有分组')).toBeVisible();
+    expect(screen.getByText('降低上限不会删除已有分组')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 9;
     fireEvent.click(limit === 1 ? higher : lower);
@@ -304,7 +306,7 @@ describe('SettingsPage', () => {
   it('PATCHes the random switch and each consent as separate Boolean leaves', async () => {
     const fetch = await openSettings(undefined, { more: true });
     const history = consentDesc('历史记录');
-    expect(history).toHaveTextContent('已关闭，暂不参与推荐');
+    expect(history).toHaveTextContent('不参与推荐');
     for (const name of ['显示随机挑选按钮', '历史记录', '口味偏好', '健康目标']) {
       const input = toggle(name);
       const previous = (input as HTMLInputElement).checked;
@@ -375,7 +377,7 @@ describe('SettingsPage', () => {
     expect(sources.getAllByRole('switch')).toHaveLength(3);
     expect(sources.queryByRole('textbox')).not.toBeInTheDocument();
     expect(sources.getByText('暂未用于推荐')).toBeVisible();
-    expect(sources.getByText('关闭后不删除数据，仅停止用于推荐')).toBeVisible();
+    expect(sources.getByText('关闭不会删除数据')).toBeVisible();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: '去记录页修正' })).not.toBeInTheDocument();
 

@@ -491,7 +491,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
         </article>)}</div>
         {homeData.status === 'loading' && <div className="discovery-empty" role="status">正在加载商家…</div>}
         {homeData.status === 'error' && <div className="discovery-empty"><h3>商家暂时加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重试加载</button></div>}
-        {homeData.status === 'ready' && !visible.length && <div className="discovery-empty"><Search size={32} /><h3>暂时没找到这个味道</h3><p>试试其他关键词或分类。</p><button className="discovery-primary" onClick={() => { setQuery(''); setCategory('全部美食'); }}>查看全部商家</button></div>}
+        {homeData.status === 'ready' && !visible.length && <div className="discovery-empty"><Search size={32} /><h3>没有找到相关商家</h3><p>换个关键词或分类试试。</p><button className="discovery-primary" onClick={() => { setQuery(''); setCategory('全部美食'); }}>查看全部商家</button></div>}
       </section>
     </main>
     </div>
@@ -526,12 +526,12 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     </aside>}
 
     <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''} ${drawerDrag !== null ? 'is-dragging' : ''}`} style={drawerDrag !== null ? { transform: `translateX(${drawerDrag}px)` } : undefined} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1} {...drawerSwipe}>
-      <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮你选一顿好饭</h2></div></header>
+      <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮我选</h2></div></header>
         <div className="recommend-scroll"><section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-label={value ? value + "分钟内" : "不限"} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟` : '不限'}</button>)}</div></fieldset><fieldset><legend>口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
           <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
-            <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '这次暂时没有合适的'}</h3><span>{totalRecommendations ? `第 ${batchIndex + 1} / ${batchCount} 批` : '0 个推荐'}</span></div>
+            <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '没有符合条件的菜'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重试推荐</button></div>}
-            {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>暂无匹配菜品</p></div>}
+            {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>放宽预算、送达时间或口味再试试。</p></div>}
             {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p>{groupNote(dish)}<small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish)}</article>)}
             {result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已看完符合条件的菜品</p>}
           </section>

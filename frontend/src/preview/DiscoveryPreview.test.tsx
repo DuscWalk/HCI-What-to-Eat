@@ -54,7 +54,7 @@ async function openConnectedHome(autoPopupAfterSeconds: number | null) {
 }
 
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-const helpDrawer = () => screen.queryByRole('dialog', { name: '帮你选一顿好饭' });
+const helpDrawer = () => screen.queryByRole('dialog', { name: '帮我选' });
 
 it('shows six taste choices and requests only the selected taste', async () => {
   render(<DiscoveryPreview />);
@@ -228,7 +228,7 @@ it('filters the new drinks category and allows returning from other categories w
   expect(await screen.findByRole('button', { name: '进入茶间咖啡' })).toBeVisible();
   expect(screen.queryByRole('button', { name: '进入小满食堂' })).not.toBeInTheDocument();
   fireEvent.click(categories.getByRole('button', { name: '日韩料理' }));
-  expect(await screen.findByRole('heading', { name: '暂时没找到这个味道' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '没有找到相关商家' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '查看全部商家' }));
   expect(await screen.findByRole('button', { name: '进入小满食堂' })).toBeVisible();
 });
@@ -238,7 +238,7 @@ it('updates recommendations immediately and pages through six eligible dishes wi
   await screen.findByRole('button', { name: '进入小满食堂' });
   fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
   await screen.findByRole('heading', { name: '推荐菜品' });
-  const dialog = within(screen.getByRole('dialog', { name: '帮你选一顿好饭' }));
+  const dialog = within(screen.getByRole('dialog', { name: '帮我选' }));
   const results = within(dialog.getByRole('region', { name: '推荐结果' }));
   const names = () => results.getAllByRole('heading', { level: 4 }).map((node) => node.textContent);
   expect(names()).toHaveLength(3);
@@ -258,9 +258,9 @@ it('updates recommendations immediately and pages through six eligible dishes wi
   expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
   expect(results.getByText('第 1 / 1 批')).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: '香辣' }));
-  await screen.findByRole('heading', { name: '这次暂时没有合适的' });
+  await screen.findByRole('heading', { name: '没有符合条件的菜' });
   expect(results.queryAllByRole('article')).toHaveLength(0);
-  expect(results.getByRole('heading', { name: '这次暂时没有合适的' })).toBeVisible();
+  expect(results.getByRole('heading', { name: '没有符合条件的菜' })).toBeVisible();
   expect(dialog.getByRole('button', { name: '换一批' })).toBeDisabled();
 });
 
@@ -316,7 +316,7 @@ it('collapses the nonmodal drawer while preserving conditions, batch and selecte
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });
   fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
-  const panel = screen.getByRole('dialog', { name: '帮你选一顿好饭' });
+  const panel = screen.getByRole('dialog', { name: '帮我选' });
   expect(panel).toHaveAttribute('aria-modal', 'false');
   expect(panel).not.toHaveAttribute('inert');
   const drawer = within(panel);
@@ -390,7 +390,7 @@ it('waits until shop details are closed before opening automatically', async () 
   await wait(25_000);
   expect(helpDrawer()).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '返回首页' }));
-  expect(await screen.findByRole('dialog', { name: '帮你选一顿好饭' })).toBeVisible();
+  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
 });
 
 it('never opens automatically after the user opened the drawer by hand', async () => {
@@ -425,7 +425,7 @@ it('restarts the countdown and re-reads the setting after leaving the home tab',
 it('closes the recommendation drawer with a left swipe and springs back after a short one', async () => {
   render(<DiscoveryPreview />);
   fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
-  const drawer = screen.getByRole('dialog', { name: '帮你选一顿好饭' });
+  const drawer = screen.getByRole('dialog', { name: '帮我选' });
   // 以每 100ms 一个采样的正常速度横向拖动。
   const swipe = (dx: number) => {
     const at = (step: number) => ({ pointerId: 1, pointerType: 'touch', button: 0, clientX: 300 + dx * step / 2, clientY: 200, timeStamp: 1000 + step * 100 });

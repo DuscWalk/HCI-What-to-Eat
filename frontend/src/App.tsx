@@ -49,7 +49,7 @@ function ConnectedApp() {
             <div className="page-content">
               <div className="state-card">
                 <span className="state-icon" aria-hidden="true"><LoaderCircle className="spin" size={22} /></span>
-                <p role="status">正在初始化会话…</p>
+                <p role="status">正在连接…</p>
               </div>
             </div>
           )}
@@ -58,12 +58,12 @@ function ConnectedApp() {
             <div className="page-content">
               <div className="state-card" data-tone="error">
                 <span className="state-icon" aria-hidden="true"><WifiOff size={22} /></span>
-                <h1>暂时连不上</h1>
-                <p role="alert">初始化会话失败。{session.message}</p>
+                <h1>连不上服务</h1>
+                <p role="alert">{session.message}</p>
                 <button className="button button-primary" type="button" onClick={() => {
                   setSession({ kind: 'loading' });
                   setAttempt((previous) => previous + 1);
-                }}>重试会话</button>
+                }}>重试</button>
               </div>
             </div>
           )}

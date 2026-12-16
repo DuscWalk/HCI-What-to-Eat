@@ -13,10 +13,10 @@ it('retries bootstrap and switches between settings and real records', async () 
   vi.stubGlobal('fetch', fetch);
   render(<StrictMode><App /></StrictMode>);
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('初始化会话失败');
+  expect(await screen.findByRole('heading', { name: '连不上服务' })).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls[0][0]).toBe('/api/v1/session');
-  fireEvent.click(screen.getByRole('button', { name: '重试会话' }));
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByRole('heading', { name: '口味偏好' })).toBeVisible();
   expect(fetch.mock.calls.map(([path]) => path).slice(0, 3)).toEqual(['/api/v1/session', '/api/v1/session', '/api/v1/me/settings']);
   expect(screen.getByLabelText('匿名会话已连接')).toBeVisible();

@@ -6,7 +6,7 @@ const messages: Record<string, string> = {
   VALIDATION_ERROR: '提交的内容不符合要求，请检查后重试。',
   CANDIDATE_POLICY_PENDING: '候选保留或恢复规则暂未配置。',
   CANDIDATE_LIMIT_REACHED: '这组候选已满。',
-  CANDIDATE_GROUP_LIMIT_REACHED: '分组已经够多了，先删掉一个再建吧。',
+  CANDIDATE_GROUP_LIMIT_REACHED: '分组数已到上限。删掉一个分组，或在个性化里调高分组上限。',
   OFFER_NOT_SELECTABLE: '这个平台暂时不能下单。',
   PAYLOAD_TOO_LARGE: '提交的内容过大。',
   UNSUPPORTED_MEDIA_TYPE: '请求格式不受支持。',

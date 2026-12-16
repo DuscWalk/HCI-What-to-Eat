@@ -174,7 +174,7 @@ export function CandidatesPage({ onHome, onRecords, groupId, onGroupChange }: {
     const pick = filled[Math.floor(Math.random() * filled.length)];
     if (!pick) return;
     selectGroup(pick.id); setManage(false);
-    notify('success', `就吃「${pick.name}」吧`);
+    notify('success', `随机选中「${pick.name}」`);
   }
 
   return <section className="b-page" aria-label="候选页面" aria-busy={busy}>
@@ -222,7 +222,7 @@ export function CandidatesPage({ onHome, onRecords, groupId, onGroupChange }: {
       </div>}
       <footer className="b-footer">
         {settings?.settings.showRandom && filled.length > 1 && <button disabled={busy} onClick={randomGroup}><Dices size={21} />帮我随机选一组</button>}
-        <button onClick={onHome}>继续逛逛</button>
+        <button onClick={onHome}>返回首页</button>
       </footer>
     </>}
     {confirming && current && <CandidateDialog title={confirming === 'clear' ? `清空「${current.name}」？` : `删除「${current.name}」？`} onClose={() => { if (!busy) setConfirming(null); }}>
