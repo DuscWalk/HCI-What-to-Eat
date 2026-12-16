@@ -11,8 +11,9 @@ export type ShopPlan = {
   pinned: boolean;
   totalCents: number | null;
 };
-export type PlatformSection = { platformCode: PlatformCode | null; shops: ShopPlan[]; totalCents: number | null };
-export type GroupPlan = { sections: PlatformSection[]; shops: ShopPlan[]; portions: number; totalCents: number | null };
+export type PlatformSection = { platformCode: PlatformCode | null; shops: ShopPlan[] };
+/** 不能跨店下单，所以只有每家店的估价，没有整组合计。shops 与页面上的顺序一致（先平台、后店铺）。 */
+export type GroupPlan = { sections: PlatformSection[]; shops: ShopPlan[] };
 
 const platformOrder: (PlatformCode | null)[] = ['MEITUAN', 'ELEME', null];
 const sum = (values: (number | null)[]) => values.some(value => value === null) ? null : values.reduce<number>((total, value) => total + value!, 0);
@@ -52,11 +53,9 @@ export function planGroup(items: Candidate[], group: CandidateGroup | undefined)
     const chosen = pinned ?? cheapest ?? options[0];
     return { shop, items: shopItems, options, listing: chosen?.listing ?? null, pinned: Boolean(pinned), totalCents: chosen ? chosen.totalCents : null };
   });
-  const sections = platformOrder.map(platformCode => {
-    const inSection = shops.filter(plan => (plan.listing?.platformCode ?? null) === platformCode);
-    return { platformCode, shops: inSection, totalCents: sum(inSection.map(plan => plan.totalCents)) };
-  }).filter(section => section.shops.length);
-  return { sections, shops, portions: items.reduce((total, item) => total + item.quantity, 0), totalCents: sum(shops.map(plan => plan.totalCents)) };
+  const sections = platformOrder.map(platformCode => ({ platformCode, shops: shops.filter(plan => (plan.listing?.platformCode ?? null) === platformCode) }))
+    .filter(section => section.shops.length);
+  return { sections, shops: sections.flatMap(section => section.shops) };
 }
 
 export const yuan = (cents: number | null) => cents === null ? '金额未知' : `¥${(cents / 100).toFixed(2)}`;

@@ -64,7 +64,11 @@ it('splits a group by platform and shop, charges delivery once per shop and lets
   const eleme = screen.getByRole('region', { name: '饿了么' });
   expect(within(eleme).getByRole('article', { name: '面面俱到' })).toBeVisible();
   expect(screen.queryByRole('group', { name: '面面俱到的下单平台' })).not.toBeInTheDocument();
-  expect(screen.getByText('¥66.00')).toBeVisible();
+  // 不能跨店下单：结算条按店分别列出估价，没有两家店加起来的 ¥66.00。
+  const orders = screen.getByRole('list', { name: '各店估价' });
+  expect(within(orders).getAllByRole('listitem').map(li => li.textContent)).toEqual(['谷香小馆¥48.00', '面面俱到¥18.00']);
+  expect(screen.getByText('分 2 单')).toBeVisible();
+  expect(screen.queryByText('¥66.00')).not.toBeInTheDocument();
 
   fireEvent.click(within(platforms).getByRole('button', { name: /饿了么/ }));
   await waitFor(() => expect(within(screen.getByRole('region', { name: '饿了么' })).getByRole('article', { name: '谷香小馆' })).toBeVisible());

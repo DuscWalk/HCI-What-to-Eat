@@ -196,7 +196,7 @@ export function CandidatesPage({ onHome, onRecords, groupId, onGroupChange }: {
         {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>这组还没有菜</h2><p>在首页点“+”，菜会加进当前分组。</p><button className="b-primary button button-primary" onClick={onHome}>去首页逛逛</button></div>
           : plan.sections.map(section => <section className="b-platform-section" key={section.platformCode ?? 'none'} aria-label={section.platformCode ? platformLabels[section.platformCode] : '平台待定'}>
             <h2><span className={`b-platform b-platform--${section.platformCode ?? 'NONE'}`}>{section.platformCode ? platformLabels[section.platformCode] : '平台待定'}</span>
-              <small>{section.shops.length} 家店</small>{section.shops.length > 1 && <strong>{yuan(section.totalCents)}</strong>}</h2>
+              <small>{section.shops.length} 家店</small></h2>
             {section.shops.map(shopPlan => <article className="b-shop" key={shopPlan.shop.id} aria-label={shopPlan.shop.name}>
               <header><h3>{shopPlan.shop.name}</h3><strong>{yuan(shopPlan.totalCents)}</strong></header>
               {shopPlan.options.length > 1 && <div className="b-shop-platforms" role="group" aria-label={`${shopPlan.shop.name}的下单平台`}>
@@ -217,7 +217,10 @@ export function CandidatesPage({ onHome, onRecords, groupId, onGroupChange }: {
           </section>)}
       </div>
       {groupItems.length > 0 && <div className="b-group-bar">
-        <p><b>{plan.shops.length}</b> 家店 · <b>{plan.portions}</b> 份<span>约 <strong>{yuan(plan.totalCents)}</strong></span></p>
+        <div className="b-bar-orders">
+          {plan.shops.length > 1 && <small>分 {plan.shops.length} 单</small>}
+          <ul aria-label="各店估价">{plan.shops.map(shopPlan => <li key={shopPlan.shop.id}><span>{shopPlan.shop.name}</span><strong>{yuan(shopPlan.totalCents)}</strong></li>)}</ul>
+        </div>
         <button className="b-primary button button-primary" disabled={busy} onClick={confirmGroup}>{busy ? '处理中…' : '就选这组'}</button>
       </div>}
       <footer className="b-footer">
