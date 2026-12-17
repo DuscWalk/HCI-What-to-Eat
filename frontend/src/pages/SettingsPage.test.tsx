@@ -240,7 +240,7 @@ describe('SettingsPage', () => {
 
   it('PATCHes both preset and custom popup values including null', async () => {
     const fetch = await openSettings(undefined, { more: true });
-    for (const name of ['20 秒', '1 分钟', '3 分钟']) {
+    for (const name of ['5 分钟', '10 分钟', '20 分钟']) {
       fireEvent.click(button(name));
       await waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', 'true'));
     }
@@ -254,8 +254,8 @@ describe('SettingsPage', () => {
     expect(screen.queryByText('125 秒')).not.toBeInTheDocument();
     expect(screen.getAllByText('不弹出')).toHaveLength(1);
     expectPatches(fetch,
-      { settings: { autoPopupAfterSeconds: 20 } }, { settings: { autoPopupAfterSeconds: 60 } },
-      { settings: { autoPopupAfterSeconds: 180 } }, { settings: { autoPopupAfterSeconds: 125 } },
+      { settings: { autoPopupAfterSeconds: 300 } }, { settings: { autoPopupAfterSeconds: 600 } },
+      { settings: { autoPopupAfterSeconds: 1200 } }, { settings: { autoPopupAfterSeconds: 125 } },
       { settings: { autoPopupAfterSeconds: null } },
     );
   });
@@ -326,20 +326,20 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(undefined, { more: true });
     let finish!: (response: Response) => void;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    fireEvent.click(button('20 秒'));
+    fireEvent.click(button('5 分钟'));
     expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('3 分钟')).toBeDisabled();
+    expect(button('20 分钟')).toBeDisabled();
     expect(slider('清淡')).toBeDisabled();
-    fireEvent.click(button('3 分钟'));
+    fireEvent.click(button('20 分钟'));
     fireEvent.click(button('增加每组候选上限'));
-    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 20 } });
+    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 300 } });
 
     await act(async () => finish(Response.json({ data: {
       ...withPrefs({ tasteWeights: { 清淡: 0 } }),
-      settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 60, candidateLimit: 9 },
+      settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 600, candidateLimit: 9 },
     } })));
-    expect(button('1 分钟')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('3 分钟')).toBeEnabled();
+    expect(button('10 分钟')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('20 分钟')).toBeEnabled();
     expect(currentLimit()).toHaveTextContent('9');
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '减少推荐，0');
   });

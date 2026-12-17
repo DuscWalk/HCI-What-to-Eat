@@ -29,8 +29,8 @@ import { PageHeader } from '../components/PageHeader';
 /** Same vocabulary as the home drawer's taste choices and the catalog's dish tags. */
 const tastePresets = ['家常', '清淡', '香辣', '酸辣', '甜口'];
 const MAX_TAGS = 20;
-const popupOptions: readonly (number | null)[] = [null, 20, 60, 180];
-const popupLabels = new Map<number | null, string>([[null, '不弹出'], [20, '20 秒'], [60, '1 分钟'], [180, '3 分钟']]);
+const popupOptions: readonly (number | null)[] = [null, 300, 600, 1200];
+const popupLabels = new Map<number | null, string>([[null, '不弹出'], [300, '5 分钟'], [600, '10 分钟'], [1200, '20 分钟']]);
 
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
@@ -318,9 +318,9 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
               value={popupSeconds}
               options={[
                 { value: null, label: '不弹出' },
-                { value: 20, label: '20 秒' },
-                { value: 60, label: '1 分钟' },
-                { value: 180, label: '3 分钟' },
+                { value: 300, label: '5 分钟' },
+                { value: 600, label: '10 分钟' },
+                { value: 1200, label: '20 分钟' },
               ]}
               onChange={changePopup}
             />
