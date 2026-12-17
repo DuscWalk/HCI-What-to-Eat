@@ -276,7 +276,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     {confirming && current && <GroupActionDialog action={confirming} name={current.name} busy={busy} error={error}
       onCancel={() => setConfirming(null)} onConfirm={() => void action(async () => {
         if (confirming === 'clear') await clearCandidateGroup(current.id);
-        else { await deleteCandidateGroup(current.id); setManage(false); }
+        else await deleteCandidateGroup(current.id);
         forgetGroupRemovals(current.id);
         await refresh(); setConfirming(null);
       })} />}

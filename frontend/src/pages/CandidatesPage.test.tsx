@@ -324,3 +324,23 @@ it('restores the previous order and selected tab on a rejected keyboard reorder'
   expect(order()).toEqual(['早饭', '午餐', '晚餐']);
   expect(tab('早饭，0道菜')).toHaveAttribute('aria-pressed', 'true');
 });
+
+it('stays in management through consecutive group deletions until the user taps 完成', async () => {
+  const { calls } = server({ groups: mealGroups() });
+  render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
+  await screen.findByRole('button', { name: '午餐，0道菜' });
+  fireEvent.click(tab('管理'));
+  for (const [name, next] of [['午餐', '早饭'], ['早饭', '晚餐']] as const) {
+    fireEvent.click(tab('删除本组'));
+    const dialog = screen.getByRole('dialog', { name: `删除「${name}」？` });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(tab('完成')).toBeEnabled();
+    expect(tab('删除本组')).toBeEnabled();
+    expect(screen.getByLabelText('分组名称')).toHaveValue(next);
+  }
+  expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(2);
+  fireEvent.click(tab('完成'));
+  expect(tab('管理')).toBeVisible();
+  expect(screen.queryByLabelText('分组名称')).toBeNull();
+});
