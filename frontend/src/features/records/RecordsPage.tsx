@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { dateLabel, labels, request, type MemoryRecord, type Page, type RecordKind, type ShopHistory } from './records.api';
 import { ensureSession } from '../../api/http';
 import { ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
+import { Toast, useToast } from '../../components/Toast';
+import { useTransientError } from '../../components/useTransientError';
 import { PageHeader } from '../../components/PageHeader';
 import { SettingToggle } from '../../components/controls';
 import './records.css';
@@ -17,13 +19,13 @@ function Pagination({ page, total, size, change }: { page: number; total: number
   </nav>;
 }
 
-function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: () => void; saved: () => void }) {
+function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: () => void; saved: (deleted: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState(record.reason ?? '');
   const [use, setUse] = useState(record.useForRecommendation);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useTransientError();
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = dialog.current;
@@ -37,7 +39,7 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
     try {
       if (deleting) await request(`/records/${record.id}`, { method: 'DELETE' });
       else await request(`/records/${record.id}`, { method: 'PATCH', body: { reason: reason || null, useForRecommendation: use } });
-      saved(); close();
+      saved(deleting); close();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -45,12 +47,12 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
     <form onSubmit={submit}>
       <div className="app-dialog-heading"><h2 id="editor-title">{deleting ? '删除本次记录？' : '编辑记录'}</h2><button type="button" className="app-dialog-close" aria-label="关闭编辑" disabled={busy} onClick={close}><X size={20} /></button></div>
       <p className="muted">{record.shopNameSnapshot} · {dateLabel(record.occurredAt)}</p>
-      <p className="dish-summary">{record.dishes.map(d => d.dishNameSnapshot).join('、') || '未记录菜品明细'}</p>
-      {deleting ? <p className="delete-explanation">本次记录及菜品将一并删除。</p> : <>
-        <label className="field-label" htmlFor="memory-reason">选择原因<span>选填</span></label>
-        <textarea id="memory-reason" rows={4} maxLength={200} value={reason} disabled={busy} onChange={e => setReason(e.target.value)} placeholder="如：赶时间" />
+      <p className="dish-summary">{record.dishes.map(d => d.dishNameSnapshot).join('、') || '暂无菜品明细'}</p>
+      {!deleting && <>
+        <label className="field-label" htmlFor="memory-reason">备注选择原因<span>选填</span></label>
+        <textarea id="memory-reason" rows={4} maxLength={200} value={reason} disabled={busy} onChange={e => { setError(''); setReason(e.target.value); }} placeholder="例如：配送快、价格合适" />
         <div className="character-count">{reason.length} / 200</div>
-        <div className="consent-row"><SettingToggle title="用于推荐" checked={use} disabled={busy} onChange={setUse} /></div>
+        <div className="consent-row"><SettingToggle title="用于个性化推荐" checked={use} disabled={busy} onChange={value => { setError(''); setUse(value); }} /></div>
       </>}
       {error && <p role="alert" className="error">{error}</p>}
       <div className="dialog-actions app-dialog-actions">
@@ -61,7 +63,7 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
   </dialog>;
 }
 
-function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: () => void }) {
+function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: (deleted: boolean) => void }) {
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<Page<MemoryRecord> | null>(null);
@@ -87,21 +89,21 @@ function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: () => void
           {record.dishes.length > 1 && <small>{record.dishes.length} 道</small>}
         </span>
         <div className="memory-content">
-          <h3>{record.dishes.map(d => d.dishNameSnapshot).join('、') || '未记录菜品明细'}</h3>
+          <h3>{record.dishes.map(d => d.dishNameSnapshot).join('、') || '暂无菜品明细'}</h3>
           <div className="memory-meta">
             <span className={`kind ${record.kind.toLowerCase()}`}>{labels[record.kind]}</span>
             {record.platformCode && <span>{record.platformCode === 'MEITUAN' ? '美团' : '饿了么'}</span>}
-            {!record.useForRecommendation && <span>不用于推荐</span>}
+            {!record.useForRecommendation && <span>不参与推荐</span>}
           </div>
           <time dateTime={record.occurredAt}>{dateLabel(record.occurredAt)}</time>
           {record.reason && <p className="reason">{record.reason}</p>}
         </div>
-        <button className="edit-button" onClick={() => setEditing(record)}>编辑</button>
+        <button className="edit-button button button-ghost" onClick={() => setEditing(record)}>编辑</button>
       </article>)}
       {!data.items.length && <p className="muted">暂无记录</p>}
       <Pagination page={page} total={data.total} size={10} change={setPage} />
     </>}
-    {editing && <RecordEditor record={editing} close={() => setEditing(null)} saved={() => { setRevision(r => r + 1); changed(); }} />}
+    {editing && <RecordEditor record={editing} close={() => setEditing(null)} saved={deleted => { setRevision(r => r + 1); changed(deleted); }} />}
   </div>;
 }
 
@@ -133,7 +135,12 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
       }).catch(e => { if (!ignore) setError(e.message); });
     return () => { ignore = true; };
   }, [ready, kind, page, revision]);
-  function refresh() { setRevision(r => r + 1); }
+  const { toast, notify, dismiss } = useToast();
+  function refresh(deleted: boolean) {
+    setRevision(r => r + 1);
+    if (deleted) dismiss();
+    else notify('success', '保存成功');
+  }
   return <div className="records-view">
     <section id="records">
       <PageHeader title="我的记录" summary={data ? `${data.total} 家店` : undefined} />
@@ -173,5 +180,6 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
         </>}
       </section>
     </section>
+    <Toast toast={toast} onDismiss={dismiss} />
   </div>;
 }

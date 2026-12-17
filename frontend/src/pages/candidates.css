@@ -2,23 +2,54 @@
 .b-page { width: 100%; max-width: var(--page-max); min-height: 0; margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); background: var(--canvas); }
 
 /* 分组标签：当前分组和下面的白色面板连成一体，其余标签是灰的。 */
-.group-tabs { display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
+.group-tabs { position: relative; display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
 .group-tabs::-webkit-scrollbar { display: none; }
+.group-tab-slot { position: relative; display: flex; flex: none; }
 .group-tab { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; max-width: 10em; min-height: 40px; padding: 8px 14px; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--surface-soft); color: var(--ink-muted); font-size: 14px; box-shadow: inset 0 -1px var(--line); }
 .group-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-tab small { min-width: 18px; padding: 1px 5px; border-radius: 999px; background: var(--line); color: var(--ink-soft); font-size: 11px; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
 .group-tab[aria-pressed="true"] { background: var(--surface); color: var(--ink-strong); font-weight: 700; box-shadow: none; }
 .group-tab[aria-pressed="true"] small { background: var(--brand); color: var(--ink-strong); }
+.group-tab.group-tab--closable { padding-right: 33px; max-width: calc(10em + 22px); }
+.group-tab-delete { position: absolute; inset: 0 0 0 auto; width: 32px; display: grid; place-items: center; padding: 0; color: var(--ink-muted); border: 0; border-radius: 10px; background: transparent; }
+.group-tab-delete:active { color: var(--danger-strong); background: var(--danger-soft); }
 .group-tab--add { padding-inline: 12px; color: var(--ink-soft); }
 .group-tab--add:disabled { opacity: .45; }
 
+/* 仅候选页使用连排的文件夹标签。两侧的反向圆弧盖住邻项的直角和底线。 */
+.b-page .group-tabs { gap: 0; isolation: isolate; }
+.b-page .group-tab-slot:not(:first-child), .b-page .group-tab--add { margin-left: -1px; }
+.b-page .group-tab-slot:has([aria-pressed="true"]) { z-index: 1; }
+.b-page .group-tab[aria-pressed="true"] { position: relative; min-height: 44px; }
+.b-page .group-tabs:not(.is-dragging) .group-tab-slot:not(:first-child) [aria-pressed="true"]::before,
+.b-page .group-tabs:not(.is-dragging) [aria-pressed="true"]::after {
+  content: ""; position: absolute; bottom: 0; width: 13px; height: 13px; pointer-events: none;
+  background: radial-gradient(circle at 0 0, var(--surface-soft) 11.8px, var(--line) 12.3px 12.6px, var(--surface) 13.2px);
+}
+.b-page .group-tab[aria-pressed="true"]::before { right: 100%; }
+.b-page .group-tab[aria-pressed="true"]::after { left: 100%; transform: scaleX(-1); }
+.b-page .group-tab--add:disabled { opacity: 1; color: var(--line-strong); }
+.b-group-sort-hint { display: flex; align-items: center; gap: 5px; margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
+.group-tabs.is-sortable .group-tab-slot .group-tab { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.group-tabs.is-dragging .group-tab-slot { transition: transform 190ms cubic-bezier(.2,.75,.2,1); }
+.group-tab-slot.is-held { opacity: 0; }
+.group-tab.group-tab--floating {
+  position: fixed; z-index: 1200; pointer-events: none; border: 1px solid var(--brand-line); border-radius: 13px;
+  background: var(--surface); color: var(--ink-strong); box-shadow: 0 8px 22px #24242626, 0 2px 5px #2424260a;
+  transform: scale(1.045); animation: lift-group 150ms ease-out;
+}
+@keyframes lift-group { from { transform: translateY(9px) scale(1); box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .group-tabs.is-dragging .group-tab-slot { transition: none; }
+  .group-tab.group-tab--floating { animation: none; transform: none; }
+}
+
 .b-group-panel { padding: 4px 16px 16px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); background: var(--surface); }
-.b-group-manage { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; padding-block: 14px; border-bottom: 1px solid var(--line); }
+.b-group-manage { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding-block: 14px; border-bottom: 1px solid var(--line); }
 .b-group-manage label { display: grid; gap: 6px; color: var(--ink-soft); font-size: 13px; }
-.b-group-manage input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-md); font: inherit; }
-.b-group-manage-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
-.b-group-manage-actions button { min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-strong); }
-.b-group-manage-actions button:disabled { opacity: .45; }
+.b-group-manage input { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-md); font: inherit; }
+.b-group-clear { grid-column: 1 / -1; justify-self: start; min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-strong); }
+.b-group-clear:disabled { opacity: .45; }
 
 .b-filters { display: grid; gap: 6px; padding-top: 12px; }
 .b-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }

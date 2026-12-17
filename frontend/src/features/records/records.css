@@ -36,8 +36,8 @@
 .records-view .kind.previously_ordered { background: var(--ok-soft); color: var(--ok); }
 .records-view time, .records-view .memory-meta, .records-view .muted { color: var(--ink-muted); font-size: 12px; }
 .records-view .reason { margin-top: 5px; color: var(--ink-soft); font-size: 13px; white-space: pre-wrap; }
-.records-view .edit-button { margin-top: -10px; min-height: 42px; min-width: 40px; text-align: right; color: var(--ink-soft); font-size: 13px; }
-.records-view .edit-button:hover { text-decoration: underline; }
+.records-view .edit-button { flex: none; min-height: 36px; padding: 6px 13px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-size: 13px; }
+.records-view .edit-button:is(:hover, :active) { background: var(--brand-soft); border-color: var(--brand-strong); }
 .records-view .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 24px; color: var(--ink-muted); font-size: 12px; }
 .records-view .dish-summary { margin-block: 12px 20px; padding-bottom: 16px; border-bottom: 1px dashed var(--line); font-size: 14px; overflow-wrap: anywhere; }
 .records-view .field-label { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
@@ -48,7 +48,6 @@
 .records-view .character-count { margin-top: 6px; text-align: right; font-variant-numeric: tabular-nums; }
 .records-view .consent-row { padding-block: 20px; }
 .records-view .error { margin-block: 12px; color: var(--danger-strong); font-size: 13px; }
-.records-view .delete-explanation { color: var(--ink-soft); }
 @media (max-width: 480px) {
   .records-view { padding: 14px 12px var(--nav-clearance); }
   .records-view .filter-chip { padding: 0; font-size: 13px; }

@@ -27,6 +27,7 @@ export async function fetchCandidates(status = 'ACTIVE', groupId?: string): Prom
 }
 export const fetchCandidateGroups = () => apiRequest<{ items: CandidateGroup[]; limit: number }>('/candidate-groups');
 export const createCandidateGroup = (name?: string) => apiRequest<CandidateGroup>('/candidate-groups', { method: 'POST', body: name ? { name } : {} });
+export const reorderCandidateGroups = (groupIds: string[]) => apiRequest<{ items: CandidateGroup[] }>('/candidate-groups/order', { method: 'PUT', body: { groupIds } });
 export const renameCandidateGroup = (groupId: string, name: string) => apiRequest<CandidateGroup>(`/candidate-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: { name } });
 export const deleteCandidateGroup = (groupId: string) => apiRequest<void>(`/candidate-groups/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
 export const addCandidate = (dishId: string, groupId?: string) => apiRequest<Candidate>(dishPath(dishId, groupId), { method: 'PUT', body: {} });

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '../test/pointerEvent';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { CandidatesPage } from './CandidatesPage';
 import { offerMarks, type ShopOffer } from './groupPlan';
@@ -36,6 +37,11 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
     if (url.includes('/me/settings')) return Response.json({ data: defaultSettings });
     if (url.endsWith('/candidate-groups') && method === 'GET') return Response.json({ data: { items: groups, limit: 10 } });
     if (url.endsWith('/candidate-groups') && method === 'POST') { const created = { id: `g${groups.length + 1}`, name: `分组${groups.length + 1}`, position: groups.length, shops: [] }; groups.push(created); return Response.json({ data: created }, { status: 201 }); }
+    if (url.endsWith('/candidate-groups/order') && method === 'PUT') {
+      const ordered = body.groupIds.map((id: string, position: number) => ({ ...groups.find(g => g.id === id)!, position }));
+      groups.splice(0, groups.length, ...ordered);
+      return Response.json({ data: { items: groups } });
+    }
     const groupMatch = url.match(/candidate-groups\/([^/?]+)$/);
     if (groupMatch && method === 'PATCH') { const target = groups.find(g => g.id === groupMatch[1])!; target.name = body.name; return Response.json({ data: target }); }
     if (groupMatch && method === 'DELETE') { groups.splice(groups.findIndex(g => g.id === groupMatch[1]), 1); items = items.filter(i => i.groupId !== groupMatch[1]); if (!groups.length) groups.push({ id: 'g9', name: '分组1', position: 0, shops: [] }); return new Response(null, { status: 204 }); }
@@ -62,12 +68,12 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
 }
 
 const marksOf = (name: string) => [...screen.getByRole('article', { name }).querySelectorAll('.b-mark')].map(mark => mark.textContent);
-const offerNames = () => within(screen.getByRole('list', { name: '可选的店' })).getAllByRole('article').map(card => card.getAttribute('aria-label'));
+const offerNames = () => within(screen.getByRole('list', { name: '可选店铺' })).getAllByRole('article').map(card => card.getAttribute('aria-label'));
 
 it('lists every shop on every platform as its own order, filters by platform and sorts by delivery time or price', async () => {
   server({ items: [{ groupId: 'g1', dish: rice, quantity: 2 }, { groupId: 'g1', dish: soup }, { groupId: 'g1', dish: noodle }] });
   render(<CandidatesPage onHome={() => {}} />);
-  await screen.findByRole('list', { name: '可选的店' });
+  await screen.findByRole('list', { name: '可选店铺' });
   // 默认不限平台、按送达时间：面面俱到 20 分钟，谷香小馆饿了么 25 分钟、美团 30 分钟。
   expect(offerNames()).toEqual(['面面俱到（饿了么）', '谷香小馆（饿了么）', '谷香小馆（美团）']);
   // 谷香小馆：美团 (2300-300)×2 + (800-300) + 300 = 4800；饿了么 (2500-300)×2 + (700-300) + 300 = 5100。配送费一家店只算一次。
@@ -89,14 +95,14 @@ it('lists every shop on every platform as its own order, filters by platform and
   fireEvent.click(within(screen.getByRole('group', { name: '平台' })).getByRole('button', { name: '饿了么' }));
   expect(offerNames()).toEqual(['面面俱到（饿了么）', '谷香小馆（饿了么）']);
   // 菜在下面按店列出，份数照样能改。
-  expect(within(screen.getByRole('region', { name: '这组的菜' })).getByRole('group', { name: '鸡腿饭的份数' })).toHaveTextContent('2');
+  expect(within(screen.getByRole('region', { name: '本组菜品' })).getByRole('group', { name: '鸡腿饭的份数' })).toHaveTextContent('2');
 });
 
 it('marks the fastest and the cheapest on different offers when they differ', async () => {
   // 只有谷香小馆：美团 30 分钟 ¥23.00，饿了么 25 分钟 ¥25.00。
   server({ items: [{ groupId: 'g1', dish: rice }] });
   render(<CandidatesPage onHome={() => {}} />);
-  await screen.findByRole('list', { name: '可选的店' });
+  await screen.findByRole('list', { name: '可选店铺' });
   expect(marksOf('谷香小馆（饿了么）')).toEqual(['最快']);
   expect(marksOf('谷香小馆（美团）')).toEqual(['最便宜']);
 });
@@ -118,10 +124,10 @@ it('records the chosen shop and platform right away without a notice, and reuses
   render(<CandidatesPage onHome={() => {}} />);
   const card = () => within(screen.getByRole('article', { name: '谷香小馆（美团）' }));
   await screen.findByRole('article', { name: '谷香小馆（美团）' });
-  fireEvent.click(card().getByRole('button', { name: '选这家' }));
+  fireEvent.click(card().getByRole('button', { name: '选定' }));
   expect(await screen.findByText('服务正忙，请稍后重试。')).toBeVisible();
-  fireEvent.click(card().getByRole('button', { name: '选这家' }));
-  await waitFor(() => expect(card().getByRole('button', { name: '已选' })).toBeDisabled());
+  fireEvent.click(card().getByRole('button', { name: '选定' }));
+  await waitFor(() => expect(card().getByRole('button', { name: '已选定' })).toBeDisabled());
   expect(screen.queryByText(/已记录/)).not.toBeInTheDocument();
   const posts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'));
   expect(posts).toHaveLength(2);
@@ -129,7 +135,7 @@ it('records the chosen shop and platform right away without a notice, and reuses
   expect(posts[0]!.body).toEqual({ requestId: expect.any(String), shopId: 'shop-1', shopListingId: 'shop-1-m', dishIds: ['dish-1'] });
   // 选定后这组还在，别的店、别的平台照样能选。
   expect(screen.getByRole('heading', { name: '鸡腿饭' })).toBeVisible();
-  expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByRole('button', { name: '选这家' })).toBeEnabled();
+  expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByRole('button', { name: '选定' })).toBeEnabled();
 });
 
 it('removes a zero quantity immediately and restores only the failed row without locking the rest of the group', async () => {
@@ -191,7 +197,7 @@ it('switches and creates groups, keeps quantities per group and only offers a ra
   expect(await screen.findByText('本组暂无菜品')).toBeVisible();
   expect(screen.getByText('点击菜品旁的“+”即可添加')).toBeVisible();
   expect(screen.getByRole('button', { name: '前往首页' })).toBeEnabled();
-  expect(screen.queryByRole('list', { name: '可选的店' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: '可选店铺' })).not.toBeInTheDocument();
 });
 
 it('keeps a dish whose removal failed, and renames and deletes the group from 管理', async () => {
@@ -210,8 +216,156 @@ it('keeps a dish whose removal failed, and renames and deletes the group from �
   fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), { target: { value: ' 宵夜 ' } });
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByRole('button', { name: '宵夜，0道菜' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '删除本组' }));
+  expect(await screen.findByText('保存成功')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '删除分组「宵夜」' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: '删除「宵夜」？' })).getByRole('button', { name: '确认删除' }));
   expect(await screen.findByRole('button', { name: '分组1，0道菜' })).toBeVisible();
   expect(calls).toContainEqual({ method: 'PATCH', url: '/api/v1/candidate-groups/g1', body: { name: '宵夜' } });
+});
+
+it('only confirms a group rename after a successful save and keeps a failed name for retry', async () => {
+  let failed = false;
+  server({ items: [], fail(method) {
+    if (method !== 'PATCH' || failed) return;
+    failed = true;
+    return Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 });
+  } });
+  render(<CandidatesPage onHome={() => {}} />);
+  await screen.findByText('本组暂无菜品');
+  fireEvent.click(screen.getByRole('button', { name: '管理' }));
+  const input = screen.getByRole('textbox', { name: '分组名称' });
+  fireEvent.change(input, { target: { value: '早餐' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('服务正忙');
+  expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
+  expect(input).toHaveValue('早餐');
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect(await screen.findByText('保存成功')).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+const mealGroups = () => ['早饭', '午餐', '晚餐'].map((name, i) => ({ id: `g${i + 1}`, name, position: i, shops: [] }));
+const tab = (name: string) => screen.getByRole('button', { name });
+const order = () => [...document.querySelectorAll('.group-tab-slot span')].map(node => node.textContent);
+const finger = (clientX: number) => ({ pointerId: 1, pointerType: 'touch', button: 0, clientX, clientY: 28 });
+function layoutTabs() {
+  // jsdom 没有排版，模拟三个不同宽度的标签及右侧的加号。
+  const widths = [80, 105, 92, 40];
+  let left = 0;
+  document.querySelectorAll('.group-tab-slot, .group-tab--add').forEach((el, i) => {
+    const width = widths[i]!;
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({ left, top: 0, width, height: 44 } as DOMRect);
+    left += width;
+  });
+}
+
+it('holds any tab, previews sibling movement and saves once on release without switching the group or editing its name', async () => {
+  const { calls } = server({ groups: mealGroups(), items: [{ groupId: 'g2', dish: rice }] });
+  render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
+  await screen.findByRole('button', { name: '午餐，1道菜' });
+  fireEvent.click(tab('管理'));
+  expect(screen.queryByText(/前移|后移/)).toBeNull();
+  fireEvent.change(screen.getByLabelText('分组名称'), { target: { value: '午饭' } });
+  layoutTabs();
+  const breakfast = tab('早饭，0道菜');
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(breakfast, finger(38));
+    act(() => vi.advanceTimersByTime(310));
+    expect(document.querySelector('.group-tab--floating')).toHaveTextContent('早饭');
+    fireEvent.pointerMove(breakfast, finger(245));
+    expect(tab('午餐，1道菜').parentElement).toHaveStyle({ transform: 'translateX(-80px)' });
+    expect(tab('晚餐，0道菜').parentElement).toHaveStyle({ transform: 'translateX(-80px)' });
+    expect(calls.some(call => call.method === 'PUT')).toBe(false);
+    fireEvent.pointerUp(breakfast, finger(245));
+    fireEvent.click(breakfast, { detail: 1 });
+  } finally { vi.useRealTimers(); }
+  await waitFor(() => expect(tab('完成')).toBeEnabled());
+  expect(order()).toEqual(['午餐', '晚餐', '早饭']);
+  expect(calls.filter(call => call.method === 'PUT')).toMatchObject([{ body: { groupIds: ['g2', 'g3', 'g1'] } }]);
+  expect(tab('午餐，1道菜')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('分组名称')).toHaveValue('午饭');
+  expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+});
+
+it('ignores a hold outside management, a quick swipe, pointer cancellation and a drop back on the same tab', async () => {
+  const { calls } = server({ groups: mealGroups() });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  const dinner = await screen.findByRole('button', { name: '晚餐，0道菜' });
+  layoutTabs();
+  vi.useFakeTimers();
+  try {
+    const hold = () => act(() => vi.advanceTimersByTime(310));
+    fireEvent.pointerDown(dinner, finger(240)); hold();
+    expect(document.querySelector('.group-tab--floating')).toBeNull();
+    fireEvent.pointerUp(dinner, finger(240));
+    fireEvent.click(tab('管理'));
+    fireEvent.pointerDown(dinner, finger(240)); fireEvent.pointerMove(dinner, finger(30)); hold();
+    expect(document.querySelector('.group-tab--floating')).toBeNull();
+    fireEvent.pointerUp(dinner, finger(30));
+    fireEvent.pointerDown(dinner, finger(240)); hold(); fireEvent.pointerMove(dinner, finger(30));
+    expect(tab('早饭，0道菜').parentElement).toHaveStyle({ transform: 'translateX(92px)' });
+    fireEvent.pointerCancel(dinner, finger(30));
+    expect(document.querySelector('.group-tab--floating')).toBeNull();
+    fireEvent.pointerDown(dinner, finger(240)); hold(); fireEvent.pointerUp(dinner, finger(240));
+  } finally { vi.useRealTimers(); }
+  expect(order()).toEqual(['早饭', '午餐', '晚餐']);
+  expect(calls.some(call => call.method === 'PUT')).toBe(false);
+});
+
+it('restores the previous order and selected tab on a rejected keyboard reorder', async () => {
+  server({ groups: mealGroups(), fail: method => method === 'PUT' ? Response.json({ error: { code: 'CANDIDATE_STATE_CONFLICT', message: 'conflict' } }, { status: 409 }) : undefined });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  await screen.findByRole('button', { name: '早饭，0道菜' });
+  fireEvent.click(tab('管理'));
+  fireEvent.keyDown(tab('午餐，0道菜'), { altKey: true, key: 'ArrowLeft' });
+  expect(order()).toEqual(['午餐', '早饭', '晚餐']);
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(order()).toEqual(['早饭', '午餐', '晚餐']);
+  expect(tab('早饭，0道菜')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('stays in management through consecutive group deletions until the user taps 完成', async () => {
+  const { calls } = server({ groups: mealGroups() });
+  render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
+  await screen.findByRole('button', { name: '午餐，0道菜' });
+  expect(screen.queryByRole('button', { name: /删除分组/ })).toBeNull();
+  fireEvent.click(tab('管理'));
+  expect(screen.queryByText('删除本组')).toBeNull();
+  fireEvent.click(tab('删除分组「午餐」'));
+  fireEvent.click(tab('取消'));
+  expect(calls.some(call => call.method === 'DELETE')).toBe(false);
+  for (const [name, next] of [['午餐', '早饭'], ['早饭', '晚餐']] as const) {
+    expect(screen.getAllByRole('button', { name: /删除分组/ })).toHaveLength(1);
+    const close = tab(`删除分组「${name}」`);
+    expect(close).toHaveTextContent(/^$/);
+    expect(close.parentElement).toBe(tab(`${name}，0道菜`).parentElement);
+    fireEvent.click(close);
+    const dialog = screen.getByRole('dialog', { name: `删除「${name}」？` });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(tab('完成')).toBeEnabled();
+    expect(tab(`删除分组「${next}」`)).toBeEnabled();
+    expect(screen.getByLabelText('分组名称')).toHaveValue(next);
+  }
+  expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(2);
+  fireEvent.click(tab('完成'));
+  expect(tab('管理')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /删除分组/ })).toBeNull();
+  expect(screen.queryByLabelText('分组名称')).toBeNull();
+});
+
+it('shows the footer home button only for a nonempty current group', async () => {
+  const onHome = vi.fn();
+  server({ groups: mealGroups(), items: [{ groupId: 'g2', dish: rice }] });
+  render(<CandidatesPage onHome={onHome} groupId="g1" />);
+  await screen.findByRole('button', { name: '前往首页' });
+  expect(screen.queryByRole('button', { name: '返回首页' })).toBeNull();
+  fireEvent.click(tab('午餐，1道菜'));
+  expect(tab('返回首页')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '前往首页' })).toBeNull();
+  fireEvent.click(tab('晚餐，0道菜'));
+  expect(screen.queryByRole('button', { name: '返回首页' })).toBeNull();
+  fireEvent.click(tab('前往首页'));
+  expect(onHome).toHaveBeenCalledOnce();
 });

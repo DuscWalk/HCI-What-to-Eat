@@ -13,7 +13,7 @@ it('shows Chinese messages for candidate policy and request format errors', () =
 
   expect(errors.map(requestMessage)).toEqual([
     '候选保留规则暂未配置。',
-    '候选已经变了，刷新后再试。',
+    '候选内容已更新，请刷新后重试。',
     '提交的内容过大。',
     '请求格式不受支持。',
   ]);
