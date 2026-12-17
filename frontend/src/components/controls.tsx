@@ -36,9 +36,7 @@ export function SegmentedControl<T extends SegmentValue>({
           type="button"
           aria-pressed={option.value === value}
           disabled={disabled}
-          onClick={() => {
-            if (option.value !== value) onChange(option.value);
-          }}
+          onClick={() => onChange(option.value)}
         >
           {option.label}
         </button>
