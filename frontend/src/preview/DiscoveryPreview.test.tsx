@@ -214,7 +214,7 @@ it('prioritizes a server-matched dish on the home card even when its name uses a
   expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(4);
 });
 
-it('uses the server search order for matched dishes and fills card slots by sales', async () => {
+it('uses the server search order on cards and in the store menu without duplicating dishes', async () => {
   const [popular, side] = shops[0].dishes;
   const exact = { ...popular, id: 'duck-blood-soup', name: '鸭血粉丝汤', sales: 1 };
   const spicy = { ...popular, id: 'spicy-duck-blood-soup', name: '麻辣鸭血粉丝汤', sales: 500 };
@@ -229,6 +229,14 @@ it('uses the server search order for matched dishes and fills card slots by sale
     match,
     screen.getByRole('button', { name: `查看${spicy.name}` }),
     screen.getByRole('button', { name: `查看${popular.name}` }),
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: '进入小满食堂' }));
+  const menu = within(screen.getByRole('region', { name: '店内菜单' }));
+  const searchHeading = menu.getAllByRole('heading', { level: 2 })[0];
+  expect(searchHeading).toHaveTextContent('刚刚搜过');
+  expect(within(searchHeading).getByText(exact.name)).toBeVisible();
+  expect(menu.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+    exact.name, spicy.name, popular.name, side.name,
   ]);
 });
 
@@ -252,7 +260,9 @@ it('previews category matches first and fills open slots by sales without repeat
     screen.getByRole('button', { name: '查看清炒时蔬' }),
   ]);
   fireEvent.click(bowl);
-  expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(4);
+  const menu = within(screen.getByRole('region', { name: '店内菜单' }));
+  expect(menu.getAllByRole('article')).toHaveLength(4);
+  expect(menu.queryByRole('heading', { name: /刚刚搜过/ })).not.toBeInTheDocument();
 });
 
 it('undoes the latest removal from the panel corner and puts the dish back where it was', async () => {

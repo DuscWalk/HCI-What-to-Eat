@@ -19,8 +19,9 @@ export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish
 
 function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
   const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE');
-  return { id: shop.id, name: shop.name, category: shop.category ?? '其他', image: shop.imageUrl ?? '/food/fallback.svg',
-    tags: [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
+  const category = shop.category?.trim();
+  return { id: shop.id, name: shop.name, category: category || '其他', image: shop.imageUrl ?? '/food/fallback.svg',
+    tags: category ? [category] : [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
     rating: chosen?.ratingTenths == null ? null : chosen.ratingTenths / 10, sales: chosen?.salesCount ?? null,
     negativeReviewRatePermille: chosen?.negativeReviewRatePermille ?? null, dishes: [] };
 }

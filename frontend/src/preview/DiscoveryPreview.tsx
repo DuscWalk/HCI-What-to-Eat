@@ -59,21 +59,33 @@ const MENU_STICKY_TOP = 44;
 const MENU_HEADING_HEIGHT = 36;
 const MENU_BOTTOM_CLEARANCE = 96;
 
-function ShopMenu({ dishes, initialDish, renderAction, renderNote }: {
+function ShopMenu({ dishes, searchMatchIds, searchTerm, initialDish, renderAction, renderNote }: {
   dishes: PreviewDish[];
+  searchMatchIds?: string[];
+  searchTerm: string;
   initialDish?: string;
   renderAction: (dish: PreviewDish) => React.ReactNode;
   renderNote?: (dish: PreviewDish) => React.ReactNode;
 }) {
   const groups = useMemo(() => {
+    const remaining = new Map(dishes.map(dish => [dish.id, dish]));
+    const matches: PreviewDish[] = [];
+    for (const id of searchMatchIds ?? []) {
+      const dish = remaining.get(id);
+      if (!dish) continue;
+      matches.push(dish);
+      remaining.delete(id);
+    }
     const byCategory = new Map<string, PreviewDish[]>();
-    for (const dish of [...dishes].sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0))) {
+    for (const dish of [...remaining.values()].sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0))) {
       const category = dish.category || '其他';
       if (!byCategory.has(category)) byCategory.set(category, []);
       byCategory.get(category)!.push(dish);
     }
-    return Array.from(byCategory);
-  }, [dishes]);
+    const sections = Array.from(byCategory, ([name, items]) => ({ id: `category:${name}`, name, items }));
+    if (matches.length) sections.unshift({ id: 'search', name: '刚刚搜过', items: matches });
+    return sections;
+  }, [dishes, searchMatchIds]);
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -113,7 +125,7 @@ function ShopMenu({ dishes, initialDish, renderAction, renderNote }: {
     // 换店时从商家页顶部开始；从首页点某道菜进来时，若那道菜不在屏幕内，就滚到它所在的分类。
     scrollPage(0);
     setActive(0);
-    const index = initialDish ? groups.findIndex(([, items]) => items.some(dish => dish.id === initialDish)) : -1;
+    const index = initialDish ? groups.findIndex(({ items }) => items.some(dish => dish.id === initialDish)) : -1;
     if (index < 0) return;
     setActive(index);
     const row = list.current?.querySelector<HTMLElement>('[data-selected-dish]');
@@ -134,12 +146,16 @@ function ShopMenu({ dishes, initialDish, renderAction, renderNote }: {
 
   return <div className={`shop-menu ${grouped ? 'has-rail' : ''}`}>
     {grouped && <nav className="menu-rail" aria-label="店内分类" ref={nav}>
-      {groups.map(([name], index) => <button key={name} aria-current={active === index ? 'true' : undefined}
+      {groups.map(({ id, name }, index) => <button key={id} aria-current={active === index ? 'true' : undefined}
         onClick={() => jump(index)}>{name}</button>)}
     </nav>}
     <div className="menu-scroll" ref={list} role="region" aria-label="店内菜单">
-      {groups.map(([name, items]) => <section key={name}>
-        <h2>{grouped ? name : '菜单'}<small>{items.length} 道</small></h2>
+      {groups.map(({ id, name, items }) => <section key={id}>
+        <h2>
+          {grouped || id === 'search' ? name : '菜单'}
+          {id === 'search' && <span className="menu-search-term">{searchTerm}</span>}
+          <small>{items.length} 道</small>
+        </h2>
         {items.map(dish => <article key={dish.id} className="detail-dish" data-selected-dish={initialDish === dish.id || undefined}>
           <FoodImage src={dish.image} name={dish.name} />
           <div className="detail-dish-copy">
@@ -549,7 +565,6 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
                   <h3>{shop.name}<ChevronRight size={16} /></h3>
                   <div className="merchant-tags">
                     {shop.tags.map(tag => <span key={tag}>{tag}</span>)}
-                    <span className="merchant-category">{shop.category}</span>
                   </div>
                 </div>
                 <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '时间未知' : `${shop.eta}分钟`}</span></div>
@@ -578,7 +593,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
           <button ref={cartButton} className="menu-cart" aria-label={cartLabel} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={17} />{selected.length > 0 && <b>{selected.length}</b>}<span>{currentGroup?.name ?? '候选'}</span></button>
         </div>
         <header className="detail-shop-header"><FoodImage src={detail.image} name={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '时间未知' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
-        <ShopMenu dishes={detail.dishes} initialDish={initialDish.current} renderAction={dish => addButton(detail, dish)} renderNote={groupNote} />
+        <ShopMenu dishes={detail.dishes} searchTerm={query.trim()}
+          searchMatchIds={activeTab === 'home' && query.trim() ? detail.matchedDishIds : undefined}
+          initialDish={initialDish.current} renderAction={dish => addButton(detail, dish)} renderNote={groupNote} />
       </div>
     </div>}
 

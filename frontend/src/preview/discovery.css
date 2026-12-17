@@ -147,6 +147,7 @@
 .menu-rail button:focus-visible { outline-offset: -2px; }
 .menu-scroll h2 { display: flex; align-items: baseline; gap: 8px; position: sticky; top: var(--detail-bar); z-index: 1; background: var(--surface); font-size: 15px; padding-block: 8px 4px; }
 .menu-scroll h2 small { font-size: 11px; color: var(--ink-muted); font-weight: 400; }
+.menu-search-term { min-width: 0; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); color: var(--ink-soft); font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-dish { display: flex; align-items: center; gap: 12px; padding-block: 10px; scroll-margin-top: 36px; }
 .detail-dish + .detail-dish { border-top: 1px solid var(--line-soft); }
 .detail-dish > .food-photo { width: 80px; height: 76px; flex-shrink: 0; border-radius: 8px; }
@@ -264,7 +265,6 @@
   .shop-sort-trigger { padding-inline: 4px; background: transparent; border: 0; font-size: 13px; }
   .shops-section { padding-inline: 0; }
   .merchant-top { margin-bottom: 12px; }
-  .merchant-heading .merchant-category { order: -1; }
   .merchant-heading .merchant-tags { gap: 4px; }
   .merchant-heading .merchant-tags > span { padding: 2px 5px; font-size: 11px; }
   .merchant-tags { margin-block: 10px; }

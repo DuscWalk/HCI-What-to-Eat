@@ -18,7 +18,8 @@ it('uses server search and sorting and displays the server total price and UUIDs
   const fetch = vi.fn().mockResolvedValue(Response.json({ data: { items: [{ shop: data.shop, dishes: [data.dish] }], total: 1 } }));
   vi.stubGlobal('fetch', fetch);
   const shops = await fetchDiscovery({ query: ' 炒饭 ', category: '家常炒菜', sort: '距离最近' });
-  expect(shops[0]).toMatchObject({ id: 'database-shop', rating: 4.9, sales: 200, dishes: [{ id: 'database-dish', offerId: 'offer-1', price: 22.9, sales: 55 }] });
+  expect(shops[0]).toMatchObject({ id: 'database-shop', tags: ['家常炒菜'], rating: 4.9, sales: 200,
+    dishes: [{ id: 'database-dish', offerId: 'offer-1', price: 22.9, sales: 55 }] });
   const url = new URL(fetch.mock.calls[0]![0], 'http://local');
   expect(url.pathname).toBe('/api/v1/discovery');
   expect(Object.fromEntries(url.searchParams)).toMatchObject({ q: '炒饭', category: '家常炒菜', sort: 'DISTANCE' });
@@ -26,11 +27,12 @@ it('uses server search and sorting and displays the server total price and UUIDs
 it('keeps unknown metrics and unusable prices null instead of inventing values', async () => {
   const data = row();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ data: { items: [{
-    shop: { ...data.shop, distanceMeters: null, platformListings: [] },
+    shop: { ...data.shop, category: null, distanceMeters: null, platformListings: [] },
     dishes: [{ ...data.dish, shop: { ...data.shop, platformListings: [] }, offers: [], lowestComparableOfferId: null }],
   }], total: 1 } })));
   const shops = await fetchDiscovery({ query: '', category: '全部美食', sort: '综合推荐' });
-  expect(shops[0]).toMatchObject({ rating: null, sales: null, eta: null, distance: null, dishes: [{ price: null, offerId: null, sales: null }] });
+  expect(shops[0]).toMatchObject({ tags: [], rating: null, sales: null, eta: null, distance: null,
+    dishes: [{ price: null, offerId: null, sales: null }] });
 });
 
 it('shares one refresh seed across home pages and sends a fresh seed on reload', async () => {
