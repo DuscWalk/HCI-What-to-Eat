@@ -21,6 +21,7 @@ import {
 import { requestMessage } from '../requestMessage';
 import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
+import { useTransientError } from '../components/useTransientError';
 import { TagInput } from '../components/TagInput';
 import { TasteDonut } from '../components/TasteDonut';
 import { Toast, useToast, type ToastTone } from '../components/Toast';
@@ -198,7 +199,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
       {!consents.taste && (
         <div className="consent-hint">
           <Lock size={14} aria-hidden="true" />
-          <p>推荐暂不使用你的口味偏好</p>
+          <p>口味偏好暂未用于推荐</p>
           <button
             className="button button-ghost button-small"
             type="button"
@@ -281,10 +282,10 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
         </ul>
         <TagInput
           label="添加口味"
-          placeholder="调节更多口味，例如 麻辣"
+          placeholder="输入口味，例如：麻辣"
           isTaken={(tag) => tastes.includes(tag)}
           fullMessage={Object.keys(normalizeWeights(preferences.tasteWeights)).length >= MAX_TAGS
-            ? `最多调节 ${MAX_TAGS} 个口味，请先把一个调回默认或移除。` : null}
+            ? `最多可设置 ${MAX_TAGS} 种口味，请先移除一种或恢复默认值。` : null}
           onAdd={(tag) => save({ preferences: { tasteWeights: { ...preferences.tasteWeights, [tag]: NEW_TASTE_WEIGHT } } })}
         />
       </div>
@@ -300,18 +301,18 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
       <div className="toggle-list">
         <SettingToggle
           title="口味偏好"
-          description={consents.taste ? '推荐按上面的口味偏好排序' : '不参与推荐'}
+          description={consents.taste ? '优先推荐符合口味偏好的菜品' : '暂未用于推荐'}
           checked={consents.taste}
           icon={<Utensils size={16} />}
           onChange={(taste) => { void save({ consents: { taste } }); }}
         />
         <SettingToggle
           title="历史记录"
-          description={consents.history ? '常点店铺优先推荐' : '不参与推荐'}
+          description={consents.history ? '常点店铺优先推荐' : '暂未用于推荐'}
           checked={consents.history}
           icon={<History size={16} />}
           extra={onOpenRecords && (
-            <button className="text-link" type="button" onClick={onOpenRecords}>去记录页修正</button>
+            <button className="text-link" type="button" onClick={onOpenRecords}>管理历史记录</button>
           )}
           onChange={(history) => { void save({ consents: { history } }); }}
         />
@@ -325,7 +326,7 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
       </div>
       <p className="privacy-note">
         <Info size={15} aria-hidden="true" />
-        <span>关闭不会删除数据</span>
+        <span>关闭授权后，已有数据仍将保留</span>
       </p>
     </SettingsCard>
   );
@@ -340,7 +341,7 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
   const { settings } = data;
   const [open, setOpen] = useState(false);
   const [secondsDraft, setSecondsDraft] = useState<string | null>(null);
-  const [secondsError, setSecondsError] = useState('');
+  const [secondsError, setSecondsError] = useTransientError();
   const headingId = useId();
   const bodyId = useId();
   const secondsId = useId();
@@ -364,7 +365,7 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
     const value = Number(draft);
     if (!/^\d+$/.test(draft) || value < 1 || value > 60) {
       dismiss();
-      setSecondsError('请输入 1 到 60 之间的整数。');
+      setSecondsError('请输入 1–60 之间的整数');
       return;
     }
     if (await changePopup(value * 60)) onDurationSaved();
@@ -390,7 +391,7 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
         <div className="card-body more-body" id={bodyId}>
           <div className="control-block">
             <div className="control-title">
-              <h3>首页“帮我选”气泡提醒</h3>
+              <h3>“帮我选”提醒时间</h3>
               {popupSeconds !== null && !isPreset && (
                 <span className="control-value">
                   {popupSeconds % 60 === 0 ? `${popupSeconds / 60} 分钟` : `${popupSeconds} 秒`}
@@ -443,11 +444,11 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
           <div className="control-block">
             <div className="setting-row">
               <div className="setting-copy">
-                <h3 className="setting-title">每组候选上限</h3>
-                <p className="setting-desc">降低上限不会删除已有候选</p>
+                <h3 className="setting-title">每组菜品上限</h3>
+                <p className="setting-desc">调低上限不影响已添加的菜品</p>
               </div>
               <Stepper
-                label="每组候选上限"
+                label="每组菜品上限"
                 value={settings.candidateLimit}
                 min={1}
                 max={20}
@@ -459,11 +460,11 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
           <div className="control-block">
             <div className="setting-row">
               <div className="setting-copy">
-                <h3 className="setting-title">分组上限</h3>
-                <p className="setting-desc">降低上限不会删除已有分组</p>
+                <h3 className="setting-title">分组数量上限</h3>
+                <p className="setting-desc">调低上限不影响已有分组</p>
               </div>
               <Stepper
-                label="分组上限"
+                label="分组数量上限"
                 value={settings.groupLimit}
                 min={1}
                 max={GROUP_LIMIT_MAX}
@@ -474,7 +475,7 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
 
           <div className="control-block">
             <SettingToggle
-              title="显示随机挑选按钮"
+              title="显示“随机选一组”按钮"
               checked={settings.showRandom}
               onChange={(showRandom) => { void save({ settings: { showRandom } }); }}
             />

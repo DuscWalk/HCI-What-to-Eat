@@ -78,7 +78,7 @@ export function TasteDonut({ tastes, presets }: { tastes: TasteShare[]; presets:
           </g>
         </svg>
         <figcaption className="taste-donut-center" aria-hidden="true">
-          {total === 0 ? <span>都调低了</span>
+          {total === 0 ? <span>均为最低</span>
             : balanced ? <><span>口味</span><b>均衡</b></>
               : <><span>{top!.name}</span><b>{percent(top!.weight, total)}%</b></>}
         </figcaption>

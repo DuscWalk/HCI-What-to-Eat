@@ -179,6 +179,21 @@
 @media (max-width: 360px) {
   .recommend-conditions legend { float: none; line-height: 20px; }
 }
+.limit-options { gap: 1px; }
+.limit-options button { flex: 1 0 auto; }
+.limit-options input {
+  flex: 0 1 62px;
+  min-width: 0;
+  padding: 0 2px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: center;
+  font-size: 16px;
+}
+.limit-options input::placeholder { font-size: 12px; color: var(--ink-muted); }
+.limit-options input:is(:focus, [data-selected="true"]) { border-color: var(--brand-strong); color: var(--brand-deep); }
 .condition-options button[aria-pressed="true"] { background: var(--surface); color: var(--brand-deep); box-shadow: 0 1px 4px #1d1d1f14; font-weight: 600; }
 .recommend-conditions .recommend-submit { width: 100%; min-height: 38px; margin-top: 2px; }
 .recommend-results { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 10px 12px 0; }
@@ -287,6 +302,6 @@
   .discovery-brand { font-size: 14px; gap: 4px; }
   .discovery-brand svg { width: 30px; }
   .discovery-search { padding-inline: 8px; }
-  .discovery-search input { font-size: 12px; }
+  .discovery-search input::placeholder { font-size: 12px; }
   .merchant-metrics { font-size: 11px; gap: 4px 8px; }
 }

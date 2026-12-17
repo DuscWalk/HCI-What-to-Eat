@@ -52,7 +52,7 @@ function expectPatches(fetch: ReturnType<typeof mockSettings>, ...patches: Setti
 
 const button = (name: string) => screen.getByRole('button', { name });
 const toggle = (name: string) => screen.getByRole('switch', { name });
-const currentLimit = () => screen.getByLabelText('当前每组候选上限');
+const currentLimit = () => screen.getByLabelText('当前每组菜品上限');
 const customMinutes = () => screen.getByRole('textbox', { name: '自定义时长' });
 const region = (name: string) => within(screen.getByRole('region', { name }));
 const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
@@ -89,17 +89,17 @@ describe('SettingsPage', () => {
     expect(toggle('口味偏好')).not.toBeChecked();
     expect(toggle('历史记录')).not.toBeChecked();
     expect(toggle('健康目标')).not.toBeChecked();
-    expect(consentDesc('口味偏好')).toHaveTextContent('不参与推荐');
-    expect(consentDesc('历史记录')).toHaveTextContent('不参与推荐');
+    expect(consentDesc('口味偏好')).toHaveTextContent('暂未用于推荐');
+    expect(consentDesc('历史记录')).toHaveTextContent('暂未用于推荐');
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
 
     expect(moreToggle()).toHaveAttribute('aria-expanded', 'false');
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
-    expect(screen.queryByRole('switch', { name: '显示随机挑选按钮' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: '显示“随机选一组”按钮' })).not.toBeInTheDocument();
     fireEvent.click(moreToggle());
     expect(button('不提醒')).toHaveAttribute('aria-pressed', 'true');
     expect(currentLimit()).toHaveTextContent('5');
-    expect(toggle('显示随机挑选按钮')).toBeChecked();
+    expect(toggle('显示“随机选一组”按钮')).toBeChecked();
     expect(customMinutes()).toHaveAccessibleDescription('1–60 分钟');
     expect(screen.queryByRole('group', { name: '每次推荐店数' })).not.toBeInTheDocument();
   });
@@ -271,7 +271,7 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(withPrefs({ tasteWeights }));
     const input = screen.getByRole('textbox', { name: '添加口味' });
     for (const [value, message] of [
-      ['   ', '请输入内容'], ['长'.repeat(33), '最多 32 个字符'], [' 香辣 ', '已经在列表里'], ['口味3', '已经在列表里'], ['新口味', '最多调节 20 个口味'],
+      ['   ', '请输入口味名称'], ['长'.repeat(33), '不能超过 32 个字符'], [' 香辣 ', '该口味已添加'], ['口味3', '该口味已添加'], ['新口味', '最多可设置 20 种口味'],
     ]) {
       fireEvent.change(input, { target: { value } });
       fireEvent.click(button('添加口味'));
@@ -279,6 +279,29 @@ describe('SettingsPage', () => {
       expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
     }
     expectPatches(fetch);
+  });
+
+  it('clears idle validation messages, restarting the timeout for repeated errors without losing input', async () => {
+    const fetch = await openSettings(undefined, { more: true });
+    vi.useFakeTimers();
+    try {
+      const taste = screen.getByRole('textbox', { name: '添加口味' });
+      fireEvent.click(button('添加口味'));
+      fireEvent.change(customMinutes(), { target: { value: '61' } });
+      fireEvent.click(button('保存'));
+      act(() => { vi.advanceTimersByTime(2500); });
+      fireEvent.click(button('添加口味'));
+      act(() => { vi.advanceTimersByTime(1600); });
+      expect(screen.getByRole('alert')).toHaveTextContent('请输入口味名称');
+      expect(customMinutes()).toHaveAttribute('aria-invalid', 'false');
+      expect(customMinutes()).toHaveValue('61');
+      act(() => { vi.advanceTimersByTime(2500); });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(taste).toHaveAttribute('aria-invalid', 'false');
+      expectPatches(fetch);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('PATCHes both preset and custom popup values including null', async () => {
@@ -322,7 +345,7 @@ describe('SettingsPage', () => {
     fireEvent.change(customMinutes(), { target: { value: '61' } });
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
     fireEvent.click(button('保存'));
-    expect(screen.getByRole('alert')).toHaveTextContent('1 到 60 之间的整数');
+    expect(screen.getByRole('alert')).toHaveTextContent('1–60 之间的整数');
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
   });
 
@@ -347,7 +370,7 @@ describe('SettingsPage', () => {
     for (const minutes of ['', '0', '61', '1.5']) {
       fireEvent.change(customMinutes(), { target: { value: minutes } });
       fireEvent.click(button('保存'));
-      expect(screen.getByRole('alert')).toHaveTextContent('1 到 60 之间的整数');
+      expect(screen.getByRole('alert')).toHaveTextContent('1–60 之间的整数');
     }
     expectPatches(fetch);
     for (const minutes of ['1', '60']) {
@@ -369,9 +392,9 @@ describe('SettingsPage', () => {
   it.each([1, 20])('bounds the candidate stepper at %d and PATCHes the exact limit leaf', async (limit) => {
     const fetch = await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, candidateLimit: limit } },
       { more: true });
-    const lower = button('减少每组候选上限');
-    const higher = button('增加每组候选上限');
-    expect(screen.getByText('降低上限不会删除已有候选')).toBeVisible();
+    const lower = button('减少每组菜品上限');
+    const higher = button('增加每组菜品上限');
+    expect(screen.getByText('调低上限不影响已添加的菜品')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 19;
     fireEvent.click(limit === 1 ? higher : lower);
@@ -382,21 +405,21 @@ describe('SettingsPage', () => {
   it.each([1, 10])('bounds the group stepper at %d and PATCHes groupLimit', async (limit) => {
     const fetch = await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, groupLimit: limit } },
       { more: true });
-    const lower = button('减少分组上限');
-    const higher = button('增加分组上限');
-    expect(screen.getByText('降低上限不会删除已有分组')).toBeVisible();
+    const lower = button('减少分组数量上限');
+    const higher = button('增加分组数量上限');
+    expect(screen.getByText('调低上限不影响已有分组')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 9;
     fireEvent.click(limit === 1 ? higher : lower);
-    await waitFor(() => expect(screen.getByLabelText('当前分组上限')).toHaveTextContent(String(next)));
+    await waitFor(() => expect(screen.getByLabelText('当前分组数量上限')).toHaveTextContent(String(next)));
     expectPatches(fetch, { settings: { groupLimit: next } });
   });
 
   it('PATCHes the random switch and each consent as separate Boolean leaves', async () => {
     const fetch = await openSettings(undefined, { more: true });
     const history = consentDesc('历史记录');
-    expect(history).toHaveTextContent('不参与推荐');
-    for (const name of ['显示随机挑选按钮', '历史记录', '口味偏好', '健康目标']) {
+    expect(history).toHaveTextContent('暂未用于推荐');
+    for (const name of ['显示“随机选一组”按钮', '历史记录', '口味偏好', '健康目标']) {
       const input = toggle(name);
       const previous = (input as HTMLInputElement).checked;
       fireEvent.click(input);
@@ -420,7 +443,7 @@ describe('SettingsPage', () => {
     expect(button('20 分钟')).toBeDisabled();
     expect(slider('清淡')).toBeDisabled();
     fireEvent.click(button('20 分钟'));
-    fireEvent.click(button('增加每组候选上限'));
+    fireEvent.click(button('增加每组菜品上限'));
     expectPatches(fetch, { settings: { autoPopupAfterSeconds: 300 } });
 
     await act(async () => finish(Response.json({ data: {
@@ -469,15 +492,15 @@ describe('SettingsPage', () => {
     const sources = region('数据授权');
     expect(sources.getAllByRole('switch')).toHaveLength(3);
     expect(sources.queryByRole('textbox')).not.toBeInTheDocument();
-    expect(sources.getByText('暂未用于推荐')).toBeVisible();
-    expect(sources.getByText('关闭不会删除数据')).toBeVisible();
+    expect(consentDesc('健康目标')).toHaveTextContent('暂未用于推荐');
+    expect(sources.getByText('关闭授权后，已有数据仍将保留')).toBeVisible();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: '去记录页修正' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '管理历史记录' })).not.toBeInTheDocument();
 
     fireEvent.click(moreToggle());
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好分布', '口味偏好调节', '首页“帮我选”气泡提醒', '每组候选上限', '分组上限']);
-    expect(toggle('显示随机挑选按钮')).toBeVisible();
+      .toEqual(['口味偏好分布', '口味偏好调节', '“帮我选”提醒时间', '每组菜品上限', '分组数量上限']);
+    expect(toggle('显示“随机选一组”按钮')).toBeVisible();
     expect(screen.queryByText(/候选保留|规则暂未配置|清空/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /清空/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -489,28 +512,28 @@ describe('SettingsPage', () => {
     mockSettings();
     const onOpenRecords = vi.fn();
     render(<SettingsPage onOpenRecords={onOpenRecords} />);
-    fireEvent.click(await screen.findByRole('button', { name: '去记录页修正' }));
+    fireEvent.click(await screen.findByRole('button', { name: '管理历史记录' }));
     expect(onOpenRecords).toHaveBeenCalledOnce();
   });
 
   it('points out unauthorized tastes beside the sliders and grants taste consent with one PATCH', async () => {
     const fetch = await openSettings(withPrefs({ tasteWeights: { 清淡: 100 } }));
     const tastes = region('口味偏好');
-    expect(tastes.getByText('推荐暂不使用你的口味偏好')).toBeVisible();
+    expect(tastes.getByText('口味偏好暂未用于推荐')).toBeVisible();
 
     fireEvent.click(tastes.getByRole('button', { name: '开启授权' }));
     await waitFor(() => expect(toggle('口味偏好')).toBeChecked());
-    expect(tastes.queryByText('推荐暂不使用你的口味偏好')).not.toBeInTheDocument();
-    expect(consentDesc('口味偏好')).toHaveTextContent('推荐按上面的口味偏好排序');
+    expect(tastes.queryByText('口味偏好暂未用于推荐')).not.toBeInTheDocument();
+    expect(consentDesc('口味偏好')).toHaveTextContent('优先推荐符合口味偏好的菜品');
     expectPatches(fetch, { consents: { taste: true } });
   });
 
   it('hides the consent hint while taste consent is on and shows it again after turning it off', async () => {
     const fetch = await openSettings(withPrefs({}, { taste: true }));
-    expect(screen.queryByText('推荐暂不使用你的口味偏好')).not.toBeInTheDocument();
+    expect(screen.queryByText('口味偏好暂未用于推荐')).not.toBeInTheDocument();
 
     fireEvent.click(toggle('口味偏好'));
-    expect(await screen.findByText('推荐暂不使用你的口味偏好')).toBeVisible();
+    expect(await screen.findByText('口味偏好暂未用于推荐')).toBeVisible();
     expectPatches(fetch, { consents: { taste: false } });
   });
 });

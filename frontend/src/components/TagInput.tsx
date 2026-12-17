@@ -1,5 +1,6 @@
 import { Plus, TriangleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
+import { useTransientError } from './useTransientError';
 
 /** One-line input that adds a single tag; validation happens before any request. */
 export function TagInput({
@@ -20,13 +21,13 @@ export function TagInput({
   const id = useId();
   const errorId = `${id}-error`;
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useTransientError();
 
   function submit() {
     const tag = draft.trim();
-    const problem = !tag ? '请输入内容。'
-      : tag.length > 32 ? '每项最多 32 个字符。'
-        : isTaken(tag) ? '已经在列表里了。'
+    const problem = !tag ? '请输入口味名称'
+      : tag.length > 32 ? '口味名称不能超过 32 个字符'
+        : isTaken(tag) ? '该口味已添加'
           : fullMessage;
     if (problem) {
       setError(problem);

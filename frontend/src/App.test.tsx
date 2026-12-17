@@ -13,7 +13,7 @@ it('retries bootstrap and switches between settings and real records', async () 
   vi.stubGlobal('fetch', fetch);
   render(<StrictMode><App /></StrictMode>);
 
-  expect(await screen.findByRole('heading', { name: '连不上服务' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '服务连接失败' })).toBeVisible();
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls[0][0]).toBe('/api/v1/session');
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
@@ -30,7 +30,7 @@ it('retries bootstrap and switches between settings and real records', async () 
   expect(screen.queryByText('模块 C · 记录与记忆')).not.toBeInTheDocument();
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));
   expect(screen.getByRole('heading', { name: '口味偏好' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '去记录页修正' }));
+  fireEvent.click(screen.getByRole('button', { name: '管理历史记录' }));
   expect(nav.getByRole('button', { name: '记录' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));
   expect(fetch.mock.calls.some(([path]) => String(path).includes('/api/v1/records/shops'))).toBe(true);

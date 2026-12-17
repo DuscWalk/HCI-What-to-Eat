@@ -5,6 +5,7 @@ import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDi
 import { MainNavigation, type TabId } from '../components/MainNavigation';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
+import { LimitFilter } from './LimitFilter';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
@@ -465,14 +466,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   function openRecordedShop(shopId: string) {
     const shop = visible.find(item => item.id === shopId);
     if (shop) openDetail(shop);
-    else notify('error', homeData.status === 'loading' ? '正在加载菜单，请稍后再试' : homeData.error || '这家店暂不可用');
+    else notify('error', homeData.status === 'loading' ? '正在加载菜单，请稍后再试' : homeData.error || '暂未找到该店铺');
   }
   useEffect(() => {
     const shopId = new URLSearchParams(window.location.search).get('shopId');
     if (!shopId || homeData.status !== 'ready') return;
     const shop = homeData.data?.find(shop => shop.id === shopId);
     if (shop) openDetail(shop);
-    else notify('error', '这家店暂不可用');
+    else notify('error', '暂未找到该店铺');
     window.history.replaceState(null, '', window.location.pathname);
   }, [homeData.status, homeData.data]);
   const recommendationData = useRemoteData(JSON.stringify([conditions, batchIndex]), helpOpen,
@@ -541,15 +542,15 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
                     <span className="merchant-category">{shop.category}</span>
                   </div>
                 </div>
-                <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '时间未知' : `${shop.eta}分钟`}</span></div>
+                <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</span></div>
               </div>
             </button>
           </div>
           <div className="merchant-dishes">{previewDishes(shop, query).map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
         </article>)}</div>
         {homeData.status === 'loading' && <div className="discovery-empty" role="status">正在加载商家…</div>}
-        {homeData.status === 'error' && <div className="discovery-empty"><h3>商家暂时加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重试加载</button></div>}
-        {homeData.status === 'ready' && !visible.length && <div className="discovery-empty"><Search size={32} /><h3>没有找到相关商家</h3><p>换个关键词或分类试试。</p><button className="discovery-primary" onClick={() => { setQuery(''); setCategory('全部美食'); }}>查看全部商家</button></div>}
+        {homeData.status === 'error' && <div className="discovery-empty"><h3>商家列表加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重新加载</button></div>}
+        {homeData.status === 'ready' && !visible.length && <div className="discovery-empty"><Search size={32} /><h3>暂无相关商家</h3><button className="discovery-primary" onClick={() => { setQuery(''); setCategory('全部美食'); }}>查看全部商家</button></div>}
       </section>
     </main>
     </div>
@@ -566,7 +567,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
         <div className="detail-toolbar"><button className="detail-back" onClick={() => { setCartOpen(false); setDetail(null); }}><ChevronLeft size={19} />{activeTab === 'records' ? '返回记录' : '返回首页'}</button>
           <button ref={cartButton} className="menu-cart" aria-label={cartLabel} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={17} />{selected.length > 0 && <b>{selected.length}</b>}<span>{currentGroup?.name ?? '候选'}</span></button>
         </div>
-        <header className="detail-shop-header"><FoodImage src={detail.image} name={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '时间未知' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
+        <header className="detail-shop-header"><FoodImage src={detail.image} name={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '暂无配送时间' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
         <ShopMenu dishes={detail.dishes} initialDish={initialDish.current} renderAction={dish => addButton(detail, dish)} renderNote={groupNote} />
       </div>
     </div>}
@@ -582,9 +583,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       <GroupTabs groups={groups} current={currentGroup?.id} counts={groupCounts} onSelect={chooseGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={candidateBusy} />
       <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>本组暂无菜品</h3><p>点击菜品旁的“+”即可添加</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
         <FoodImage src={dish.image} name={dish.name} />
-        <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small>{addButton(shop, dish)}</div></div>
+        <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small>{addButton(shop, dish)}</div></div>
       </article></SwipeToDelete>)}</div>
-      <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={() => setConfirmClear(true)}>清空本组</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
+      <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店铺</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={() => setConfirmClear(true)}>清空本组</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>前往候选页</button></footer>
     </aside>}
 
     <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer${helpOpen ? ' is-open' : helpVisible ? ' is-closing' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
@@ -593,14 +594,26 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
           <ShoppingBag size={17} /><span>{currentGroup?.name ?? '候选'}</span>
         </button>
       </header>
-        <section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-label={value ? value + "分钟内" : "不限"} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟` : '不限'}</button>)}</div></fieldset><fieldset><legend>口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
+        <section className="recommend-conditions" aria-label="本次条件">
+          <LimitFilter kind="budget" value={budget} onChange={budget => updateConditions({ budget })} onError={message => notify('error', message)} />
+          <LimitFilter kind="eta" value={eta} onChange={eta => updateConditions({ eta })} onError={message => notify('error', message)} />
+          <fieldset>
+            <legend>口味</legend>
+            <div className="condition-options">
+              {['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map(value => (
+                <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>
+              ))}
+            </div>
+          </fieldset>
+          <button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button>
+        </section>
         <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
-          <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '没有符合条件的菜'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
+          <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐加载失败' : result.length ? '推荐菜品' : '暂无符合条件的菜品'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
           <div className="recommend-scroll">
-            {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重试推荐</button></div>}
-            {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>放宽预算、送达时间或口味再试试。</p></div>}
-            {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p>{groupNote(dish)}<small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish)}</article>)}
-            {result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已看完符合条件的菜品</p>}
+            {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
+            {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>请尝试调整筛选条件</p></div>}
+            {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p>{groupNote(dish)}<small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish)}</article>)}
+            {result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已展示全部推荐菜品</p>}
           </div>
         </section>
         <footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>
@@ -609,11 +622,11 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     <div className="nav-fade" aria-hidden="true" />
     <MainNavigation active={activeTab} onSelect={selectTab} className="discovery-nav" />
     {confirmClear && currentGroup && <CandidateDialog title={`清空「${currentGroup.name}」？`} onClose={() => setConfirmClear(false)}>
-      <p>这组里的菜会全部移出，分组保留。</p>
+      <p>移除本组全部菜品；分组将保留。</p>
       <div className="app-dialog-actions"><button className="button button-ghost" onClick={() => setConfirmClear(false)}>取消</button>
         <button className="b-danger button button-danger" disabled={candidateBusy} onClick={() => { setConfirmClear(false); clearGroup(); }}>确认清空</button></div>
     </CandidateDialog>}
-    {replacement && <CandidateDialog title={`${currentGroup?.name ?? '这组'}已满`} onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>选择一个移出，加入「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend>替换哪个候选？</legend>{candidateRows.filter(row => row.groupId === currentGroup?.id).map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id, currentGroup?.id); setReplacement(null); })}>替换所选候选</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>暂不添加</button></CandidateDialog>}
+    {replacement && <CandidateDialog title={`${currentGroup?.name ?? '当前分组'}已满`} onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>请选择一道菜品，替换为「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend className="sr-only">选择要移除的菜品</legend>{candidateRows.filter(row => row.groupId === currentGroup?.id).map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id, currentGroup?.id); setReplacement(null); })}>确认替换</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>取消</button></CandidateDialog>}
     <Toast key={toast?.id ?? 0} toast={toast} onDismiss={dismiss} className="discovery-toast" />
   </div>;
 }

@@ -13,9 +13,9 @@
 .group-tab--add:disabled { opacity: .45; }
 
 .b-group-panel { padding: 4px 16px 16px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); background: var(--surface); }
-.b-group-manage { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 10px; padding-block: 14px; border-bottom: 1px solid var(--line); }
+.b-group-manage { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding-block: 14px; border-bottom: 1px solid var(--line); }
 .b-group-manage label { display: grid; gap: 6px; color: var(--ink-soft); font-size: 13px; }
-.b-group-manage input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-md); font: inherit; }
+.b-group-manage input { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-md); font: inherit; }
 .b-group-manage-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 .b-group-manage-actions button { min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-strong); }
 .b-group-manage-actions button:disabled { opacity: .45; }
