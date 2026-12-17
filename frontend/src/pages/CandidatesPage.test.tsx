@@ -210,7 +210,7 @@ it('keeps a dish whose removal failed, and renames and deletes the group from �
   fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), { target: { value: ' 宵夜 ' } });
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByRole('button', { name: '宵夜，0道菜' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '删除这组' }));
+  fireEvent.click(screen.getByRole('button', { name: '删除本组' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: '删除「宵夜」？' })).getByRole('button', { name: '确认删除' }));
   expect(await screen.findByRole('button', { name: '分组1，0道菜' })).toBeVisible();
   expect(calls).toContainEqual({ method: 'PATCH', url: '/api/v1/candidate-groups/g1', body: { name: '宵夜' } });
