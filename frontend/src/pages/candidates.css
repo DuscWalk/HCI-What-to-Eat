@@ -82,3 +82,7 @@
   .b-offer { padding: 10px; }
   .group-tab { padding-inline: 12px; font-size: 13px; }
 }
+
+/* 右上角：撤销箭头在“管理”左边。 */
+.b-page .page-heading-actions { display: flex; gap: 8px; }
+.b-undo { width: var(--control-height); padding: 0; }

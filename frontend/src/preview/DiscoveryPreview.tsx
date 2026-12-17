@@ -17,6 +17,8 @@ import { CandidateDialog, CandidatesPage } from '../pages/CandidatesPage';
 import { RecordsPage } from '../features/records/RecordsPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { Toast, useToast } from '../components/Toast';
+import { UndoButton } from '../components/UndoButton';
+import { forgetGroupRemovals, forgetRemoval, lastRemoval, recordRemoval, restoreRemoval, useRemovals, type Removal } from '../candidateUndo';
 
 type DishPick = { shop: PreviewShop; dish: PreviewDish };
 type Selection = DishPick & { groupId: string; quantity: number };
@@ -175,6 +177,10 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const [candidateRows, setCandidateRows] = useState<Candidate[]>([]);
   const [replacement, setReplacement] = useState<DishPick | null>(null);
   const [replaceFrom, setReplaceFrom] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const removals = useRemovals();
+  // 未连服务器时，撤销靠这里记下的原条目和位置放回去。
+  const localRemoved = useRef(new Map<string, { item: Selection; index: number }>());
   const [candidateBusy, setCandidateBusy] = useState(false);
   const candidateLock = useRef(false);
   const { toast, notify, dismiss } = useToast();
@@ -302,14 +308,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }, [activeTab, autoPopupSeconds]);
   useEffect(() => {
     // Wait until shop details, the candidate panel and the replacement dialog are closed.
-    if (!autoPopupDue || detail || cartOpen || replacement) return;
+    if (!autoPopupDue || detail || cartOpen || replacement || confirmClear) return;
     setAutoPopupDue(false);
     if (autoPopupUsed.current) return;
     autoPopupUsed.current = true;
     autoOpening.current = true;
     setSortOpen(false);
     setHelpOpen(true);
-  }, [autoPopupDue, detail, cartOpen, replacement]);
+  }, [autoPopupDue, detail, cartOpen, replacement, confirmClear]);
   useEffect(() => {
     // Opening the drawer once, by hand or automatically, ends automatic popups for this visit.
     if (helpOpen) autoPopupUsed.current = true;
@@ -347,8 +353,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   function clearGroup() {
     const group = currentGroup;
     if (!group) return;
-    if (connectedCandidates) { void mutateCandidates(() => clearCandidateGroup(group.id)); return; }
+    if (connectedCandidates) { void mutateCandidates(async () => { await clearCandidateGroup(group.id); forgetGroupRemovals(group.id); }); return; }
     setPicks(previous => previous.filter(item => item.groupId !== group.id));
+    forgetGroupRemovals(group.id);
   }
   function createGroup() {
     if (connectedCandidates) {
@@ -364,14 +371,27 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   function remove(dishId: string) {
     const group = currentGroup;
     if (!group) return;
+    const index = picks.findIndex(item => item.groupId === group.id && item.dish.id === dishId);
+    const removal = { groupId: group.id, dishId, name: picks[index]?.dish.name ?? '' };
     if (connectedCandidates) {
       void mutateCandidates(async () => {
         await quantities.settle(pickKey(group.id, dishId));
         await removeCandidate(dishId, group.id);
+        recordRemoval(removal);
       });
       return;
     }
+    if (index >= 0) localRemoved.current.set(pickKey(group.id, dishId), { item: picks[index]!, index });
     setPicks(previous => previous.filter(item => item.groupId !== group.id || item.dish.id !== dishId));
+    recordRemoval(removal);
+  }
+  function undoRemoval(removal: Removal) {
+    if (connectedCandidates) { void mutateCandidates(() => restoreRemoval(removal)); return; }
+    const key = pickKey(removal.groupId, removal.dishId);
+    const saved = localRemoved.current.get(key);
+    localRemoved.current.delete(key);
+    forgetRemoval(removal);
+    if (saved) setPicks(previous => [...previous.slice(0, saved.index), saved.item, ...previous.slice(saved.index)]);
   }
   function quantityOf(dish: PreviewDish) {
     return selected.find(item => item.dish.id === dish.id)?.quantity ?? 0;
@@ -516,13 +536,16 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     {activeTab === 'home' && !detail && <button ref={helperButton} className={`help-fab ${helpOpen ? 'help-fab--hidden' : ''}`} aria-label="打开帮我选" aria-haspopup="dialog" aria-expanded={helpOpen} aria-controls="recommend-drawer" onClick={() => { setCartOpen(false); setSortOpen(false); setHelpOpen(true); }}><Sparkles size={19} /><div>帮我选</div></button>}
 
     {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车">
-      <header><h2>我的候选</h2><button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button></header>
+      <header><h2>我的候选</h2><div className="candidate-panel-actions">
+        <UndoButton className="discovery-icon" removal={lastRemoval(removals, currentGroup?.id, dishId => selected.some(item => item.dish.id === dishId))} disabled={candidateBusy} onUndo={undoRemoval} />
+        <button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button>
+      </div></header>
       <GroupTabs groups={groups} current={currentGroup?.id} counts={groupCounts} onSelect={chooseGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={candidateBusy} />
       <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>这组还没有菜</h3><p>点菜品旁的“+”，会加进{currentGroup?.name ?? '这组'}</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
         <FoodImage src={dish.image} name={dish.name} />
         <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small>{addButton(shop, dish)}</div></div>
       </article></SwipeToDelete>)}</div>
-      <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={clearGroup}>清空这组</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
+      <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={() => setConfirmClear(true)}>清空本组</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
     </aside>}
 
     <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''} ${drawerDrag !== null ? 'is-dragging' : ''}`} style={drawerDrag !== null ? { transform: `translateX(${drawerDrag}px)` } : undefined} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1} {...drawerSwipe}>
@@ -540,6 +563,11 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     </aside>
     <div className="nav-fade" aria-hidden="true" />
     <MainNavigation active={activeTab} onSelect={selectTab} className="discovery-nav" />
+    {confirmClear && currentGroup && <CandidateDialog title={`清空「${currentGroup.name}」？`} onClose={() => setConfirmClear(false)}>
+      <p>这组里的菜会全部移出，分组保留。</p>
+      <div className="app-dialog-actions"><button className="button button-ghost" onClick={() => setConfirmClear(false)}>取消</button>
+        <button className="b-danger button button-danger" disabled={candidateBusy} onClick={() => { setConfirmClear(false); clearGroup(); }}>确认清空</button></div>
+    </CandidateDialog>}
     {replacement && <CandidateDialog title={`${currentGroup?.name ?? '这组'}已满`} onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>选择一个移出，加入「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend>替换哪个候选？</legend>{candidateRows.filter(row => row.groupId === currentGroup?.id).map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id, currentGroup?.id); setReplacement(null); })}>替换所选候选</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>暂不添加</button></CandidateDialog>}
     <Toast key={toast?.id ?? 0} toast={toast} onDismiss={dismiss} className="discovery-toast" />
   </div>;

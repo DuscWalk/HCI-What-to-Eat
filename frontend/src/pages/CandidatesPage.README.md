@@ -25,7 +25,7 @@ import { CandidatesPage } from './pages/CandidatesPage';
 | `chooseCandidateOffer(dishId, chosenListingId)` | PATCH /candidates/:dishId | 选择菜品报价 ID；null 清除显式选择 |
 | `removeCandidate(dishId)` | DELETE /candidates/:dishId | 移除一道候选 |
 | `replaceCandidate(fromDishId, toDishId)` | POST /candidates/replace | 满额时原子替换 |
-| `restoreCandidate(dishId)` | POST /candidates/:dishId/restore | 恢复；当前政策未配置，不能当作已开放能力 |
+| `restoreCandidate(dishId)` | POST /candidates/:dishId/restore | 撤销用户自己的移除（右上角撤销按钮，经 `candidateUndo.ts`） |
 | `randomCandidate()` | GET /candidates/random | 返回 `{item}`；null 表示无有效候选，不写记录 |
 | `confirmSelection(input)` | POST /selections | 店铺确认；input 为 requestId、shopId、shopListingId、非空 dishIds |
 
@@ -47,7 +47,7 @@ try {
 
 ## 当前验证边界
 
-默认后端已接入 C 真实记录。确认弹窗明确勾选同店本次菜品，默认只勾点击的那道；改菜品或平台生成新 requestId，失败重试复用原标识。确认后可通过 onRecords 导航到记录页。保留/恢复能力位仍为 false。前端单元测试使用网络替身，真实闭环另见 C 集成测试和浏览器验收。
+默认后端已接入 C 真实记录。确认弹窗明确勾选同店本次菜品，默认只勾点击的那道；改菜品或平台生成新 requestId，失败重试复用原标识。确认后可通过 onRecords 导航到记录页。保留能力位仍为 false，恢复能力位自 2026-12-16 起为 true。前端单元测试使用网络替身，真实闭环另见 C 集成测试和浏览器验收。
 
 运行检查：
 

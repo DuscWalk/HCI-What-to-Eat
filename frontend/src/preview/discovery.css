@@ -83,6 +83,8 @@
 .discovery-app .nav-fade { position: fixed; z-index: 35; }
 .candidate-panel { position: fixed; z-index: 70; right: max(20px, calc((100vw - var(--content-max))/2)); bottom: calc(180px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 344px; max-width: calc(100vw - 32px); max-height: min(560px, calc(100dvh - 220px)); border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-float); }
 .candidate-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; }
+.candidate-panel-actions { display: flex; gap: 2px; }
+.candidate-panel-actions .discovery-icon:disabled { opacity: .35; }
 .candidate-panel h2 { font-size: 20px; }
 .candidate-panel h2 small { margin-left: 6px; color: var(--brand-strong); font-size: 13px; }
 .discovery-icon, .remove-candidate { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--radius-sm); color: var(--ink-muted); }

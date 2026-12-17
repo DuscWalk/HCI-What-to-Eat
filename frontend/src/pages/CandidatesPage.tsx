@@ -12,6 +12,8 @@ import { PageHeader } from '../components/PageHeader';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
+import { UndoButton } from '../components/UndoButton';
+import { forgetGroupRemovals, lastRemoval, recordRemoval, restoreRemoval, useRemovals, type Removal } from '../candidateUndo';
 import { SegmentedControl } from '../components/controls';
 import { groupByShop, offerMarks, rankOffers, shopOffers, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
@@ -81,6 +83,8 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   const offers = useMemo(() => rankOffers(shopOffers(groupItems), platform, sort), [groupItems, platform, sort]);
   const marks = useMemo(() => offerMarks(offers), [offers]);
   const shops = useMemo(() => groupByShop(groupItems), [groupItems]);
+  const removals = useRemovals();
+  const undoable = lastRemoval(removals, current?.id, dishId => groupItems.some(item => item.dishId === dishId));
   const counts = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of items) map.set(item.groupId, (map.get(item.groupId) ?? 0) + 1);
@@ -127,6 +131,13 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     void action(async () => {
       await quantities.settle(itemKey(item));
       await removeCandidate(item.dishId, item.groupId);
+      recordRemoval({ groupId: item.groupId, dishId: item.dishId, name: item.dish.name });
+      await refresh();
+    });
+  }
+  function undo(removal: Removal) {
+    void action(async () => {
+      await restoreRemoval(removal);
       await refresh();
     });
   }
@@ -164,7 +175,10 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
 
   return <section className="b-page" aria-label="候选页面" aria-busy={busy}>
     <PageHeader title="我的候选" summary={current ? `${current.name} · ${groupItems.length} / ${settings?.settings.candidateLimit ?? '—'} 道菜` : '正在加载候选…'}
-      actions={<button className="button button-ghost" disabled={busy || !current} onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>} />
+      actions={<>
+        <UndoButton className="button button-ghost b-undo" removal={undoable} disabled={busy} onUndo={undo} />
+        <button className="button button-ghost" disabled={busy || !current} onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>
+      </>} />
     {error && !confirming && <div className="b-error" role="alert">{error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
     {groups && current && <>
       <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={busy} />
@@ -173,7 +187,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
           <label><span>分组名称</span><input value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} onChange={e => setNameDraft(e.target.value)} /></label>
           <button type="submit" className="button button-ghost" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
           <div className="b-group-manage-actions">
-            <button type="button" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空这组</button>
+            <button type="button" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
             <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除这组</button>
           </div>
         </form>}
@@ -223,6 +237,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
         <button className="b-danger button button-danger" disabled={busy} onClick={() => void action(async () => {
           if (confirming === 'clear') await clearCandidateGroup(current.id);
           else { await deleteCandidateGroup(current.id); setManage(false); }
+          forgetGroupRemovals(current.id);
           await refresh(); setConfirming(null);
         })}>{confirming === 'clear' ? '确认清空' : '确认删除'}</button></div>
     </CandidateDialog>}

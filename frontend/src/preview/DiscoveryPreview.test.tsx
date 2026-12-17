@@ -198,6 +198,23 @@ it('limits the home preview while keeping every dish accessible by menu category
   expect(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' })).toBeVisible();
 });
 
+it('undoes the latest removal from the panel corner and puts the dish back where it was', async () => {
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' }));
+  fireEvent.click(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，2道菜' }));
+  const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
+  const names = () => panel.getAllByRole('article').map(card => within(card).getByRole('heading').textContent);
+  const before = names();
+  expect(panel.getByRole('button', { name: '撤销' })).toBeDisabled();
+  fireEvent.click(panel.getByRole('button', { name: `移除${before[0]}` }));
+  expect(names()).toEqual([before[1]]);
+  fireEvent.click(panel.getByRole('button', { name: `撤销移除${before[0]}` }));
+  expect(names()).toEqual(before);
+  expect(panel.getByRole('button', { name: '撤销' })).toBeDisabled();
+});
+
 it('clears all candidates, resets dish buttons and disables checkout while leaving the panel open', async () => {
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });
@@ -205,10 +222,17 @@ it('clears all candidates, resets dish buttons and disables checkout while leavi
   fireEvent.click(screen.getByRole('button', { name: '加入候选：招牌豚骨汤面' }));
   fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，2道菜' }));
   const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
-  fireEvent.click(panel.getByRole('button', { name: '清空这组' }));
+  fireEvent.click(panel.getByRole('button', { name: '清空本组' }));
+  // 先确认；取消就什么都不动。
+  fireEvent.click(within(screen.getByRole('dialog', { name: '清空「分组1」？' })).getByRole('button', { name: '取消' }));
+  expect(panel.getAllByRole('article')).toHaveLength(2);
+  fireEvent.click(panel.getByRole('button', { name: '清空本组' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '清空「分组1」？' })).getByRole('button', { name: '确认清空' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(panel.getByRole('heading', { name: '这组还没有菜' })).toBeVisible();
   expect(panel.queryAllByRole('article')).toHaveLength(0);
-  expect(panel.getByRole('button', { name: '清空这组' })).toBeDisabled();
+  expect(panel.getByRole('button', { name: '清空本组' })).toBeDisabled();
+  expect(panel.getByRole('button', { name: '撤销' })).toBeDisabled();
   expect(panel.getByRole('button', { name: '去下单' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '候选购物车，分组1，0道菜' })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toBeVisible();

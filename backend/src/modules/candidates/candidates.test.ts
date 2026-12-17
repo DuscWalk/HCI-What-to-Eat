@@ -36,7 +36,7 @@ test('replacement failure rolls back expiry normalization and source removal', a
   expect(await row(1)).toMatchObject({ status: 'EXPIRED', removalReason: null, statusChangedAt: LATER });
 });
 
-test('removed dishes come back as fresh candidates when added or swapped in again; restore stays pending', async () => {
+test('removed dishes come back as fresh candidates when added or swapped in again', async () => {
   await service.add(userId, dish(0).id);
   await service.update(userId, dish(0).id, { chosenListingId: dish(0).offers[0]!.id, quantity: 3 });
   clock.now = LATER;
@@ -44,10 +44,9 @@ test('removed dishes come back as fresh candidates when added or swapped in agai
   const removed = await row(0);
   await service.remove(userId, dish(0).id);
   expect(await row(0)).toEqual(removed);
-  await expect(service.restore(userId, dish(0).id)).rejects.toMatchObject({ code: 'CANDIDATE_POLICY_PENDING' });
   const result = await service.list(userId, { status: 'DELETED' });
-  expect(result.capabilities).toEqual({ retentionConfigured: false, restoreConfigured: false });
-  expect(result.items[0]).toMatchObject({ canRestore: false, restoreBlockedReason: 'POLICY_PENDING', removalReason: 'USER', quantity: 3 });
+  expect(result.capabilities).toEqual({ retentionConfigured: false, restoreConfigured: true });
+  expect(result.items[0]).toMatchObject({ canRestore: true, restoreBlockedReason: null, removalReason: 'USER', quantity: 3 });
   const later = new Date(LATER.getTime() + 60_000); clock.now = later;
   expect(await service.add(userId, dish(0).id)).toMatchObject({ status: 'ACTIVE', quantity: 1, chosenListingId: null,
     removalReason: null, createdAt: later.toISOString(), statusChangedAt: later.toISOString() });
@@ -114,6 +113,37 @@ test('random draws only own ACTIVE logical dishes equally, including dishes with
   await db.candidate.updateMany({ where: { userId, dishId: dish(1).id }, data: { expiresAt: NOW } });
   expect(await service.random(userId)).toEqual({ item: null });
   expect(await db.$queryRaw`SELECT * FROM selection_test_sink`).toEqual([]);
+});
+
+test('restore undoes a user removal: same quantity, platform choice and position; cleared, replaced or full groups are refused', async () => {
+  const created = new Date(NOW.getTime());
+  await service.add(userId, dish(0).id);
+  await service.update(userId, dish(0).id, { chosenListingId: dish(0).offers[0]!.id, quantity: 3 });
+  clock.now = LATER;
+  await service.add(userId, dish(1).id);
+  await service.remove(userId, dish(0).id);
+  const later = new Date(LATER.getTime() + 60_000); clock.now = later;
+  expect(await service.restore(userId, dish(0).id)).toMatchObject({ status: 'ACTIVE', quantity: 3, chosenListingId: dish(0).offers[0]!.id,
+    removalReason: null, createdAt: created.toISOString(), statusChangedAt: later.toISOString(), canRestore: false, restoreBlockedReason: 'NOT_RESTORABLE' });
+  expect((await service.list(userId)).items.map((item) => item.dishId)).toEqual([dish(1).id, dish(0).id]);
+  await expect(service.restore(userId, dish(0).id)).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
+
+  // 移走后组又被加满：不能恢复，列表里也如实标出。
+  await service.remove(userId, dish(0).id);
+  await changeLimit(1);
+  expect((await service.list(userId, { status: 'DELETED' })).items[0]).toMatchObject({ canRestore: false, restoreBlockedReason: 'LIMIT_REACHED' });
+  await expect(service.restore(userId, dish(0).id)).rejects.toMatchObject({ code: 'CANDIDATE_LIMIT_REACHED' });
+  expect((await row(0)).status).toBe('DELETED');
+
+  // 清空、替换移走的不算撤销。
+  await changeLimit(5);
+  await service.clear(userId);
+  expect((await service.list(userId, { status: 'DELETED' })).items.find((item) => item.dishId === dish(1).id))
+    .toMatchObject({ removalReason: 'CLEAR', canRestore: false, restoreBlockedReason: 'NOT_RESTORABLE' });
+  await expect(service.restore(userId, dish(1).id)).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
+  await service.add(userId, dish(1).id);
+  await service.replace(userId, dish(1).id, dish(0).id);
+  await expect(service.restore(userId, dish(1).id)).rejects.toMatchObject({ code: 'CANDIDATE_STATE_CONFLICT' });
 });
 
 test('listing paginates with deterministic createdAt/dishId descending order and strips identity', async () => {
