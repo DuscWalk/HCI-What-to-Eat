@@ -16,14 +16,38 @@
 .group-tab--add { padding-inline: 12px; color: var(--ink-soft); }
 .group-tab--add:disabled { opacity: .45; }
 
+/* 仅候选页使用连排的文件夹标签。两侧的反向圆弧盖住邻项的直角和底线。 */
+.b-page .group-tabs { gap: 0; isolation: isolate; }
+.b-page .group-tab-slot:not(:first-child), .b-page .group-tab--add { margin-left: -1px; }
+.b-page .group-tab-slot:has([aria-pressed="true"]) { z-index: 1; }
+.b-page .group-tab[aria-pressed="true"] { position: relative; min-height: 44px; }
+.b-page .group-tabs:not(.is-dragging) .group-tab-slot:not(:first-child) [aria-pressed="true"]::before,
+.b-page .group-tabs:not(.is-dragging) [aria-pressed="true"]::after {
+  content: ""; position: absolute; bottom: 0; width: 13px; height: 13px; pointer-events: none;
+  background: radial-gradient(circle at 0 0, var(--surface-soft) 11.8px, var(--line) 12.3px 12.6px, var(--surface) 13.2px);
+}
+.b-page .group-tab[aria-pressed="true"]::before { right: 100%; }
+.b-page .group-tab[aria-pressed="true"]::after { left: 100%; transform: scaleX(-1); }
+.b-page .group-tab--add:disabled { opacity: 1; color: var(--line-strong); }
+.b-group-sort-hint { display: flex; align-items: center; gap: 5px; margin: 0 0 10px; color: var(--ink-muted); font-size: 13px; }
+.group-tabs.is-sortable .group-tab-slot .group-tab { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.group-tabs.is-dragging .group-tab-slot { transition: transform 190ms cubic-bezier(.2,.75,.2,1); }
+.group-tab-slot.is-held { opacity: 0; }
+.group-tab.group-tab--floating {
+  position: fixed; z-index: 1200; pointer-events: none; border: 1px solid var(--brand-line); border-radius: 13px;
+  background: var(--surface); color: var(--ink-strong); box-shadow: 0 8px 22px #24242626, 0 2px 5px #2424260a;
+  transform: scale(1.045); animation: lift-group 150ms ease-out;
+}
+@keyframes lift-group { from { transform: translateY(9px) scale(1); box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .group-tabs.is-dragging .group-tab-slot { transition: none; }
+  .group-tab.group-tab--floating { animation: none; transform: none; }
+}
+
 .b-group-panel { padding: 4px 16px 16px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius-xl) var(--radius-xl); background: var(--surface); }
 .b-group-manage { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding-block: 14px; border-bottom: 1px solid var(--line); }
 .b-group-manage label { display: grid; gap: 6px; color: var(--ink-soft); font-size: 13px; }
 .b-group-manage input { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-md); font: inherit; }
-.b-group-order { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); }
-.b-group-order output { margin-right: auto; font-variant-numeric: tabular-nums; }
-.b-group-order button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 6px 10px; min-height: 40px; border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink-strong); }
-.b-group-order button:disabled { opacity: .4; }
 .b-group-manage-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 .b-group-manage-actions button { min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-strong); }
 .b-group-manage-actions button:disabled { opacity: .45; }

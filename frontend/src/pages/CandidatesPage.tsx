@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Dices, Soup, X } from 'lucide-react';
+import { Dices, GripHorizontal, Soup, X } from 'lucide-react';
 import {
   CANDIDATE_GROUP_NAME_MAX, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
   deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, newRequestId, platformLabels, removeCandidate, renameCandidateGroup, reorderCandidateGroups, setCandidateQuantity,
@@ -98,7 +98,6 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   ));
 
   const current = groups?.find(group => group.id === chosen) ?? groups?.[0];
-  const groupIndex = groups && current ? groups.indexOf(current) : -1;
   const groupItems = useMemo(() => items.filter(item => item.groupId === current?.id), [items, current?.id]);
   const offers = useMemo(() => rankOffers(shopOffers(groupItems), platform, sort), [groupItems, platform, sort]);
   const marks = useMemo(() => offerMarks(offers), [offers]);
@@ -171,15 +170,20 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
       selectGroup(group.id);
     });
   }
-  function moveGroup(step: -1 | 1) {
-    const target = groupIndex + step;
-    if (!groups || !current || !groups[target]) return;
-    const ids = groups.map(group => group.id);
-    ids.splice(groupIndex, 1);
-    ids.splice(target, 0, current.id);
+  function moveGroup(from: number, to: number) {
+    if (!groups || !groups[from] || !groups[to] || from === to || lock.current) return;
+    const ordered = [...groups];
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved!);
+    setGroups(ordered);
     void action(async () => {
-      const list = await reorderCandidateGroups(ids);
-      setGroups(list.items);
+      try {
+        const list = await reorderCandidateGroups(ordered.map(group => group.id));
+        setGroups(list.items);
+      } catch (e) {
+        setGroups(groups);
+        throw e;
+      }
     });
   }
   function rename() {
@@ -216,16 +220,12 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
       </>} />
     {(loadError || (error && !confirming)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
     {groups && current && <>
-      <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={busy} />
+      {manage && groups.length > 1 && <p className="b-group-sort-hint"><GripHorizontal size={16} aria-hidden="true" />长按分组名，拖动排序</p>}
+      <GroupTabs onMove={manage ? moveGroup : undefined} groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={busy} />
       <div className="b-group-panel" role="region" aria-label={`${current.name}的菜`}>
         {manage && <form className="b-group-manage" onSubmit={e => { e.preventDefault(); rename(); }}>
           <label><span>分组名称</span><input value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} onChange={e => { dismiss(); setError(''); setNameDraft(e.target.value); }} /></label>
           <button type="submit" className="button button-ghost" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
-          {groups.length > 1 && <div className="b-group-order" role="group" aria-label="调整分组顺序">
-            <output>分组顺序　{groupIndex + 1} / {groups.length}</output>
-            <button type="button" disabled={busy || groupIndex === 0} onClick={() => moveGroup(-1)}><ArrowLeft size={15} />前移</button>
-            <button type="button" disabled={busy || groupIndex === groups.length - 1} onClick={() => moveGroup(1)}>后移<ArrowRight size={15} /></button>
-          </div>}
           <div className="b-group-manage-actions">
             <button type="button" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
             <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除本组</button>

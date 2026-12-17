@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '../test/pointerEvent';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { CandidatesPage } from './CandidatesPage';
 import { offerMarks, type ShopOffer } from './groupPlan';
@@ -243,38 +244,83 @@ it('only confirms a group rename after a successful save and keeps a failed name
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('moves the selected group in management without renaming, losing its dishes or leaving the tab', async () => {
-  const { calls } = server({ groups: [
-    { id: 'g1', name: '午餐', position: 0, shops: [] }, { id: 'g2', name: '晚餐', position: 2, shops: [] },
-  ], items: [{ groupId: 'g2', dish: rice }] });
+const mealGroups = () => ['早饭', '午餐', '晚餐'].map((name, i) => ({ id: `g${i + 1}`, name, position: i, shops: [] }));
+const tab = (name: string) => screen.getByRole('button', { name });
+const order = () => [...document.querySelectorAll('.group-tab-slot span')].map(node => node.textContent);
+const finger = (clientX: number) => ({ pointerId: 1, pointerType: 'touch', button: 0, clientX, clientY: 28 });
+function layoutTabs() {
+  // jsdom 没有排版，模拟三个不同宽度的标签及右侧的加号。
+  const widths = [80, 105, 92, 40];
+  let left = 0;
+  document.querySelectorAll('.group-tab-slot, .group-tab--add').forEach((el, i) => {
+    const width = widths[i]!;
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({ left, top: 0, width, height: 44 } as DOMRect);
+    left += width;
+  });
+}
+
+it('holds any tab, previews sibling movement and saves once on release without switching the group or editing its name', async () => {
+  const { calls } = server({ groups: mealGroups(), items: [{ groupId: 'g2', dish: rice }] });
   render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
-  const button = (name: string) => screen.getByRole('button', { name });
-  await screen.findByRole('button', { name: '晚餐，1道菜' });
-  fireEvent.click(button('管理'));
-  expect(button('后移')).toBeDisabled();
-  fireEvent.change(screen.getByLabelText('分组名称'), { target: { value: '晚饭' } });
-  fireEvent.click(button('前移'));
-  await waitFor(() => expect(button('后移')).toBeEnabled());
-  expect(calls.find(call => call.method === 'PUT')?.body).toEqual({ groupIds: ['g2', 'g1'] });
-  expect(button('前移')).toBeDisabled();
-  expect(button('晚餐，1道菜')).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByLabelText('分组名称')).toHaveValue('晚饭');
+  await screen.findByRole('button', { name: '午餐，1道菜' });
+  fireEvent.click(tab('管理'));
+  expect(screen.queryByText(/前移|后移/)).toBeNull();
+  fireEvent.change(screen.getByLabelText('分组名称'), { target: { value: '午饭' } });
+  layoutTabs();
+  const breakfast = tab('早饭，0道菜');
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(breakfast, finger(38));
+    act(() => vi.advanceTimersByTime(310));
+    expect(document.querySelector('.group-tab--floating')).toHaveTextContent('早饭');
+    fireEvent.pointerMove(breakfast, finger(245));
+    expect(tab('午餐，1道菜').parentElement).toHaveStyle({ transform: 'translateX(-80px)' });
+    expect(tab('晚餐，0道菜').parentElement).toHaveStyle({ transform: 'translateX(-80px)' });
+    expect(calls.some(call => call.method === 'PUT')).toBe(false);
+    fireEvent.pointerUp(breakfast, finger(245));
+    fireEvent.click(breakfast, { detail: 1 });
+  } finally { vi.useRealTimers(); }
+  await waitFor(() => expect(tab('完成')).toBeEnabled());
+  expect(order()).toEqual(['午餐', '晚餐', '早饭']);
+  expect(calls.filter(call => call.method === 'PUT')).toMatchObject([{ body: { groupIds: ['g2', 'g3', 'g1'] } }]);
+  expect(tab('午餐，1道菜')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('分组名称')).toHaveValue('午饭');
   expect(calls.some(call => call.method === 'PATCH')).toBe(false);
-  fireEvent.click(button('后移'));
-  await waitFor(() => expect(button('前移')).toBeEnabled());
-  expect(calls.filter(call => call.method === 'PUT')[1]?.body).toEqual({ groupIds: ['g1', 'g2'] });
 });
 
-it('keeps the previous order on a rejected move and allows retry', async () => {
-  server({ groups: [
-    { id: 'g1', name: '午餐', position: 0, shops: [] }, { id: 'g2', name: '晚餐', position: 1, shops: [] },
-  ], fail: method => method === 'PUT' ? Response.json({ error: { code: 'CANDIDATE_STATE_CONFLICT', message: 'conflict' } }, { status: 409 }) : undefined });
+it('ignores a hold outside management, a quick swipe, pointer cancellation and a drop back on the same tab', async () => {
+  const { calls } = server({ groups: mealGroups() });
   render(<CandidatesPage onHome={vi.fn()} />);
-  await screen.findByRole('button', { name: '午餐，0道菜' });
-  fireEvent.click(screen.getByRole('button', { name: '管理' }));
-  fireEvent.click(screen.getByRole('button', { name: '后移' }));
+  const dinner = await screen.findByRole('button', { name: '晚餐，0道菜' });
+  layoutTabs();
+  vi.useFakeTimers();
+  try {
+    const hold = () => act(() => vi.advanceTimersByTime(310));
+    fireEvent.pointerDown(dinner, finger(240)); hold();
+    expect(document.querySelector('.group-tab--floating')).toBeNull();
+    fireEvent.pointerUp(dinner, finger(240));
+    fireEvent.click(tab('管理'));
+    fireEvent.pointerDown(dinner, finger(240)); fireEvent.pointerMove(dinner, finger(30)); hold();
+    expect(document.querySelector('.group-tab--floating')).toBeNull();
+    fireEvent.pointerUp(dinner, finger(30));
+    fireEvent.pointerDown(dinner, finger(240)); hold(); fireEvent.pointerMove(dinner, finger(30));
+    expect(tab('早饭，0道菜').parentElement).toHaveStyle({ transform: 'translateX(92px)' });
+    fireEvent.pointerCancel(dinner, finger(30));
+    expect(document.querySelector('.group-tab--floating')).toBeNull();
+    fireEvent.pointerDown(dinner, finger(240)); hold(); fireEvent.pointerUp(dinner, finger(240));
+  } finally { vi.useRealTimers(); }
+  expect(order()).toEqual(['早饭', '午餐', '晚餐']);
+  expect(calls.some(call => call.method === 'PUT')).toBe(false);
+});
+
+it('restores the previous order and selected tab on a rejected keyboard reorder', async () => {
+  server({ groups: mealGroups(), fail: method => method === 'PUT' ? Response.json({ error: { code: 'CANDIDATE_STATE_CONFLICT', message: 'conflict' } }, { status: 409 }) : undefined });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  await screen.findByRole('button', { name: '早饭，0道菜' });
+  fireEvent.click(tab('管理'));
+  fireEvent.keyDown(tab('午餐，0道菜'), { altKey: true, key: 'ArrowLeft' });
+  expect(order()).toEqual(['午餐', '早饭', '晚餐']);
   expect(await screen.findByRole('alert')).toBeVisible();
-  expect(screen.getByRole('button', { name: '后移' })).toBeEnabled();
-  expect(screen.getByRole('button', { name: '前移' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '午餐，0道菜' })).toHaveAttribute('aria-pressed', 'true');
+  expect(order()).toEqual(['早饭', '午餐', '晚餐']);
+  expect(tab('早饭，0道菜')).toHaveAttribute('aria-pressed', 'true');
 });
