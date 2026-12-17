@@ -190,7 +190,7 @@ it('switches and creates groups, keeps quantities per group and only offers a ra
   await waitFor(() => expect(onGroupChange).toHaveBeenLastCalledWith('g3'));
   expect(await screen.findByText('本组暂无菜品')).toBeVisible();
   expect(screen.getByText('点击菜品旁的“+”即可添加')).toBeVisible();
-  expect(screen.getByRole('button', { name: '去首页选菜' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '前往首页' })).toBeEnabled();
   expect(screen.queryByRole('list', { name: '可选的店' })).not.toBeInTheDocument();
 });
 

@@ -196,7 +196,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
             <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除这组</button>
           </div>
         </form>}
-        {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>本组暂无菜品</h2><p>点击菜品旁的“+”即可添加</p><button className="b-primary button button-primary" onClick={onHome}>去首页选菜</button></div>
+        {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>本组暂无菜品</h2><p>点击菜品旁的“+”即可添加</p><button className="b-primary button button-primary" onClick={onHome}>前往首页</button></div>
           : <>
             <div className="b-filters">
               <div className="b-filter"><span aria-hidden="true">平台</span><SegmentedControl label="平台" value={platform} options={platformOptions} onChange={setPlatform} /></div>
