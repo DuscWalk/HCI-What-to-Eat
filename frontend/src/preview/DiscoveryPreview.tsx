@@ -580,7 +580,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
         <button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button>
       </div></header>
       <GroupTabs groups={groups} current={currentGroup?.id} counts={groupCounts} onSelect={chooseGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={candidateBusy} />
-      <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>这组还没有菜</h3><p>点菜品旁的“+”，会加进{currentGroup?.name ?? '这组'}</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
+      <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>本组暂无菜品</h3><p>点击菜品旁的“+”即可添加</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
         <FoodImage src={dish.image} name={dish.name} />
         <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small>{addButton(shop, dish)}</div></div>
       </article></SwipeToDelete>)}</div>

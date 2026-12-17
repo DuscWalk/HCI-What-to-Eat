@@ -161,7 +161,7 @@ it('undoes removals one at a time from the corner button, newest first, back to 
   fireEvent.click(screen.getByRole('button', { name: '移除鸡腿饭' }));
   await waitFor(() => expect(screen.queryByRole('heading', { name: '鸡腿饭' })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: '移出候选：紫菜汤' }));
-  expect(await screen.findByText('这组还没有菜')).toBeVisible();
+  expect(await screen.findByText('本组暂无菜品')).toBeVisible();
   expect(undo()).toHaveAccessibleName('撤销移除紫菜汤');
   fireEvent.click(undo());
   expect(await screen.findByRole('heading', { name: '紫菜汤' })).toBeVisible();
@@ -185,10 +185,12 @@ it('switches and creates groups, keeps quantities per group and only offers a ra
   fireEvent.click(tabs.getByRole('button', { name: '分组1，1道菜' }));
   expect(onGroupChange).toHaveBeenLastCalledWith('g1');
   expect(screen.getByRole('group', { name: '鸡腿饭的份数' })).toHaveTextContent('1');
-  expect(screen.getByRole('button', { name: '帮我随机选一组' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '随机选一组' })).toBeVisible();
   fireEvent.click(tabs.getByRole('button', { name: '新建分组' }));
   await waitFor(() => expect(onGroupChange).toHaveBeenLastCalledWith('g3'));
-  expect(await screen.findByText('这组还没有菜')).toBeVisible();
+  expect(await screen.findByText('本组暂无菜品')).toBeVisible();
+  expect(screen.getByText('点击菜品旁的“+”即可添加')).toBeVisible();
+  expect(screen.getByRole('button', { name: '去首页选菜' })).toBeEnabled();
   expect(screen.queryByRole('list', { name: '可选的店' })).not.toBeInTheDocument();
 });
 
@@ -201,7 +203,7 @@ it('keeps a dish whose removal failed, and renames and deletes the group from �
   expect(await screen.findByRole('alert')).toHaveTextContent('服务正忙');
   expect(screen.getByRole('heading', { name: '鸡腿饭' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '移出候选：鸡腿饭' }));
-  expect(await screen.findByText('这组还没有菜')).toBeVisible();
+  expect(await screen.findByText('本组暂无菜品')).toBeVisible();
   expect(calls.filter(call => call.method === 'DELETE').map(call => call.url)).toEqual(['/api/v1/candidates/dish-1?groupId=g1', '/api/v1/candidates/dish-1?groupId=g1']);
 
   fireEvent.click(screen.getByRole('button', { name: '管理' }));

@@ -133,7 +133,8 @@ it('turns the add button into a Meituan-style stepper and removes the dish when 
   fireEvent.click(within(stepper).getByRole('button', { name: '减少一份：田园鸡肉饭' }));
   fireEvent.click(within(stepper).getByRole('button', { name: '移出候选：田园鸡肉饭' }));
   expect(screen.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toBeVisible();
-  expect(panel.getByRole('heading', { name: '这组还没有菜' })).toBeVisible();
+  expect(panel.getByRole('heading', { name: '本组暂无菜品' })).toBeVisible();
+  expect(panel.getByText('点击菜品旁的“+”即可添加')).toBeVisible();
 });
 
 it('writes only the latest portion count when the stepper is tapped quickly', async () => {
@@ -229,7 +230,7 @@ it('clears all candidates, resets dish buttons and disables checkout while leavi
   fireEvent.click(panel.getByRole('button', { name: '清空本组' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: '清空「分组1」？' })).getByRole('button', { name: '确认清空' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  expect(panel.getByRole('heading', { name: '这组还没有菜' })).toBeVisible();
+  expect(panel.getByRole('heading', { name: '本组暂无菜品' })).toBeVisible();
   expect(panel.queryAllByRole('article')).toHaveLength(0);
   expect(panel.getByRole('button', { name: '清空本组' })).toBeDisabled();
   expect(panel.getByRole('button', { name: '撤销' })).toBeDisabled();
@@ -585,7 +586,7 @@ it('adds to the current group, counts every group holding a dish the same way fr
   const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
   fireEvent.click(panel.getByRole('button', { name: '新建分组' }));
   expect(panel.getByRole('button', { name: '分组2，0道菜' })).toHaveAttribute('aria-pressed', 'true');
-  expect(panel.getByRole('heading', { name: '这组还没有菜' })).toBeVisible();
+  expect(panel.getByRole('heading', { name: '本组暂无菜品' })).toBeVisible();
   // 换到分组2以后，首页的按钮回到“+”，图上标着这道菜已在分组1。
   expect(screen.getAllByText('已在分组1')[0]).toBeVisible();
   fireEvent.click(screen.getAllByRole('button', { name: '加入候选：田园鸡肉饭' })[0]!);
