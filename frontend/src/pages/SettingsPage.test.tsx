@@ -52,7 +52,7 @@ function expectPatches(fetch: ReturnType<typeof mockSettings>, ...patches: Setti
 const button = (name: string) => screen.getByRole('button', { name });
 const toggle = (name: string) => screen.getByRole('switch', { name });
 const currentLimit = () => screen.getByLabelText('当前每组候选上限');
-const customMinutes = () => screen.getByRole('textbox', { name: '自定义分钟数' });
+const customMinutes = () => screen.getByRole('textbox', { name: '自定义时长' });
 const region = (name: string) => within(screen.getByRole('region', { name }));
 const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
 const slider = (tag: string) => screen.getByRole('slider', { name: `${tag}的推荐强度` });
@@ -321,7 +321,7 @@ describe('SettingsPage', () => {
       fireEvent.click(input);
       await waitFor(() => expect((input as HTMLInputElement).checked).toBe(!previous));
     }
-    expect(history).toHaveTextContent('常点的店会优先推荐');
+    expect(history).toHaveTextContent('常点店铺优先推荐');
     fireEvent.click(toggle('历史记录'));
     await waitFor(() => expect(toggle('历史记录')).not.toBeChecked());
     expectPatches(fetch,

@@ -234,7 +234,7 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
         />
         <SettingToggle
           title="历史记录"
-          description={consents.history ? '常点的店会优先推荐' : '不参与推荐'}
+          description={consents.history ? '常点店铺优先推荐' : '不参与推荐'}
           checked={consents.history}
           icon={<History size={16} />}
           extra={onOpenRecords && (
@@ -330,7 +330,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
             />
             <div className="field-group">
               <div className="field-label-row">
-                <label htmlFor={secondsId}>自定义分钟数</label>
+                <label htmlFor={secondsId}>自定义时长</label>
                 <span className="field-range" id={secondsRangeId}>1–60 分钟</span>
               </div>
               <form className="field-pill" onSubmit={submitCustomSeconds}>
