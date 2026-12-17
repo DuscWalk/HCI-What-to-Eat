@@ -78,6 +78,10 @@
 .discovery-empty h3, .candidate-empty h3 { margin: 12px 0; color: var(--ink-soft); font-size: 18px; }
 .discovery-empty p, .recommend-no-result p { margin-block: 12px; }
 .discovery-app .nav-fade { position: fixed; z-index: 35; }
+/* 三处袋子都可下拉；浮窗仍保留列表纵向滚动和分组标签横向滚动。 */
+.header-selection, .menu-cart, .recommend-bag, .candidate-panel > header, .candidate-panel > footer, .candidate-empty {
+  touch-action: pinch-zoom; user-select: none; -webkit-touch-callout: none;
+}
 .candidate-panel { position: fixed; z-index: 70; right: max(20px, calc((100vw - var(--content-max))/2)); bottom: calc(180px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 344px; max-width: calc(100vw - 32px); max-height: min(560px, calc(100dvh - 220px)); border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-float); }
 .candidate-panel[aria-hidden="true"] { pointer-events: none; }
 .candidate-panel[aria-hidden="true"] > * { opacity: 0; transition: opacity .12s ease-in; }
@@ -91,9 +95,9 @@
 .candidate-panel h2 { font-size: 20px; }
 .candidate-panel h2 small { margin-left: 6px; color: var(--brand-strong); font-size: 13px; }
 .discovery-icon, .remove-candidate { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: var(--radius-sm); color: var(--ink-muted); }
-.candidate-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-inline: 16px; }
+.candidate-scroll { touch-action: pan-y pinch-zoom; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-inline: 16px; }
 .candidate-panel .swipe-content { background: var(--surface); }
-.candidate-panel .group-tabs { flex-shrink: 0; margin-inline: 16px; }
+.candidate-panel .group-tabs { touch-action: pan-x pinch-zoom; flex-shrink: 0; margin-inline: 16px; }
 .candidate-panel .group-tab { min-height: 36px; padding-block: 6px; font-size: 13px; }
 .candidate-scroll > .swipe-row:first-child .candidate-item { border-top: 0; }
 .candidate-empty { margin-block: 16px; border: 0; padding-block: 20px; }
@@ -166,8 +170,8 @@
 .recommend-bag { display: flex; gap: 5px; align-items: center; padding: 6px 9px; border-radius: 18px; background: var(--surface-soft); font-size: 13px; }
 .recommend-bag span { max-width: min(21vw, 8em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recommend-header h2 { font-size: 18px; }
-.recommend-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.recommend-conditions { padding: 10px 12px; border-bottom: 1px dashed var(--line); }
+.recommend-scroll { flex: 1; min-height: 0; padding-bottom: 10px; overflow-y: auto; overscroll-behavior: contain; }
+.recommend-conditions { flex: none; padding: 10px 12px; border-bottom: 1px dashed var(--line); }
 .recommend-conditions fieldset { min-width: 0; margin: 0 0 6px; padding: 0; border: 0; }
 .recommend-conditions legend { float: left; padding: 0 10px 0 0; line-height: 38px; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
 .condition-options { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
@@ -177,11 +181,11 @@
 }
 .condition-options button[aria-pressed="true"] { background: var(--surface); color: var(--brand-deep); box-shadow: 0 1px 4px #1d1d1f14; font-weight: 600; }
 .recommend-conditions .recommend-submit { width: 100%; min-height: 38px; margin-top: 2px; }
-.recommend-results { padding: 10px 12px; }
-.results-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.recommend-results { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 10px 12px 0; }
+.recommend-header, .recommend-conditions, .results-heading, .recommend-footer { touch-action: pinch-zoom; }
+.results-heading { flex: none; margin-bottom: 6px; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .results-heading h3 { font-size: 16px; }
 .results-heading > span { color: var(--ink-muted); font-size: 12px; }
-.results-heading { margin-bottom: 6px; }
 .recommend-item { display: flex; align-items: center; gap: 10px; padding-block: 8px; border-top: 1px dashed var(--line); }
 .recommend-item > .food-photo { width: 64px; height: 64px; flex-shrink: 0; border-radius: var(--radius-sm); }
 .recommend-item > div { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
@@ -193,6 +197,21 @@
 .recommend-footer { flex-shrink: 0; padding: 12px 16px; border-top: 1px solid var(--line); }
 .recommend-footer button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: var(--control-height); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-soft); color: var(--ink-soft); }
 .recommend-exhausted { padding-top: 12px; color: var(--ink-muted); font-size: 12px; }
+/* 小屏收紧固定区域，给菜品保留可滑动的高度。 */
+@media (max-height: 680px) {
+  .recommend-header, .recommend-footer { padding-block: 6px; }
+  .recommend-conditions { padding-block: 6px; }
+  .recommend-conditions fieldset { margin-bottom: 3px; }
+  .recommend-conditions legend { float: left; line-height: 34px; padding-right: 6px; }
+  .condition-options button { min-height: 28px; }
+  .recommend-conditions .recommend-submit, .recommend-footer button { min-height: 34px; }
+  .recommend-results { padding-top: 6px; }
+}
+@media (max-height: 480px) and (min-width: 480px) {
+  .recommend-conditions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
+  .recommend-conditions fieldset { margin: 0; }
+  .recommend-conditions .recommend-submit { grid-area: 1 / 2 / 4; flex-direction: column; margin: 0; padding-inline: 8px; }
+}
 .preview-secondary { flex: 1; width: 100%; max-width: var(--page-max); margin-inline: auto; }
 .candidate-handoff { margin: 20px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); }
 .candidate-handoff h2 { font-size: 18px; }

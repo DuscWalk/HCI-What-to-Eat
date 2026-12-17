@@ -9,7 +9,7 @@ import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
 import { bagFrames, helpFrames, usePanelMotion } from './usePanelMotion';
-import { useDrawerDismiss } from './useDrawerDismiss';
+import { usePanelGestures } from './usePanelGestures';
 import { ApiError, ensureSession } from '../api/http';
 import { addCandidate, CANDIDATE_MAX_QUANTITY, clearCandidateGroup, createCandidateGroup, createQuantityQueue, fetchCandidateGroups, fetchCandidates, removeCandidate, replaceCandidate, setCandidateQuantity, type Candidate } from '../api/candidates';
 import { fetchMySettings } from '../api/profile';
@@ -228,11 +228,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     batchIndex: 0,
   });
   const drawer = useRef<HTMLElement>(null);
-  const drawerSwipe = useDrawerDismiss(drawer, helpOpen, () => {
-    // 触摸划回时不把抽屉的键盘焦点环传给入口。键盘收起仍恢复焦点。
-    const focused = document.activeElement;
-    if (focused instanceof HTMLElement && drawer.current?.contains(focused)) focused.blur();
-    setHelpOpen(false);
+  const panelGestures = usePanelGestures({
+    drawer, helpOpen, cartOpen, openCart, closeCart: () => setCartOpen(false),
+    closeHelp() {
+      // 触摸划回时不把抽屉的键盘焦点环传给入口。键盘收起仍恢复焦点。
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && drawer.current?.contains(focused)) focused.blur();
+      setHelpOpen(false);
+    },
   });
   const cartPanel = useRef<HTMLElement>(null);
   const cartOrigin = useRef<DOMRect | null>(null);
@@ -437,11 +440,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return <small className="dish-group-note" title={homes.map(group => group.name).join('、')}>
       {homes.length === 1 ? `已在${homes[0]!.name}` : `已在${homes.length}个分组`}</small>;
   }
-  function toggleCart(event: MouseEvent<HTMLButtonElement>) {
-    const trigger = event.currentTarget;
-    if (!cartOpen) cartOrigin.current = (trigger.querySelector('svg') ?? trigger).getBoundingClientRect();
+  function openCart(trigger: HTMLButtonElement) {
+    cartOrigin.current = (trigger.querySelector('svg') ?? trigger).getBoundingClientRect();
     setHelpOpen(false);
-    setCartOpen((open) => !open);
+    setCartOpen(true);
+  }
+  function toggleCart(event: MouseEvent<HTMLButtonElement>) {
+    if (cartOpen) setCartOpen(false);
+    else openCart(event.currentTarget);
   }
   function updateConditions(patch: Partial<PreviewConditions>) {
     setRecommendation((previous) => {
@@ -491,7 +497,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }
   const cartLabel = `候选购物车，${currentGroup?.name ?? '分组'}，${selected.length}道菜`;
 
-  return <div className="discovery-app" {...drawerSwipe}>
+  return <div className="discovery-app" {...panelGestures}>
     <div className="preview-ribbon">演示数据 <span>· 虚构商家菜品 · 价格含打包配送</span></div>
     <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home' || Boolean(detail)}>
     <div className="discovery-top">
@@ -583,19 +589,21 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
 
     <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer${helpOpen ? ' is-open' : helpVisible ? ' is-closing' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
       <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮我选</h2></div>
-        <button type="button" className="recommend-bag" onClick={toggleCart} aria-label={`查看候选：${currentGroup?.name ?? '当前分组'}`}>
+        <button type="button" className="recommend-bag" aria-controls="candidate-panel" onClick={toggleCart} aria-label={`查看候选：${currentGroup?.name ?? '当前分组'}`}>
           <ShoppingBag size={17} /><span>{currentGroup?.name ?? '候选'}</span>
         </button>
       </header>
-        <div className="recommend-scroll"><section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-label={value ? value + "分钟内" : "不限"} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟` : '不限'}</button>)}</div></fieldset><fieldset><legend>口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
-          <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
-            <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '没有符合条件的菜'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
+        <section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-label={value ? value + "分钟内" : "不限"} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟` : '不限'}</button>)}</div></fieldset><fieldset><legend>口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
+        <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
+          <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '没有符合条件的菜'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
+          <div className="recommend-scroll">
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重试推荐</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>放宽预算、送达时间或口味再试试。</p></div>}
             {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p>{groupNote(dish)}<small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish)}</article>)}
             {result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已看完符合条件的菜品</p>}
-          </section>
-        </div><footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>
+          </div>
+        </section>
+        <footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>
       </div>
     </aside>
     <div className="nav-fade" aria-hidden="true" />

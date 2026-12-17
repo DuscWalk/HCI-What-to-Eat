@@ -495,15 +495,55 @@ it('folds back along the opening path, drops pointer focus and keeps the drawer 
 
 it('dismisses on a short diagonal swipe starting on a control, without waiting for release or activating the control', async () => {
   const drawer = await openSwipeDrawer();
+  const filter = within(drawer).getByRole('button', { name: '20元内' });
+  fireEvent.pointerDown(filter, touch(280, 30));
+  fireEvent.pointerMove(filter, touch(274, 39));
+  fireEvent.pointerMove(filter, touch(270, 43));
+  expect(helpDrawer()).toBeNull();
+  fireEvent.pointerUp(filter, touch(270, 43));
+  expect(fireEvent.touchEnd(filter)).toBe(false);
+  fireEvent.click(filter, { detail: 1 });
+  expect(screen.queryByRole('complementary', { name: '候选购物车' })).toBeNull();
+});
+
+it('opens the group bag on a short down-left swipe and folds on an up-right swipe without toggling twice', async () => {
+  const drawer = await openSwipeDrawer();
   const bag = within(drawer).getByRole('button', { name: /查看候选/ });
   fireEvent.pointerDown(bag, touch(280, 30));
-  fireEvent.pointerMove(bag, touch(274, 39));
-  fireEvent.pointerMove(bag, touch(270, 43));
+  fireEvent.pointerMove(bag, touch(269, 39));
   expect(helpDrawer()).toBeNull();
-  fireEvent.pointerUp(bag, touch(270, 43));
-  expect(fireEvent.touchEnd(bag)).toBe(false);
+  fireEvent.pointerUp(bag, touch(269, 39));
   fireEvent.click(bag, { detail: 1 });
-  expect(screen.queryByRole('complementary', { name: '候选购物车' })).toBeNull();
+  const panel = screen.getByRole('complementary', { name: '候选购物车' });
+  fireEvent.pointerDown(panel, touch(155, 320));
+  fireEvent.pointerUp(panel, touch(164, 310));
+  expect(panel).not.toBeInTheDocument();
+});
+
+it('reserves upward drags for unread dishes and horizontal drags for swipe actions', async () => {
+  render(<DiscoveryPreview />);
+  const bag = await screen.findByRole('button', { name: /^候选购物车，/ });
+  fireEvent.pointerDown(bag, touch(320, 40));
+  fireEvent.pointerUp(bag, touch(330, 30));
+  fireEvent.click(bag, { detail: 1 });
+  expect(bag).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.pointerDown(bag, touch(320, 40));
+  fireEvent.pointerUp(bag, touch(320, 50));
+  const panel = screen.getByRole('complementary', { name: '候选购物车' });
+  const list = panel.querySelector('.candidate-scroll')!;
+  Object.defineProperties(list, { clientHeight: { value: 120 }, scrollHeight: { value: 260 } });
+  const swipe = (x: number, y: number) => {
+    fireEvent.pointerDown(list, touch(180, 360));
+    fireEvent.pointerMove(list, touch(x, y));
+    fireEvent.pointerUp(list, touch(x, y));
+  };
+  swipe(180, 310);
+  expect(panel).toBeVisible();
+  list.scrollTop = 140;
+  swipe(120, 350);
+  expect(panel).toBeVisible();
+  swipe(180, 351);
+  expect(panel).not.toBeInTheDocument();
 });
 
 it('accepts a quick left flick starting just outside the drawer but not from the bottom navigation or far across the page', async () => {
