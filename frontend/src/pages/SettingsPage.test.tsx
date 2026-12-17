@@ -58,8 +58,6 @@ const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
 const slider = (tag: string) => screen.getByRole('slider', { name: `${tag}的推荐强度` });
 const donut = () => screen.getByRole('img', { name: /^口味偏好分布/ });
 const legend = () => within(screen.getByRole('list', { name: '各口味占比' })).getAllByRole('listitem').map((item) => item.textContent);
-const consentDesc = (title: string) => region('数据授权').getByText((_, node) =>
-  node?.matches('.setting-desc') === true && node.closest('.setting-row')?.textContent?.startsWith(title) === true);
 
 /** Drag a slider and let go: one PATCH per release. */
 async function drag(tag: string, weight: number) {
@@ -88,8 +86,6 @@ describe('SettingsPage', () => {
     expect(toggle('口味偏好')).not.toBeChecked();
     expect(toggle('历史记录')).not.toBeChecked();
     expect(toggle('健康目标')).not.toBeChecked();
-    expect(consentDesc('口味偏好')).toHaveTextContent('不参与推荐');
-    expect(consentDesc('历史记录')).toHaveTextContent('不参与推荐');
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
 
     expect(moreToggle()).toHaveAttribute('aria-expanded', 'false');
@@ -313,15 +309,13 @@ describe('SettingsPage', () => {
 
   it('PATCHes the random switch and each consent as separate Boolean leaves', async () => {
     const fetch = await openSettings(undefined, { more: true });
-    const history = consentDesc('历史记录');
-    expect(history).toHaveTextContent('不参与推荐');
     for (const name of ['显示随机挑选按钮', '历史记录', '口味偏好', '健康目标']) {
       const input = toggle(name);
       const previous = (input as HTMLInputElement).checked;
       fireEvent.click(input);
       await waitFor(() => expect((input as HTMLInputElement).checked).toBe(!previous));
     }
-    expect(history).toHaveTextContent('常点店铺优先推荐');
+    expect(region('数据授权').queryByText('常点店铺优先推荐')).not.toBeInTheDocument();
     fireEvent.click(toggle('历史记录'));
     await waitFor(() => expect(toggle('历史记录')).not.toBeChecked());
     expectPatches(fetch,
@@ -383,15 +377,14 @@ describe('SettingsPage', () => {
     expect(document.querySelector('.toast')).toBeNull();
   });
 
-  it('shows exactly three consents with their sources, and only preferences under more settings', async () => {
+  it('shows three consent switches without explanatory copy, and only preferences under more settings', async () => {
     await openSettings();
     const sources = region('数据授权');
     expect(sources.getAllByRole('switch')).toHaveLength(3);
     expect(sources.queryByRole('textbox')).not.toBeInTheDocument();
-    expect(sources.getByText('暂未用于推荐')).toBeVisible();
-    expect(sources.getByText('关闭不会删除数据')).toBeVisible();
+    expect(sources.queryByText(/不参与推荐|暂未用于推荐|关闭不会删除数据/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: '去记录页修正' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '管理历史记录' })).not.toBeInTheDocument();
 
     fireEvent.click(moreToggle());
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
@@ -408,7 +401,7 @@ describe('SettingsPage', () => {
     mockSettings();
     const onOpenRecords = vi.fn();
     render(<SettingsPage onOpenRecords={onOpenRecords} />);
-    fireEvent.click(await screen.findByRole('button', { name: '去记录页修正' }));
+    fireEvent.click(await screen.findByRole('button', { name: '管理历史记录' }));
     expect(onOpenRecords).toHaveBeenCalledOnce();
   });
 
@@ -420,7 +413,6 @@ describe('SettingsPage', () => {
     fireEvent.click(tastes.getByRole('button', { name: '开启授权' }));
     await waitFor(() => expect(toggle('口味偏好')).toBeChecked());
     expect(tastes.queryByText('推荐暂不使用你的口味偏好')).not.toBeInTheDocument();
-    expect(consentDesc('口味偏好')).toHaveTextContent('推荐按上面的口味偏好排序');
     expectPatches(fetch, { consents: { taste: true } });
   });
 

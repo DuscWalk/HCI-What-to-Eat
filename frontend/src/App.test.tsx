@@ -45,7 +45,7 @@ it('retries loading the home catalog and switches between settings and records',
   expect(screen.queryByText('模块 C · 记录与记忆')).not.toBeInTheDocument();
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));
   expect(await screen.findByRole('heading', { name: '口味偏好' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '去记录页修正' }));
+  fireEvent.click(screen.getByRole('button', { name: '管理历史记录' }));
   expect(nav.getByRole('button', { name: '记录' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(nav.getByRole('button', { name: '首页' }));
   expect(nav.getByRole('button', { name: '首页', current: 'page' })).toBeVisible();
