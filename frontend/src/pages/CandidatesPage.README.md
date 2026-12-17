@@ -2,7 +2,7 @@
 
 本阶段交付 B 页面及请求适配，跨模块整合与真实记录写入联调另行进行。现有两个应用入口暂时保留，不在本阶段统一导航。
 
-2026-12-16：候选页改为按分组展示。组里每家店在每个平台上各算一项（一项就是一单），可按平台筛选、按送达时间或价格排序；点某项的“选这家”调用 `confirmSelection` 记一条“最终选定”，不弹提示（排序与估价见 `groupPlan.ts`）。`CandidatesPage` 新增可选的 `groupId` / `onGroupChange`，与首页的“当前分组”保持一致。下表中的单菜函数都多了可选的 `groupId` 参数，另有 `fetchCandidateGroups`、`createCandidateGroup`、`renameCandidateGroup`、`deleteCandidateGroup`、`clearCandidateGroup`。
+2026-12-16：候选页改为按分组展示。组里每家店在每个平台上各算一项（一项就是一单），可按平台筛选、按送达时间或价格排序；点某项的“选这家”调用 `confirmSelection` 记一条“最终选定”，不弹提示（排序与估价见 `groupPlan.ts`）。列出的能点的项里，送达最快、估价最低的分别标“最快”“最便宜”（`offerMarks`）。`CandidatesPage` 新增可选的 `groupId` / `onGroupChange`，与首页的“当前分组”保持一致。下表中的单菜函数都多了可选的 `groupId` 参数，另有 `fetchCandidateGroups`、`createCandidateGroup`、`renameCandidateGroup`、`deleteCandidateGroup`、`clearCandidateGroup`。
 
 ## 页面入口
 

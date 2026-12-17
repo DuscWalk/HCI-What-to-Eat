@@ -13,7 +13,7 @@ import { SwipeToDelete } from '../components/SwipeToDelete';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
 import { SegmentedControl } from '../components/controls';
-import { groupByShop, rankOffers, shopOffers, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
+import { groupByShop, offerMarks, rankOffers, shopOffers, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
 function Photo({ dish }: { dish: CandidateDish }) {
   return <img src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/food/fallback.svg'; }} />;
@@ -79,6 +79,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   const current = groups?.find(group => group.id === chosen) ?? groups?.[0];
   const groupItems = useMemo(() => items.filter(item => item.groupId === current?.id), [items, current?.id]);
   const offers = useMemo(() => rankOffers(shopOffers(groupItems), platform, sort), [groupItems, platform, sort]);
+  const marks = useMemo(() => offerMarks(offers), [offers]);
   const shops = useMemo(() => groupByShop(groupItems), [groupItems]);
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -186,7 +187,8 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
               const label = platformLabels[offer.listing.platformCode], done = picked.has(pickKey(offer));
               return <li key={offer.key}><article className={`b-offer${done ? ' b-offer--picked' : ''}`} aria-label={`${offer.shop.name}（${label}）`}>
                 <div className="b-offer-main">
-                  <h3><span>{offer.shop.name}</span><span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span></h3>
+                  <h3><span>{offer.shop.name}</span><span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span>
+                    {marks.get(offer.key)?.map(mark => <span key={mark} className="b-mark">{mark}</span>)}</h3>
                   <p>{offer.etaMinutes == null ? '送达时间未知' : `${offer.etaMinutes}分钟`} · {dishSummary(offer)}</p>
                 </div>
                 <div className="b-offer-side">
