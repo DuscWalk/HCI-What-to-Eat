@@ -102,7 +102,9 @@ remaining slots from the menu in descending sales order.
 Search ranks shops by direct name match (exact, full phrase, then a substantial
 Chinese prefix), then by the best dish match. The selected sort breaks relevance
 ties. Search returns `matchedDishIds` in descending dish relevance and sales order
-for the home card.
+for the home card. Search also returns `nameMatchedDishIds` for the shop menu's
+search group, limited to dish names containing the query or a known synonym.
+`relatedDishLabels` maps other matching dishes to the category or taste label that matched.
 Filtering and sorting happen before paging.
 QUALITY shares the policy weights and quality function; RATING and DISTANCE keep unknowns last.
 For a valid session, QUALITY without a search term uses authorized taste weights and history. The unfiltered home feed boosts taste matches and temporarily lowers the score of recently repeated tastes, so the mix can vary with the available shops. Food-category views apply a modest taste adjustment, while the two drink and dessert categories use the base ranking and any authorized history adjustment.

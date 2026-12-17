@@ -23,6 +23,7 @@ const synonyms = [
 ];
 
 const genericPrefixes = new Set(['招牌', '特色', '经典', '手工', '现做', '麻辣', '酸辣', '香辣', '微辣', '清汤']);
+type SearchMatch = { relevance: number; relatedLabel?: string };
 
 function normalize(value: string) {
   return value.normalize('NFKC').trim().toLowerCase();
@@ -76,18 +77,23 @@ export function discoverySearch(query: string) {
     }
   }
 
-  const relevance = (name: string, category: string | null, tasteTags: string[] = []) => {
+  const match = (name: string, category: string | null, tasteTags: string[] = []): SearchMatch => {
     const text = normalize(name);
-    if (text === keyword) return 4;
-    if (text.includes(keyword)) return 3;
-    if (aliases.some((alias) => text.includes(alias))) return 2;
-    const label = category === null ? '' : normalize(category);
-    return Number([...terms].some((term) => label.includes(term))
-      || tasteTags.some((tag) => terms.has(normalize(tag)))
-      || (browseCategories.has(keyword) && matchesBrowseCategory(keyword, name, category)));
+    if (text === keyword) return { relevance: 4 };
+    if (text.includes(keyword)) return { relevance: 3 };
+    if (aliases.some((alias) => text.includes(alias))) return { relevance: 2 };
+    if (category && [...terms].some((term) => normalize(category).includes(term))) {
+      return { relevance: 1, relatedLabel: category };
+    }
+    const taste = tasteTags.find((tag) => terms.has(normalize(tag)));
+    if (taste) return { relevance: 1, relatedLabel: taste };
+    if (browseCategories.has(keyword) && matchesBrowseCategory(keyword, name, category)) {
+      return { relevance: 1, relatedLabel: keyword };
+    }
+    return { relevance: 0 };
   };
   return {
-    relevance,
+    match,
     shopNameTier(name: string) {
       const text = normalize(name);
       if (text === keyword) return 3;

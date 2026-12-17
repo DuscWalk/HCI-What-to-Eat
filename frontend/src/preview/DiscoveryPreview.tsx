@@ -59,9 +59,10 @@ const MENU_STICKY_TOP = 44;
 const MENU_HEADING_HEIGHT = 36;
 const MENU_BOTTOM_CLEARANCE = 96;
 
-function ShopMenu({ dishes, searchMatchIds, searchTerm, initialDish, renderAction, renderNote }: {
+function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initialDish, renderAction, renderNote }: {
   dishes: PreviewDish[];
   searchMatchIds?: string[];
+  relatedDishLabels?: Record<string, string>;
   searchTerm: string;
   initialDish?: string;
   renderAction: (dish: PreviewDish) => React.ReactNode;
@@ -69,13 +70,18 @@ function ShopMenu({ dishes, searchMatchIds, searchTerm, initialDish, renderActio
 }) {
   const groups = useMemo(() => {
     const remaining = new Map(dishes.map(dish => [dish.id, dish]));
-    const matches: PreviewDish[] = [];
-    for (const id of searchMatchIds ?? []) {
-      const dish = remaining.get(id);
-      if (!dish) continue;
-      matches.push(dish);
-      remaining.delete(id);
+    function takeDishes(ids: string[]) {
+      const selected: PreviewDish[] = [];
+      for (const id of ids) {
+        const dish = remaining.get(id);
+        if (!dish) continue;
+        selected.push(dish);
+        remaining.delete(id);
+      }
+      return selected;
     }
+    const matches = takeDishes(searchMatchIds ?? []);
+    const related = takeDishes(Object.keys(relatedDishLabels ?? {}));
     const byCategory = new Map<string, PreviewDish[]>();
     for (const dish of [...remaining.values()].sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0))) {
       const category = dish.category || '其他';
@@ -83,9 +89,10 @@ function ShopMenu({ dishes, searchMatchIds, searchTerm, initialDish, renderActio
       byCategory.get(category)!.push(dish);
     }
     const sections = Array.from(byCategory, ([name, items]) => ({ id: `category:${name}`, name, items }));
+    if (related.length) sections.unshift({ id: 'related', name: '相关菜品', items: related });
     if (matches.length) sections.unshift({ id: 'search', name: '刚刚搜过', items: matches });
     return sections;
-  }, [dishes, searchMatchIds]);
+  }, [dishes, searchMatchIds, relatedDishLabels]);
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -152,7 +159,7 @@ function ShopMenu({ dishes, searchMatchIds, searchTerm, initialDish, renderActio
     <div className="menu-scroll" ref={list} role="region" aria-label="店内菜单">
       {groups.map(({ id, name, items }) => <section key={id}>
         <h2>
-          {grouped || id === 'search' ? name : '菜单'}
+          {grouped || id === 'search' || id === 'related' ? name : '菜单'}
           {id === 'search' && <span className="menu-search-term">{searchTerm}</span>}
           <small>{items.length} 道</small>
         </h2>
@@ -160,6 +167,7 @@ function ShopMenu({ dishes, searchMatchIds, searchTerm, initialDish, renderActio
           <FoodImage src={dish.image} name={dish.name} />
           <div className="detail-dish-copy">
             <h3>{dish.name}</h3>
+            {id === 'related' && <span className="dish-label">{relatedDishLabels?.[dish.id]}</span>}
             <p>{dish.taste} · 月售 {dish.sales ?? '未知'}</p>
             {renderNote?.(dish)}
             <Price value={dish.price} />
@@ -594,7 +602,8 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
         </div>
         <header className="detail-shop-header"><FoodImage src={detail.image} name={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '时间未知' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
         <ShopMenu dishes={detail.dishes} searchTerm={query.trim()}
-          searchMatchIds={activeTab === 'home' && query.trim() ? detail.matchedDishIds : undefined}
+          searchMatchIds={activeTab === 'home' && query.trim() ? detail.nameMatchedDishIds : undefined}
+          relatedDishLabels={activeTab === 'home' && query.trim() ? detail.relatedDishLabels : undefined}
           initialDish={initialDish.current} renderAction={dish => addButton(detail, dish)} renderNote={groupNote} />
       </div>
     </div>}

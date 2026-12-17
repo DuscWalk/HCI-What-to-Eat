@@ -15,10 +15,12 @@ function row() {
 }
 it('uses server search and sorting and displays the server total price and UUIDs', async () => {
   const data = row();
-  const fetch = vi.fn().mockResolvedValue(Response.json({ data: { items: [{ shop: data.shop, dishes: [data.dish] }], total: 1 } }));
+  const fetch = vi.fn().mockResolvedValue(Response.json({ data: { items: [{ shop: data.shop, dishes: [data.dish],
+    matchedDishIds: [data.dish.id], nameMatchedDishIds: [] }], total: 1 } }));
   vi.stubGlobal('fetch', fetch);
   const shops = await fetchDiscovery({ query: ' 炒饭 ', category: '家常炒菜', sort: '距离最近' });
   expect(shops[0]).toMatchObject({ id: 'database-shop', tags: ['家常炒菜'], rating: 4.9, sales: 200,
+    matchedDishIds: [data.dish.id], nameMatchedDishIds: [],
     dishes: [{ id: 'database-dish', offerId: 'offer-1', price: 22.9, sales: 55 }] });
   const url = new URL(fetch.mock.calls[0]![0], 'http://local');
   expect(url.pathname).toBe('/api/v1/discovery');

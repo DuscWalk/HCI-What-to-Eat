@@ -12,7 +12,9 @@ import type { CatalogDiagnostics, DishDTO, ShopDTO } from './catalog.types.js';
 
 export type DiscoveryQuery = { q?: string; category?: string; sort: 'QUALITY' | 'RATING' | 'DISTANCE'; page: number; pageSize: number; refreshSeed?: string };
 type DiscoveryGroup = { shop: ShopDTO; dishes: DishDTO[] };
-type MatchedGroup = DiscoveryGroup & { matchedDishIds?: string[]; shopNameTier: number; bestDishMatch: number; categoryTier: number };
+type MatchedGroup = DiscoveryGroup & { matchedDishIds?: string[]; nameMatchedDishIds?: string[];
+  relatedDishLabels?: Record<string, string>;
+  shopNameTier: number; bestDishMatch: number; categoryTier: number };
 
 function previewSales(dish: DishDTO) {
   return dish.offers.find((offer) => offer.id === dish.lowestComparableOfferId)?.salesCount ?? 0;
@@ -42,14 +44,14 @@ export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery,
     if (!search && !category) return [{ ...group, shopNameTier: 0, bestDishMatch: 0, categoryTier: 0 }];
     const { shop, dishes } = group;
     const shopNameTier = search?.shopNameTier(shop.name) ?? 0;
-    const shopMatchesSearch = !search || shopNameTier > 0 || search.relevance(shop.name, shop.category) > 0;
+    const shopMatchesSearch = !search || shopNameTier > 0 || search.match(shop.name, shop.category).relevance > 0;
     const matchedDishes = dishes.flatMap((dish) => {
-      const relevance = search?.relevance(dish.name, dish.category, dish.tasteTags ?? []) ?? 0;
+      const { relevance, relatedLabel } = search?.match(dish.name, dish.category, dish.tasteTags ?? []) ?? { relevance: 0 };
       if (!shopMatchesSearch && relevance === 0) return [];
-      if (!category) return relevance > 0 ? [{ dish, relevance, categoryMatch: 0 }] : [];
+      if (!category) return relevance > 0 ? [{ dish, relevance, relatedLabel, categoryMatch: 0 }] : [];
       if (!dish.offers.some(offer => offer.availability === 'AVAILABLE')) return [];
       const categoryMatch = browseDishCategoryRelevance(category, dish.name, dish.category, shop.category);
-      return categoryMatch > 0 ? [{ dish, relevance, categoryMatch }] : [];
+      return categoryMatch > 0 ? [{ dish, relevance, relatedLabel, categoryMatch }] : [];
     });
     if (!matchedDishes.length && (category || !shopMatchesSearch)) return [];
     matchedDishes.sort((a, b) => b.relevance - a.relevance || b.categoryMatch - a.categoryMatch
@@ -59,7 +61,11 @@ export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery,
     if (category && matchesBrowseCategory(category, shop.category)) categoryTier = categoryShopTier.PRIMARY;
     else if (bestCategoryMatch === 3) categoryTier = categoryShopTier.SECTION;
     else if (bestCategoryMatch === 2) categoryTier = categoryShopTier.DISH;
-    return [{ ...group, matchedDishIds: matchedDishes.map(({ dish }) => dish.id), shopNameTier,
+    const nameMatchedDishIds = search ? matchedDishes.filter(({ relevance, relatedLabel }) => relevance > 0 && !relatedLabel)
+      .map(({ dish }) => dish.id) : undefined;
+    const relatedDishLabels = search ? Object.fromEntries(matchedDishes.flatMap(({ dish, relatedLabel }) =>
+      relatedLabel ? [[dish.id, relatedLabel]] : [])) : undefined;
+    return [{ ...group, matchedDishIds: matchedDishes.map(({ dish }) => dish.id), nameMatchedDishIds, relatedDishLabels, shopNameTier,
       bestDishMatch: matchedDishes[0]?.relevance ?? 0, categoryTier }];
   });
   const listings = (group: typeof matched[number]) => group.shop.platformListings.filter((listing) => listing.availability === 'AVAILABLE');
@@ -76,7 +82,8 @@ export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery,
       && record.useForRecommendation && record.occurredAt <= now), now);
   const ordered = category && !search && query.sort === 'QUALITY' ? mixCategoryShops(ranked) : ranked;
   const items = ordered.slice((query.page - 1) * query.pageSize, query.page * query.pageSize)
-    .map(({ shop, dishes, matchedDishIds }) => ({ shop, dishes, matchedDishIds }));
+    .map(({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }) =>
+      ({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }));
   return { items,
     page: query.page, pageSize: query.pageSize, total: matched.length };
 }

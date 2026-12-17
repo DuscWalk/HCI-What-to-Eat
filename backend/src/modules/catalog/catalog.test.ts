@@ -149,6 +149,20 @@ describe('public catalog HTTP endpoints', () => {
     expect(data.items[1].dishes).toHaveLength(3);
   });
 
+  test('separates dish name and synonym matches from category-only search results', async () => {
+    const sandwich = id(16), synonym = id(17);
+    await database.prisma.dish.createMany({ data: [
+      { id: sandwich, shopId: SHOP, name: '牛油果三明治', category: '轻食沙拉' },
+      { id: synonym, shopId: OTHER_SHOP, name: '田园色拉', category: '轻食' },
+    ] });
+    const query = new URLSearchParams({ q: '沙拉' });
+    const { data } = (await app.inject({ url: `/api/v1/discovery?${query}` })).json();
+    expect(data.items).toMatchObject([
+      { shop: { id: OTHER_SHOP }, matchedDishIds: [OTHER_DISH, synonym], nameMatchedDishIds: [OTHER_DISH, synonym] },
+      { shop: { id: SHOP }, matchedDishIds: [sandwich], nameMatchedDishIds: [], relatedDishLabels: { [sandwich]: '轻食沙拉' } },
+    ]);
+  });
+
   test('returns complete shop DTOs, without a session or platform fees at the logical-shop level', async () => {
     const response = await app.inject({ url: '/api/v1/shops' });
     expect(response.statusCode).toBe(200);

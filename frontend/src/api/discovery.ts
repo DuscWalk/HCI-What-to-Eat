@@ -13,7 +13,8 @@ export type DisplayDish = { category?: string; id: string; name: string; image: 
   sales: number | null; offerId?: string | null; tag?: string };
 export type DisplayShop = { id: string; name: string; category: string; image: string; tags: string[];
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
-  negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[] };
+  negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
+  relatedDishLabels?: Record<string, string> };
 export type LiveConditions = { budget: number; eta: number; taste: string };
 export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish }[]; offset: number; pageSize: number; total: number };
 
@@ -44,12 +45,13 @@ export async function fetchDiscovery(input: { query: string; category: string; s
   let total = 0;
   for (let page = 1; page === 1 || items.length < total; page++) {
     params.set('page', String(page));
-    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[]; matchedDishIds?: string[] }>>(`/discovery?${params}`, { signal });
+    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[]; matchedDishIds?: string[];
+      nameMatchedDishIds?: string[]; relatedDishLabels?: Record<string, string> }>>(`/discovery?${params}`, { signal });
     total = result.total;
     for (const row of result.items) {
       const converted = row.dishes.map((dish) => displayDish(dish));
       items.push({ ...displayShop(row.shop, converted[0]?.listing), dishes: converted.map((dish) => dish.value),
-        matchedDishIds: row.matchedDishIds });
+        matchedDishIds: row.matchedDishIds, nameMatchedDishIds: row.nameMatchedDishIds, relatedDishLabels: row.relatedDishLabels });
     }
     if (!result.items.length) break;
   }
