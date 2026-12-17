@@ -57,15 +57,18 @@ export function LimitFilter({ kind, value, onChange, onError }: {
             {limit ? `${limit}${unit}` : '不限'}
           </button>
         ))}
-        <input
-          aria-label={money ? '自定义预算（元）' : '自定义送达时间（分钟）'}
-          inputMode={money ? 'decimal' : 'numeric'} enterKeyHint="done" autoComplete="off"
-          placeholder="自定义" data-selected={custom} value={draft ?? (custom ? String(value) : '')}
-          onChange={event => edit(event.target.value.trim())} onBlur={finish}
-          onKeyDown={event => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
-          }}
-        />
+        <label className="limit-custom" data-selected={custom}>
+          <span aria-hidden="true">{custom ? `${value}${unit}` : '自定义'}</span>
+          <input
+            aria-label={money ? '自定义预算（元）' : '自定义送达时间（分钟）'}
+            inputMode={money ? 'decimal' : 'numeric'} enterKeyHint="done" autoComplete="off"
+            placeholder="自定义" value={draft ?? (custom ? String(value) : '')}
+            onChange={event => edit(event.target.value.trim())} onBlur={finish}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+            }}
+          />
+        </label>
       </div>
     </fieldset>
   );
