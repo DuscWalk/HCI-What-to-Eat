@@ -2,13 +2,17 @@
 .b-page { width: 100%; max-width: var(--page-max); min-height: 0; margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); background: var(--canvas); }
 
 /* 分组标签：当前分组和下面的白色面板连成一体，其余标签是灰的。 */
-.group-tabs { display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
+.group-tabs { position: relative; display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
 .group-tabs::-webkit-scrollbar { display: none; }
+.group-tab-slot { position: relative; display: flex; flex: none; }
 .group-tab { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; max-width: 10em; min-height: 40px; padding: 8px 14px; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--surface-soft); color: var(--ink-muted); font-size: 14px; box-shadow: inset 0 -1px var(--line); }
 .group-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-tab small { min-width: 18px; padding: 1px 5px; border-radius: 999px; background: var(--line); color: var(--ink-soft); font-size: 11px; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
 .group-tab[aria-pressed="true"] { background: var(--surface); color: var(--ink-strong); font-weight: 700; box-shadow: none; }
 .group-tab[aria-pressed="true"] small { background: var(--brand); color: var(--ink-strong); }
+.group-tab.group-tab--closable { padding-right: 33px; max-width: calc(10em + 22px); }
+.group-tab-delete { position: absolute; inset: 0 0 0 auto; width: 32px; display: grid; place-items: center; padding: 0; color: var(--ink-muted); border: 0; border-radius: 10px; background: transparent; }
+.group-tab-delete:active { color: var(--danger-strong); background: var(--danger-soft); }
 .group-tab--add { padding-inline: 12px; color: var(--ink-soft); }
 .group-tab--add:disabled { opacity: .45; }
 
@@ -16,6 +20,10 @@
 .b-group-manage { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding-block: 14px; border-bottom: 1px solid var(--line); }
 .b-group-manage label { display: grid; gap: 6px; color: var(--ink-soft); font-size: 13px; }
 .b-group-manage input { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: var(--radius-md); font: inherit; }
+.b-group-order { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-soft); }
+.b-group-order output { margin-right: auto; font-variant-numeric: tabular-nums; }
+.b-group-order button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 6px 10px; min-height: 40px; border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink-strong); }
+.b-group-order button:disabled { opacity: .4; }
 .b-group-manage-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 .b-group-manage-actions button { min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-strong); }
 .b-group-manage-actions button:disabled { opacity: .45; }

@@ -136,3 +136,31 @@ test('the number of groups follows 个性化 groupLimit, and lowering it keeps e
     expect((await app.inject({ url: '/api/v1/candidate-groups', headers })).json().data.items).toHaveLength(2);
   } finally { await app.close(); }
 });
+
+test('HTTP group order is an exact permutation of the session’s groups; moving preserves dishes and closes gaps', async () => {
+  const { app, headers } = await openApi();
+  try {
+    const first = (await service.listGroups(userId)).items[0]!;
+    const middle = await service.createGroup(userId);
+    const last = await service.createGroup(userId);
+    const foreign = (await service.listGroups(otherUser)).items[0]!;
+    await service.deleteGroup(userId, middle.id);
+    await service.add(userId, dish(0).id, last.id);
+    await service.update(userId, dish(0).id, { quantity: 3 }, last.id);
+    const order = (groupIds: string[]) => app.inject({ method: 'PUT', url: '/api/v1/candidate-groups/order', headers, payload: { groupIds } });
+    for (const invalid of [[], [first.id, first.id.toUpperCase()], [last.id, 'bad-id']]) {
+      expect((await order(invalid)).statusCode).toBe(400);
+    }
+    for (const stale of [[last.id], [last.id, foreign.id], [last.id, middle.id, first.id]]) {
+      expect((await order(stale)).statusCode).toBe(409);
+    }
+    expect((await service.listGroups(userId)).items).toEqual([first, last]);
+    expect((await service.listGroups(otherUser)).items).toEqual([foreign]);
+    const saved = await order([last.id, first.id]);
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data.items).toMatchObject([{ id: last.id, position: 0 }, { id: first.id, position: 1 }]);
+    expect((await service.listGroups(userId)).items).toEqual(saved.json().data.items);
+    expect((await service.list(userId)).items).toMatchObject([{ groupId: last.id, quantity: 3 }]);
+    expect((await service.createGroup(userId)).position).toBe(2);
+  } finally { await app.close(); }
+});

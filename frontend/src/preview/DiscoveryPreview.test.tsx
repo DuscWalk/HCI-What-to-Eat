@@ -704,3 +704,49 @@ it('ignores outward motion and cancelled touches but still allows a normal click
   fireEvent.click(fab, { detail: 1 });
   expect(helpDrawer()).toBeVisible();
 });
+
+it('shows a single × for the active home tab, asks before deleting and resets an empty last group', async () => {
+  render(<DiscoveryPreview />);
+  fireEvent.click(await screen.findByRole('button', { name: '加入候选：田园鸡肉饭' }));
+  fireEvent.click(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' }));
+  const panel = within(screen.getByRole('complementary', { name: '候选购物车' }));
+  fireEvent.click(panel.getByRole('button', { name: '新建分组' }));
+  expect(panel.getAllByRole('button', { name: /删除分组/ })).toHaveLength(1);
+  fireEvent.click(panel.getByRole('button', { name: '分组1，1道菜' }));
+  const close = panel.getByRole('button', { name: '删除分组「分组1」' });
+  expect(close.textContent).toBe('');
+  fireEvent.click(close);
+  fireEvent.click(within(screen.getByRole('dialog', { name: '删除「分组1」？' })).getByRole('button', { name: '取消' }));
+  expect(panel.getByRole('button', { name: '分组1，1道菜' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(close);
+  fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+  expect(panel.queryByRole('button', { name: /分组1/ })).toBeNull();
+  expect(panel.getByRole('button', { name: '分组2，0道菜' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(panel.getByRole('button', { name: '删除分组「分组2」' }));
+  fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+  expect(panel.getByRole('button', { name: '分组1，0道菜' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('deletes only the confirmed group from home and stores the remaining selection', async () => {
+  const deleted: string[] = [];
+  const groups = [GROUP, { ...GROUP, id: 'group-2', name: '晚餐', position: 1 }];
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    if (init?.method === 'DELETE') {
+      deleted.push(String(url)); groups.pop();
+      return new Response(null, { status: 204 });
+    }
+    if (String(url).endsWith('/candidate-groups')) return Response.json({ data: { items: groups, limit: 10 } });
+    if (String(url).endsWith('/me/settings')) return Response.json({ data: defaultSettings });
+    if (String(url).endsWith('/session')) return Response.json({ data: { expiresAt: '2026-12-29T00:00:00.000Z' } });
+    return Response.json({ data: { items: [], total: 0 } });
+  }));
+  render(<DiscoveryPreview connectedCandidates />);
+  fireEvent.click(await screen.findByRole('button', { name: '候选购物车，分组1，0道菜' }));
+  fireEvent.click(screen.getByRole('button', { name: '晚餐，0道菜' }));
+  fireEvent.click(screen.getByRole('button', { name: '删除分组「晚餐」' }));
+  expect(deleted).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '分组1，0道菜' })).toHaveAttribute('aria-pressed', 'true'));
+  expect(deleted).toEqual(['/api/v1/candidate-groups/group-2']);
+  expect(localStorage.getItem('wte.candidateGroup')).toBe(GROUP.id);
+});

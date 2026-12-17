@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Dices, Soup, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Dices, Soup, X } from 'lucide-react';
 import {
   CANDIDATE_GROUP_NAME_MAX, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
-  deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, newRequestId, platformLabels, removeCandidate, renameCandidateGroup, setCandidateQuantity,
+  deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, newRequestId, platformLabels, removeCandidate, renameCandidateGroup, reorderCandidateGroups, setCandidateQuantity,
   type Candidate, type CandidateDish, type CandidateGroup, type CandidatePage, type PlatformCode,
 } from '../api/candidates';
 import { fetchMySettings, type SettingsDTO } from '../api/profile';
@@ -41,6 +41,18 @@ export function CandidateDialog({ title, children, onClose }: { title: string; c
       else if (!e.shiftKey && (document.activeElement === last || document.activeElement === dialog.current)) { e.preventDefault(); first?.focus(); }
     }
   }}><header className="app-dialog-heading"><h2>{title}</h2><button className="app-dialog-close" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>{children}</div></div>;
+}
+
+export function GroupActionDialog({ action, name, busy, error, onCancel, onConfirm }: {
+  action: 'clear' | 'delete'; name: string; busy: boolean; error?: string; onCancel: () => void; onConfirm: () => void;
+}) {
+  const label = action === 'clear' ? '清空' : '删除';
+  return <CandidateDialog title={`${label}「${name}」？`} onClose={() => { if (!busy) onCancel(); }}>
+    <p>{action === 'clear' ? '移除本组全部菜品；分组将保留。' : '将删除本分组及组内全部候选菜品。'}</p>
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <div className="app-dialog-actions"><button className="button button-ghost" disabled={busy} onClick={onCancel}>取消</button>
+      <button className="b-danger button button-danger" disabled={busy} onClick={onConfirm}>确认{label}</button></div>
+  </CandidateDialog>;
 }
 
 const itemKey = (item: { groupId: string; dishId: string }) => `${item.groupId}|${item.dishId}`;
@@ -86,6 +98,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   ));
 
   const current = groups?.find(group => group.id === chosen) ?? groups?.[0];
+  const groupIndex = groups && current ? groups.indexOf(current) : -1;
   const groupItems = useMemo(() => items.filter(item => item.groupId === current?.id), [items, current?.id]);
   const offers = useMemo(() => rankOffers(shopOffers(groupItems), platform, sort), [groupItems, platform, sort]);
   const marks = useMemo(() => offerMarks(offers), [offers]);
@@ -158,6 +171,17 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
       selectGroup(group.id);
     });
   }
+  function moveGroup(step: -1 | 1) {
+    const target = groupIndex + step;
+    if (!groups || !current || !groups[target]) return;
+    const ids = groups.map(group => group.id);
+    ids.splice(groupIndex, 1);
+    ids.splice(target, 0, current.id);
+    void action(async () => {
+      const list = await reorderCandidateGroups(ids);
+      setGroups(list.items);
+    });
+  }
   function rename() {
     const name = nameDraft.trim();
     if (!current || !name || name === current.name) return;
@@ -197,6 +221,11 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
         {manage && <form className="b-group-manage" onSubmit={e => { e.preventDefault(); rename(); }}>
           <label><span>分组名称</span><input value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} onChange={e => { dismiss(); setError(''); setNameDraft(e.target.value); }} /></label>
           <button type="submit" className="button button-ghost" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
+          {groups.length > 1 && <div className="b-group-order" role="group" aria-label="调整分组顺序">
+            <output>分组顺序　{groupIndex + 1} / {groups.length}</output>
+            <button type="button" disabled={busy || groupIndex === 0} onClick={() => moveGroup(-1)}><ArrowLeft size={15} />前移</button>
+            <button type="button" disabled={busy || groupIndex === groups.length - 1} onClick={() => moveGroup(1)}>后移<ArrowRight size={15} /></button>
+          </div>}
           <div className="b-group-manage-actions">
             <button type="button" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
             <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除本组</button>
@@ -244,17 +273,13 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
         <button onClick={onHome}>返回首页</button>
       </footer>
     </>}
-    {confirming && current && <CandidateDialog title={confirming === 'clear' ? `清空「${current.name}」？` : `删除「${current.name}」？`} onClose={() => { if (!busy) setConfirming(null); }}>
-      <p>{confirming === 'clear' ? '移除本组全部菜品；分组将保留。' : '将删除本分组及组内全部候选菜品。'}</p>
-      {error && <p className="field-error" role="alert">{error}</p>}
-      <div className="app-dialog-actions"><button className="button button-ghost" disabled={busy} onClick={() => setConfirming(null)}>取消</button>
-        <button className="b-danger button button-danger" disabled={busy} onClick={() => void action(async () => {
-          if (confirming === 'clear') await clearCandidateGroup(current.id);
-          else { await deleteCandidateGroup(current.id); setManage(false); }
-          forgetGroupRemovals(current.id);
-          await refresh(); setConfirming(null);
-        })}>{confirming === 'clear' ? '确认清空' : '确认删除'}</button></div>
-    </CandidateDialog>}
+    {confirming && current && <GroupActionDialog action={confirming} name={current.name} busy={busy} error={error}
+      onCancel={() => setConfirming(null)} onConfirm={() => void action(async () => {
+        if (confirming === 'clear') await clearCandidateGroup(current.id);
+        else { await deleteCandidateGroup(current.id); setManage(false); }
+        forgetGroupRemovals(current.id);
+        await refresh(); setConfirming(null);
+      })} />}
     <Toast toast={toast} onDismiss={dismiss} />
   </section>;
 }

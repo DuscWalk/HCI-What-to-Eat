@@ -5,7 +5,7 @@ import { requireSession } from '../../common/auth.js';
 import { AppError } from '../../common/errors.js';
 import { CandidatesService } from './candidates.service.js';
 import {
-  candidatePatchSchema, candidateQuerySchema, dishParamsSchema, emptySchema, groupCreateSchema, groupParamsSchema,
+  candidatePatchSchema, candidateQuerySchema, dishParamsSchema, emptySchema, groupCreateSchema, groupOrderSchema, groupParamsSchema,
   groupQuerySchema, groupRenameSchema, groupShopParamsSchema, groupShopSchema, replaceSchema,
 } from './candidates.schemas.js';
 export type CandidatesControllerOptions = { prisma: PrismaClient; now: () => Date; catalog: CandidateCatalog };
@@ -29,6 +29,10 @@ export const candidatesController: FastifyPluginAsync<CandidatesControllerOption
   app.post('/candidate-groups', async (request, reply) => {
     emptySchema.parse(request.query); const { name } = groupCreateSchema.parse(request.body);
     return reply.code(201).send({ data: await candidates.createGroup(user(request), name) });
+  });
+  app.put('/candidate-groups/order', async (request) => {
+    emptySchema.parse(request.query); const { groupIds } = groupOrderSchema.parse(request.body);
+    return { data: await candidates.reorderGroups(user(request), groupIds) };
   });
   app.patch('/candidate-groups/:groupId', async (request) => {
     emptySchema.parse(request.query); const { groupId } = groupParamsSchema.parse(request.params);

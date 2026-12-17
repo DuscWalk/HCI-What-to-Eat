@@ -9,6 +9,9 @@ export const groupParamsSchema = z.object({ groupId: uuid }).strict();
 export const groupShopParamsSchema = z.object({ groupId: uuid, shopId: uuid }).strict();
 const groupName = z.string().trim().min(1).max(12);
 export const groupCreateSchema = z.object({ name: groupName.optional() }).strict();
+export const groupOrderSchema = z.object({
+  groupIds: z.array(uuid).min(1).refine(ids => new Set(ids).size === ids.length),
+}).strict();
 export const groupRenameSchema = z.object({ name: groupName }).strict();
 export const groupShopSchema = z.object({ shopListingId: uuid.nullable() }).strict();
 const pageNumber = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().safe());

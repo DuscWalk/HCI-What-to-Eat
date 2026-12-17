@@ -36,6 +36,11 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
     if (url.includes('/me/settings')) return Response.json({ data: defaultSettings });
     if (url.endsWith('/candidate-groups') && method === 'GET') return Response.json({ data: { items: groups, limit: 10 } });
     if (url.endsWith('/candidate-groups') && method === 'POST') { const created = { id: `g${groups.length + 1}`, name: `分组${groups.length + 1}`, position: groups.length, shops: [] }; groups.push(created); return Response.json({ data: created }, { status: 201 }); }
+    if (url.endsWith('/candidate-groups/order') && method === 'PUT') {
+      const ordered = body.groupIds.map((id: string, position: number) => ({ ...groups.find(g => g.id === id)!, position }));
+      groups.splice(0, groups.length, ...ordered);
+      return Response.json({ data: { items: groups } });
+    }
     const groupMatch = url.match(/candidate-groups\/([^/?]+)$/);
     if (groupMatch && method === 'PATCH') { const target = groups.find(g => g.id === groupMatch[1])!; target.name = body.name; return Response.json({ data: target }); }
     if (groupMatch && method === 'DELETE') { groups.splice(groups.findIndex(g => g.id === groupMatch[1]), 1); items = items.filter(i => i.groupId !== groupMatch[1]); if (!groups.length) groups.push({ id: 'g9', name: '分组1', position: 0, shops: [] }); return new Response(null, { status: 204 }); }
@@ -236,4 +241,40 @@ it('only confirms a group rename after a successful save and keeps a failed name
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByText('保存成功')).toBeVisible();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('moves the selected group in management without renaming, losing its dishes or leaving the tab', async () => {
+  const { calls } = server({ groups: [
+    { id: 'g1', name: '午餐', position: 0, shops: [] }, { id: 'g2', name: '晚餐', position: 2, shops: [] },
+  ], items: [{ groupId: 'g2', dish: rice }] });
+  render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
+  const button = (name: string) => screen.getByRole('button', { name });
+  await screen.findByRole('button', { name: '晚餐，1道菜' });
+  fireEvent.click(button('管理'));
+  expect(button('后移')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('分组名称'), { target: { value: '晚饭' } });
+  fireEvent.click(button('前移'));
+  await waitFor(() => expect(button('后移')).toBeEnabled());
+  expect(calls.find(call => call.method === 'PUT')?.body).toEqual({ groupIds: ['g2', 'g1'] });
+  expect(button('前移')).toBeDisabled();
+  expect(button('晚餐，1道菜')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('分组名称')).toHaveValue('晚饭');
+  expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+  fireEvent.click(button('后移'));
+  await waitFor(() => expect(button('前移')).toBeEnabled());
+  expect(calls.filter(call => call.method === 'PUT')[1]?.body).toEqual({ groupIds: ['g1', 'g2'] });
+});
+
+it('keeps the previous order on a rejected move and allows retry', async () => {
+  server({ groups: [
+    { id: 'g1', name: '午餐', position: 0, shops: [] }, { id: 'g2', name: '晚餐', position: 1, shops: [] },
+  ], fail: method => method === 'PUT' ? Response.json({ error: { code: 'CANDIDATE_STATE_CONFLICT', message: 'conflict' } }, { status: 409 }) : undefined });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  await screen.findByRole('button', { name: '午餐，0道菜' });
+  fireEvent.click(screen.getByRole('button', { name: '管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '后移' }));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(screen.getByRole('button', { name: '后移' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '前移' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '午餐，0道菜' })).toHaveAttribute('aria-pressed', 'true');
 });
