@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { buildApp } from '../app.js';
 import { createTestDatabase } from '../testing/database.js';
 import type { RecommendationDish } from '../modules/recommendation/recommendation.types.js';
+import type { DishDTO, ShopDTO } from '../modules/catalog/catalog.types.js';
 import { demoShops } from './catalog.js';
 import { demoId, seedDemo } from './seed.js';
 
@@ -45,6 +46,31 @@ async function allDishes(cookie: string, conditions: object = {}) {
   expect(items).toHaveLength(total);
   return items;
 }
+
+test('home quality feed interleaves authorized tastes and restores the public ranking on revocation', async () => {
+  async function browse(cookie?: string, query = '') {
+    const response = await app.inject({ url: `/api/v1/discovery?${query}`, headers: cookie ? { cookie } : {} });
+    expect(response.statusCode).toBe(200);
+    return response.json().data.items as { shop: ShopDTO; dishes: DishDTO[] }[];
+  }
+  const cookie = await session();
+  const baseline = await browse();
+  await settings(cookie, { preferences: { tasteWeights: { 香辣: 100 } }, consents: { taste: true } });
+  const ranking = await browse(cookie);
+  const hasSpicy = (row: typeof ranking[number]) => row.dishes.some(dish => dish.tasteTags?.includes('香辣'));
+  expect(ranking.slice(0, 6).some(hasSpicy)).toBe(true);
+  expect(ranking.slice(0, 6).some(row => !hasSpicy(row))).toBe(true);
+  expect(ranking.map(row => row.shop.id)).not.toEqual(baseline.map(row => row.shop.id));
+  expect(ranking.map(row => row.shop.id).sort()).toEqual(baseline.map(row => row.shop.id).sort());
+  const seeded = await browse(cookie, 'refreshSeed=40000000');
+  const firstPage = await browse(cookie, 'refreshSeed=40000000&pageSize=4');
+  const secondPage = await browse(cookie, 'refreshSeed=40000000&pageSize=4&page=2');
+  expect([...firstPage, ...secondPage]).toEqual(seeded.slice(0, 8));
+  expect(await browse(cookie, 'sort=RATING')).toEqual(await browse(undefined, 'sort=RATING'));
+  expect(await browse(cookie, 'category=%E5%A5%B6%E8%8C%B6%E5%92%96%E5%95%A1')).toEqual(await browse(undefined, 'category=%E5%A5%B6%E8%8C%B6%E5%92%96%E5%95%A1'));
+  await settings(cookie, { consents: { taste: false } });
+  expect(await browse(cookie)).toEqual(baseline);
+});
 
 test.each(['清淡', '香辣', '酸辣', '重口', '健康', '甜口'])('unlimited requests inherit authorized saved taste %s as a ranking preference', async (taste) => {
   const cookie = await session();

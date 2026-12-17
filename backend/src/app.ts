@@ -65,10 +65,11 @@ export function buildApp(options: BuildAppOptions = {}) {
   app.register(selectionsController, { ...apiOptions,
     catalog: options.selections?.catalog ?? createSelectionCatalog(), records: options.selections?.records ?? selectionRecords,
   });
-  app.register(catalogController, { ...apiOptions, diagnoseInvalidOffer: options.diagnoseInvalidOffer });
+  const recommendationHistory = options.loadRecommendationHistory ?? loadRecommendationHistory;
+  app.register(catalogController, { ...apiOptions, diagnoseInvalidOffer: options.diagnoseInvalidOffer, loadRecommendationHistory: recommendationHistory });
   app.register(recommendationController, { ...apiOptions,
     diagnoseInvalidOffer: options.diagnoseInvalidOffer,
-    loadRecommendationHistory: options.loadRecommendationHistory ?? loadRecommendationHistory,
+    loadRecommendationHistory: recommendationHistory,
     recommendationPolicy: options.recommendationPolicy,
   });
   if (options.registerApi) app.register(options.registerApi, apiOptions);

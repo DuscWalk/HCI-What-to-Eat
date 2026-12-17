@@ -56,6 +56,33 @@ beforeEach(async () => {
 });
 
 describe('public catalog HTTP endpoints', () => {
+  test('finds dishes by the browse category even when the shop uses another category', async () => {
+    const query = new URLSearchParams({ category: '米饭快餐', q: '鸡丁' });
+    const { data } = (await app.inject({ url: `/api/v1/discovery?${query}` })).json();
+    expect(data).toMatchObject({ total: 1, items: [{ shop: { id: SHOP },
+      dishes: [{ id: DISH }, { id: UNKNOWN_DISH }], matchedDishIds: [DISH, UNKNOWN_DISH] }] });
+  });
+
+  test('finds synonyms and custom labels while keeping the full menu available', async () => {
+    const pizza = id(14), special = id(15);
+    await database.prisma.dish.createMany({ data: [
+      { id: pizza, shopId: SHOP, name: '芝士比萨', category: '新品菜单' },
+      { id: special, shopId: SHOP, name: '桂花糯米藕', category: '江南限定' },
+    ] });
+    const examples = [['芝士披萨', pizza], ['江南限定', special], ['桂花糯米藕', special], ['辣', DISH]] as const;
+    for (const [q, matched] of examples) {
+      const query = new URLSearchParams({ q });
+      const { data } = (await app.inject({ url: `/api/v1/discovery?${query}` })).json();
+      expect(data).toMatchObject({ total: 1, items: [{ shop: { id: SHOP }, matchedDishIds: [matched] }] });
+      expect(data.items[0].dishes).toHaveLength(4);
+    }
+    const all = (await app.inject({ url: '/api/v1/discovery' })).json().data;
+    expect(all.items.find((item: { shop: { id: string } }) => item.shop.id === SHOP).dishes)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: special, category: '江南限定' })]));
+    const filters = new URLSearchParams({ category: '汉堡披萨', q: '江南限定' });
+    expect((await app.inject({ url: `/api/v1/discovery?${filters}` })).json().data.total).toBe(0);
+  });
+
   test('returns complete shop DTOs, without a session or platform fees at the logical-shop level', async () => {
     const response = await app.inject({ url: '/api/v1/shops' });
     expect(response.statusCode).toBe(200);
