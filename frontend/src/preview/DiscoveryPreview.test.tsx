@@ -199,6 +199,77 @@ it('limits the home preview while keeping every dish accessible by menu category
   expect(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' })).toBeVisible();
 });
 
+it('prioritizes a server-matched dish on the home card even when its name uses a synonym', async () => {
+  const pizza = { ...shops[0].dishes[0], id: 'pizza', name: '芝士比萨', sales: 1 };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce(shops).mockResolvedValueOnce([
+    { ...shops[0], dishes: [...shops[0].dishes, pizza], matchedDishIds: [pizza.id], nameMatchedDishIds: [pizza.id] },
+  ]);
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: '芝士披萨' } });
+  const match = await screen.findByRole('button', { name: '查看芝士比萨' });
+  expect(match).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^查看/ })[0]).toBe(match);
+  fireEvent.click(match);
+  expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(4);
+});
+
+it('uses the server search order on cards and in the store menu without duplicating dishes', async () => {
+  const [dish, side] = shops[0].dishes;
+  const popular = { ...dish, name: '牛油果三明治', category: '轻食沙拉' };
+  const exact = { ...dish, id: 'salad', name: '沙拉', sales: 1 };
+  const synonym = { ...dish, id: 'chicken-salad', name: '鸡肉色拉', sales: 500 };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce(shops).mockResolvedValueOnce([
+    { ...shops[0], dishes: [synonym, side, popular, exact], matchedDishIds: [exact.id, synonym.id, popular.id],
+      nameMatchedDishIds: [exact.id, synonym.id], relatedDishLabels: { [popular.id]: '轻食沙拉' } },
+  ]);
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: exact.name } });
+  const match = await screen.findByRole('button', { name: `查看${exact.name}` });
+  expect(screen.getAllByRole('button', { name: /^查看/ })).toEqual([
+    match,
+    screen.getByRole('button', { name: `查看${synonym.name}` }),
+    screen.getByRole('button', { name: `查看${popular.name}` }),
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: '进入小满食堂' }));
+  const menu = within(screen.getByRole('region', { name: '店内菜单' }));
+  const searchHeading = menu.getAllByRole('heading', { level: 2 })[0];
+  expect(searchHeading).toHaveTextContent('刚刚搜过');
+  expect(within(searchHeading).getByText(exact.name)).toBeVisible();
+  expect(searchHeading.parentElement).toHaveTextContent(popular.name);
+  expect(searchHeading.parentElement).not.toHaveTextContent('轻食沙拉');
+  expect(menu.queryByRole('heading', { name: /相关菜品/ })).not.toBeInTheDocument();
+  expect(menu.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+    exact.name, synonym.name, popular.name, side.name,
+  ]);
+});
+
+it('previews category matches first and fills open slots by sales without repeating dishes', async () => {
+  const restaurant = shops[0];
+  const popular = { ...restaurant.dishes[0], name: '宫保鸡丁' };
+  const side = { ...restaurant.dishes[1], name: '清炒时蔬' };
+  const riceBowl = { ...restaurant.dishes[2], sales: 1 };
+  const tea = { ...side, id: 'tea', name: '红茶', sales: 12 };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce(shops).mockResolvedValueOnce([
+    { ...restaurant, dishes: [tea, side, popular, riceBowl], matchedDishIds: [riceBowl.id] },
+  ]);
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '米饭快餐' }));
+  const bowl = await screen.findByRole('button', { name: `查看${riceBowl.name}` });
+  expect(bowl).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^查看/ })).toEqual([
+    bowl,
+    screen.getByRole('button', { name: '查看宫保鸡丁' }),
+    screen.getByRole('button', { name: '查看清炒时蔬' }),
+  ]);
+  fireEvent.click(bowl);
+  const menu = within(screen.getByRole('region', { name: '店内菜单' }));
+  expect(menu.getAllByRole('article')).toHaveLength(4);
+  expect(menu.queryByRole('heading', { name: /刚刚搜过/ })).not.toBeInTheDocument();
+});
+
 it('undoes the latest removal from the panel corner and puts the dish back where it was', async () => {
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });

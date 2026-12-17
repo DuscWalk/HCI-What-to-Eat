@@ -18,7 +18,10 @@ export const shopQuerySchema = z.object({
   ...pagination,
 }).strict();
 export const dishQuerySchema = shopQuerySchema.extend({ shopId: z.string().uuid().optional() });
-export const discoveryQuerySchema = shopQuerySchema.extend({ sort: z.enum(['QUALITY', 'RATING', 'DISTANCE']).default('QUALITY') });
+export const discoveryQuerySchema = shopQuerySchema.extend({
+  sort: z.enum(['QUALITY', 'RATING', 'DISTANCE']).default('QUALITY'),
+  refreshSeed: z.string().regex(/^[a-f0-9]{8}$/).optional(),
+});
 export const idParamsSchema = z.object({ id: z.string().uuid() }).strict();
 export const emptyQuerySchema = z.object({}).strict();
 export const offerConditionsSchema = z.object({

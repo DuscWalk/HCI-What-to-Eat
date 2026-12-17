@@ -119,8 +119,9 @@ local environment). This avoids the local tsx/OS-user lookup issue. The existing
 for the current preview that is `http://127.0.0.1:5174`. Only loopback binding is used.
 
 - `GET /api/v1/discovery`: public, `q`, `category`, `sort=QUALITY|RATING|DISTANCE`,
-  `page`, `pageSize` (maximum 100). Returns `{items:[{shop,dishes}],page,pageSize,total}`.
-  Search is literal substring matching across shop name, shop category and dish names.
+  `page`, `pageSize` (maximum 100). Returns full menus and optional `matchedDishIds`
+  for filtered results. Search covers shop and dish names, categories, and dish taste
+  tags, with common food-name synonyms. Home filters also match against menu items.
   Quality ordering uses the same one-third weights; unknown metrics remain unknown.
 - `POST /api/v1/recommendations/dishes`: session, JSON and Origin required.
   Body `{conditions?,offset?}`; offset defaults to 0. Returns

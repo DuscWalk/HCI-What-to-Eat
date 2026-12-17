@@ -283,13 +283,14 @@ try {
   await key('Escape', 27); await waitFor("!document.querySelector('dialog')");
   assert.equal(await evaluate("document.activeElement.classList.contains('edit-button')"), true); passed(current);
 
-  current = 'B15 根入口与首页入口使用同一全宽应用框架';
+  current = 'B15 根入口默认进入全宽首页';
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.navigate', { url: 'http://localhost:5173/' });
-  await waitFor("document.querySelector('input[role=switch]') !== null");
-  assert.equal(await evaluate("document.querySelector('.app-frame').getBoundingClientRect().width === innerWidth"), true);
+  await waitFor("document.querySelector('.merchant-card') !== null");
+  assert.equal(await evaluate("document.querySelector('nav [aria-current=page]').textContent.trim() === '首页'"), true);
+  assert.equal(await evaluate("document.querySelector('.discovery-app').getBoundingClientRect().width === innerWidth"), true);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-  await screenshot('unified-desktop-root-settings.png'); passed(current);
+  await screenshot('unified-desktop-root-home.png'); passed(current);
 
   current = 'B16 推荐抽屉的桌面/手机布局和关闭';
   await cdp('Page.navigate', { url: 'http://localhost:5173/preview' });

@@ -91,9 +91,24 @@ integration boundary; final A/B application integration still requires B's modul
 
 ## Home integration increment (2026-11-30)
 
-`GET /discovery` adds a public paginated home DTO `{items:[{shop,dishes}],page,pageSize,total}`.
-It searches shop name/category and dish names literally, then filters/sorts before paging.
+`GET /discovery` returns a public paginated home DTO with full menus and optional
+`matchedDishIds` on filtered results. It searches shop and dish names, their original
+categories, and dish taste tags, with common synonyms for food names.
+Home categories require an available dish matching by menu section or dish name.
+Under QUALITY without a search term, primary-category shops are mixed with shops
+that have a dedicated matching section. Isolated dish matches follow the mix.
+Category cards use the available matches in `matchedDishIds` first and fill
+remaining slots from the menu in descending sales order.
+Search ranks shops by direct name match (exact, full phrase, then a substantial
+Chinese prefix), then by the best dish match. The selected sort breaks relevance
+ties. Search returns `matchedDishIds` in descending dish relevance and sales order
+for the home card. `nameMatchedDishIds` lists dish names containing the query or
+a known synonym. `relatedDishLabels` maps other matches to their category or
+taste label. The shop menu puts both kinds of matches in one search group.
+Filtering and sorting happen before paging.
 QUALITY shares the policy weights and quality function; RATING and DISTANCE keep unknowns last.
+For a valid session, QUALITY without a search term uses authorized taste weights and history. The unfiltered home feed boosts taste matches and temporarily lowers the score of recently repeated tastes, so the mix can vary with the available shops. Food-category views apply a modest taste adjustment, while the two drink and dessert categories use the base ranking and any authorized history adjustment.
+For unfiltered QUALITY, `refreshSeed` accepts eight lowercase hexadecimal digits. It slightly varies close scores between refreshes. Reuse the same seed across pages of one feed load.
 `OfferDTO.salesCount` is the nullable per-offer dish-sales field added by the incremental migration.
 No existing list/detail query semantics are changed. See API contract section 8.
 Demo seed data is imported explicitly by `npm run seed:demo`, never automatically by catalog reads.

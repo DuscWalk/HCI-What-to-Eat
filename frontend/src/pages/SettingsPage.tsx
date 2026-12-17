@@ -1,8 +1,6 @@
 import {
   ChevronDown,
-  HeartPulse,
   History,
-  Info,
   Lock,
   ShieldCheck,
   SlidersHorizontal,
@@ -301,14 +299,12 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
       <div className="toggle-list">
         <SettingToggle
           title="口味偏好"
-          description={consents.taste ? '优先推荐符合口味偏好的菜品' : '暂未用于推荐'}
           checked={consents.taste}
           icon={<Utensils size={16} />}
           onChange={(taste) => { void save({ consents: { taste } }); }}
         />
         <SettingToggle
           title="历史记录"
-          description={consents.history ? '常点店铺优先推荐' : '暂未用于推荐'}
           checked={consents.history}
           icon={<History size={16} />}
           extra={onOpenRecords && (
@@ -316,18 +312,7 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
           )}
           onChange={(history) => { void save({ consents: { history } }); }}
         />
-        <SettingToggle
-          title="健康目标"
-          description="暂未用于推荐"
-          checked={consents.healthGoal}
-          icon={<HeartPulse size={16} />}
-          onChange={(healthGoal) => { void save({ consents: { healthGoal } }); }}
-        />
       </div>
-      <p className="privacy-note">
-        <Info size={15} aria-hidden="true" />
-        <span>关闭授权后，已有数据仍将保留</span>
-      </p>
     </SettingsCard>
   );
 }
