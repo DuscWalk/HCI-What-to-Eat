@@ -206,6 +206,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     });
   }
   const filled = groups?.filter(group => counts.get(group.id)) ?? [];
+  const showRandom = settings?.settings.showRandom && filled.length > 1;
   function randomGroup() {
     const pick = filled[Math.floor(Math.random() * filled.length)];
     if (!pick) return;
@@ -267,10 +268,10 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
             </section>
           </>}
       </div>
-      <footer className="b-footer">
-        {settings?.settings.showRandom && filled.length > 1 && <button disabled={busy} onClick={randomGroup}><Dices size={21} />随机选一组</button>}
-        <button onClick={onHome}>返回首页</button>
-      </footer>
+      {(groupItems.length > 0 || showRandom) && <footer className="b-footer">
+        {showRandom && <button disabled={busy} onClick={randomGroup}><Dices size={21} />随机选一组</button>}
+        {groupItems.length > 0 && <button onClick={onHome}>返回首页</button>}
+      </footer>}
     </>}
     {confirming && current && <GroupActionDialog action={confirming} name={current.name} busy={busy} error={error}
       onCancel={() => setConfirming(null)} onConfirm={() => void action(async () => {

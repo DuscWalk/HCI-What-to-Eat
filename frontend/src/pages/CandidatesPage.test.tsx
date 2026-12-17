@@ -354,3 +354,18 @@ it('stays in management through consecutive group deletions until the user taps 
   expect(screen.queryByRole('button', { name: /删除分组/ })).toBeNull();
   expect(screen.queryByLabelText('分组名称')).toBeNull();
 });
+
+it('shows the footer home button only for a nonempty current group', async () => {
+  const onHome = vi.fn();
+  server({ groups: mealGroups(), items: [{ groupId: 'g2', dish: rice }] });
+  render(<CandidatesPage onHome={onHome} groupId="g1" />);
+  await screen.findByRole('button', { name: '前往首页' });
+  expect(screen.queryByRole('button', { name: '返回首页' })).toBeNull();
+  fireEvent.click(tab('午餐，1道菜'));
+  expect(tab('返回首页')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '前往首页' })).toBeNull();
+  fireEvent.click(tab('晚餐，0道菜'));
+  expect(screen.queryByRole('button', { name: '返回首页' })).toBeNull();
+  fireEvent.click(tab('前往首页'));
+  expect(onHome).toHaveBeenCalledOnce();
+});
