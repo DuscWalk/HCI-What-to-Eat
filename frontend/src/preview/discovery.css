@@ -77,9 +77,6 @@
 .discovery-empty, .recommend-no-result, .candidate-empty { padding: 36px 20px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); color: var(--ink-muted); text-align: center; }
 .discovery-empty h3, .candidate-empty h3 { margin: 12px 0; color: var(--ink-soft); font-size: 18px; }
 .discovery-empty p, .recommend-no-result p { margin-block: 12px; }
-.help-fab { position: fixed; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: var(--shadow-float); }
-.help-fab { z-index: 40; left: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); min-height: 44px; padding: 10px 16px; border-radius: 24px; background: var(--ink); color: white; border: 0; }
-.help-fab--hidden { visibility: hidden; pointer-events: none; }
 .discovery-app .nav-fade { position: fixed; z-index: 35; }
 .candidate-panel { position: fixed; z-index: 70; right: max(20px, calc((100vw - var(--content-max))/2)); bottom: calc(180px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 344px; max-width: calc(100vw - 32px); max-height: min(560px, calc(100dvh - 220px)); border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-float); }
 .candidate-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; }
@@ -154,9 +151,11 @@
 .recommend-drawer, .recommend-scroll { touch-action: pan-y; }
 .recommend-drawer.is-dragging { transition: none; }
 .recommend-shell { display: flex; flex-direction: column; height: 100%; }
-.recommend-header { flex-shrink: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.recommend-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .recommend-header > div { display: flex; align-items: center; gap: 10px; }
 .recommend-symbol { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--brand-strong); }
+.recommend-bag { display: flex; gap: 5px; align-items: center; padding: 6px 9px; border-radius: 18px; background: var(--surface-soft); font-size: 13px; }
+.recommend-bag span { max-width: min(21vw, 8em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recommend-header h2 { font-size: 18px; }
 .recommend-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .recommend-conditions { padding: 10px 12px; border-bottom: 1px dashed var(--line); }

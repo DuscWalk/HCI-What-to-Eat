@@ -310,7 +310,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
         <div className="card-body more-body" id={bodyId}>
           <div className="control-block">
             <div className="control-title">
-              <h3>首页自动弹出“帮我选”</h3>
+              <h3>首页“帮我选”气泡提醒</h3>
               {popupSeconds !== null && !isPreset && (
                 <span className="control-value">
                   {popupSeconds % 60 === 0 ? `${popupSeconds / 60} 分钟` : `${popupSeconds} 秒`}
@@ -318,10 +318,10 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
               )}
             </div>
             <SegmentedControl<number | null>
-              label="自动弹出时机"
+              label="气泡提醒时机"
               value={popupSeconds}
               options={[
-                { value: null, label: '不弹出' },
+                { value: null, label: '不提醒' },
                 { value: 300, label: '5 分钟' },
                 { value: 600, label: '10 分钟' },
                 { value: 1200, label: '20 分钟' },

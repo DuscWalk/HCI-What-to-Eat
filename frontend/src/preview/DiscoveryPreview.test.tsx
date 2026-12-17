@@ -392,42 +392,55 @@ it('ignores an older recommendation response after the user changes conditions',
   expect(drawer.queryByRole('heading', { name: '过时结果' })).not.toBeInTheDocument();
 });
 
-it('opens the drawer once after the saved browsing time without taking focus from search', async () => {
+const reminder = () => screen.queryByRole('button', { name: '已经逛很久啦！点我试试' });
+
+it('offers a quiet reminder, only opening the drawer after an explicit click', async () => {
   await openConnectedHome(20);
   const search = screen.getByRole('textbox', { name: '搜索商家或菜品' });
   search.focus();
   await wait(19_000);
   expect(helpDrawer()).not.toBeInTheDocument();
+  expect(reminder()).toBeNull();
   await wait(1_000);
+  expect(reminder()).toBeVisible();
+  expect(search).toHaveFocus();
+  expect(helpDrawer()).toBeNull();
+  fireEvent.click(reminder()!);
   const panel = helpDrawer();
   expect(panel).toBeVisible();
-  expect(search).toHaveFocus();
+  expect(reminder()).toBeNull();
 
   fireEvent.click(within(panel!).getByRole('button', { name: '收起' }));
   await wait(60_000);
   expect(helpDrawer()).not.toBeInTheDocument();
 });
 
-it('waits until shop details are closed before opening automatically', async () => {
+it('waits until shop details are closed before suggesting and never repeats a dismissed hint', async () => {
   await openConnectedHome(20);
   fireEvent.click(screen.getByRole('button', { name: '进入小满食堂' }));
   await wait(25_000);
-  expect(helpDrawer()).not.toBeInTheDocument();
+  expect(reminder()).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '返回首页' }));
-  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
+  expect(reminder()).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '关闭提醒' }));
+  await wait(30_000);
+  expect(reminder()).toBeNull();
+  expect(helpDrawer()).toBeNull();
 });
 
 it('never opens automatically after the user opened the drawer by hand', async () => {
   await openConnectedHome(20);
   fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
   fireEvent.click(within(helpDrawer()!).getByRole('button', { name: '收起' }));
-  await wait(30_000);
+  await wait(20_000);
+  expect(reminder()).toBeNull();
   expect(helpDrawer()).not.toBeInTheDocument();
 });
 
 it('stays manual when automatic popup is off', async () => {
   await openConnectedHome(null);
   await wait(3_600_000);
+  expect(reminder()).toBeNull();
   expect(helpDrawer()).not.toBeInTheDocument();
 });
 
@@ -443,7 +456,10 @@ it('restarts the countdown and re-reads the setting after leaving the home tab',
   await wait(15_000);
   expect(helpDrawer()).not.toBeInTheDocument();
   await wait(5_500);
-  expect(helpDrawer()).toBeVisible();
+  expect(reminder()).toBeVisible();
+  await wait(8_100);
+  expect(reminder()).toBeNull();
+  expect(helpDrawer()).toBeNull();
 });
 
 it('closes the recommendation drawer with a left swipe and springs back after a short one', async () => {
@@ -510,4 +526,49 @@ it('sends dishes to the group created from the drawer in connected mode', async 
   expect(localStorage.getItem('wte.candidateGroup')).toBe('group-2');
   fireEvent.click(screen.getAllByRole('button', { name: '加入候选：田园鸡肉饭' })[0]!);
   await waitFor(() => expect(requests).toContain('PUT /api/v1/candidates/rice-2?groupId=group-2'));
+});
+
+const touch = (x: number, y: number) => ({ pointerId: 2, pointerType: 'touch', button: 0, clientX: x, clientY: y });
+
+it('glides to the drawer on a light inward swipe while the finger is still down', async () => {
+  render(<DiscoveryPreview />);
+  const fab = await screen.findByRole('button', { name: '打开帮我选' });
+  fireEvent.pointerDown(fab, touch(50, 700));
+  fireEvent.pointerMove(fab, touch(54, 695));
+  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
+  fireEvent.pointerUp(fab, touch(54, 695));
+  expect(fireEvent.touchEnd(fab)).toBe(false);
+  fireEvent.click(fab, { detail: 1 });
+  expect(helpDrawer()).toBeVisible();
+});
+
+it('keeps gliding after early release or pointer cancellation and handles a quick flick with no move event', async () => {
+  render(<DiscoveryPreview />);
+  const fab = await screen.findByRole('button', { name: '打开帮我选' });
+  fireEvent.pointerDown(fab, touch(50, 700));
+  fireEvent.pointerMove(fab, touch(56, 700));
+  fireEvent.pointerCancel(fab);
+  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
+  fireEvent.click(within(helpDrawer()!).getByRole('button', { name: '收起' }));
+  fireEvent.pointerDown(fab, touch(50, 700));
+  fireEvent.pointerUp(fab, touch(50, 692));
+  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
+});
+
+it('ignores outward motion and cancelled touches but still allows a normal click', async () => {
+  render(<DiscoveryPreview />);
+  const fab = await screen.findByRole('button', { name: '打开帮我选' });
+  fireEvent.pointerDown(fab, touch(50, 700));
+  fireEvent.pointerMove(fab, touch(51, 698));
+  fireEvent.pointerCancel(fab);
+  fireEvent.pointerDown(fab, touch(50, 700));
+  fireEvent.pointerMove(fab, touch(40, 780));
+  fireEvent.pointerUp(fab, touch(40, 780));
+  fireEvent.click(fab, { detail: 1 });
+  expect(helpDrawer()).toBeNull();
+  fireEvent.pointerDown(fab, touch(50, 700));
+  fireEvent.pointerUp(fab, touch(51, 698));
+  expect(fireEvent.touchEnd(fab)).toBe(true);
+  fireEvent.click(fab, { detail: 1 });
+  expect(helpDrawer()).toBeVisible();
 });

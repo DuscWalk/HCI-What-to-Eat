@@ -96,7 +96,7 @@ describe('SettingsPage', () => {
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     expect(screen.queryByRole('switch', { name: '显示随机挑选按钮' })).not.toBeInTheDocument();
     fireEvent.click(moreToggle());
-    expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('不提醒')).toHaveAttribute('aria-pressed', 'true');
     expect(currentLimit()).toHaveTextContent('5');
     expect(toggle('显示随机挑选按钮')).toBeChecked();
     expect(customMinutes()).toHaveAccessibleDescription('1–60 分钟');
@@ -250,10 +250,10 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(customMinutes()).toHaveValue('15'));
     expect(screen.getByText('15 分钟')).toBeVisible();
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
-    fireEvent.click(button('不弹出'));
-    await waitFor(() => expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(button('不提醒'));
+    await waitFor(() => expect(button('不提醒')).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.queryByText('15 分钟')).not.toBeInTheDocument();
-    expect(screen.getAllByText('不弹出')).toHaveLength(1);
+    expect(screen.getAllByText('不提醒')).toHaveLength(1);
     expectPatches(fetch,
       { settings: { autoPopupAfterSeconds: 300 } }, { settings: { autoPopupAfterSeconds: 600 } },
       { settings: { autoPopupAfterSeconds: 1200 } }, { settings: { autoPopupAfterSeconds: 900 } },
@@ -282,7 +282,7 @@ describe('SettingsPage', () => {
     await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 20 } }, { more: true });
     expect(screen.getByText('20 秒')).toBeVisible();
     expect(customMinutes()).toHaveValue('');
-    for (const name of ['不弹出', '5 分钟', '10 分钟', '20 分钟']) expect(button(name)).toHaveAttribute('aria-pressed', 'false');
+    for (const name of ['不提醒', '5 分钟', '10 分钟', '20 分钟']) expect(button(name)).toHaveAttribute('aria-pressed', 'false');
   });
 
   it.each([1, 20])('bounds the candidate stepper at %d and PATCHes the exact limit leaf', async (limit) => {
@@ -335,7 +335,7 @@ describe('SettingsPage', () => {
     let finish!: (response: Response) => void;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     fireEvent.click(button('5 分钟'));
-    expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('不提醒')).toHaveAttribute('aria-pressed', 'true');
     expect(button('20 分钟')).toBeDisabled();
     expect(slider('清淡')).toBeDisabled();
     fireEvent.click(button('20 分钟'));
@@ -395,7 +395,7 @@ describe('SettingsPage', () => {
 
     fireEvent.click(moreToggle());
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好分布', '口味偏好调节', '首页自动弹出“帮我选”', '每组候选上限', '分组上限']);
+      .toEqual(['口味偏好分布', '口味偏好调节', '首页“帮我选”气泡提醒', '每组候选上限', '分组上限']);
     expect(toggle('显示随机挑选按钮')).toBeVisible();
     expect(screen.queryByText(/候选保留|规则暂未配置|清空/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /清空/ })).not.toBeInTheDocument();

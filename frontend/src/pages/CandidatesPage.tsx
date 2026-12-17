@@ -10,6 +10,7 @@ import { requestMessage } from '../requestMessage';
 import './candidates.css';
 import { PageHeader } from '../components/PageHeader';
 import { SwipeToDelete } from '../components/SwipeToDelete';
+import { candidateFlight } from '../components/candidateFlight';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
 import { UndoButton } from '../components/UndoButton';
@@ -218,7 +219,10 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
                   <div className="b-shop-dish">
                     <Photo dish={item.dish} />
                     <div className="b-shop-dish-copy"><h4>{item.dish.name}</h4></div>
-                    <QuantityStepper name={item.dish.name} quantity={item.quantity} disabled={busy} onChange={next => changeQuantity(item, next)} />
+                    <QuantityStepper name={item.dish.name} quantity={item.quantity} disabled={busy} onChange={(next, button) => {
+                      if (next > item.quantity) candidateFlight(button)?.();
+                      changeQuantity(item, next);
+                    }} />
                   </div>
                 </SwipeToDelete>)}
               </div>)}
