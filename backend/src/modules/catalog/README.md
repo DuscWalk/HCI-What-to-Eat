@@ -95,8 +95,7 @@ integration boundary; final A/B application integration still requires B's modul
 `matchedDishIds` on filtered results. It searches shop and dish names, their original
 categories, and dish taste tags, with common synonyms for food names.
 Home categories require an available dish matching by menu section or dish name.
-Under QUALITY without a search term, primary-category shops are mixed with shops
-that have a dedicated matching section. Isolated dish matches follow the mix.
+Under QUALITY without a search term, shops are ranked independently within each tier (primary-category, dedicated section, strong dish match, weak match) before mixing primary-category shops with dedicated-section shops 2:1. Isolated dish and weak matches follow the mix.
 Category cards use the available matches in `matchedDishIds` first and fill
 remaining slots from the menu in descending sales order.
 Search ranks shops by direct name match (exact, full phrase, then a substantial
@@ -106,8 +105,8 @@ for the home card. `nameMatchedDishIds` lists dish names containing the query or
 a known synonym. `relatedDishLabels` maps other matches to their category or
 taste label. The shop menu puts both kinds of matches in one search group.
 Filtering and sorting happen before paging.
-QUALITY shares the policy weights and quality function; RATING and DISTANCE keep unknowns last.
-For a valid session, QUALITY without a search term uses authorized taste weights and history. The unfiltered home feed boosts taste matches and temporarily lowers the score of recently repeated tastes, so the mix can vary with the available shops. Food-category views apply a modest taste adjustment, while the two drink and dessert categories use the base ranking and any authorized history adjustment.
+QUALITY uses the calibrated `discoveryQualityScore` (`0.25` log1p-compressed sales, `0.35` rating stretched over 3.5–5.0, `0.20` negative-review rate stretched over 0–10%, plus `0.12` distance and `0.08` ETA with smooth decay; missing core metrics remain unknown). RATING and DISTANCE keep unknowns last. The recommendation module's equal-weight `qualityScore` remains unchanged for `/recommendations*`.
+For a valid session, QUALITY without a search term uses authorized taste weights and history with small-sample smoothed affinity (`evidence / (size + 2)`). Secondary explicit tags (e.g. `重口`, `麻辣`, `健康`) expand softly to preset tastes unless configured directly, and untagged dishes infer softer evidence from dish name/section and shop cuisine. When preferred tastes (`> 50`) have sufficient share, the first two slots favor high-match shops before smooth weighted round-robin interleaves quality and exploration (category buckets without `refreshSeed` or with `<= 2` shops skip exploration). Weights `1–49` apply a mild penalty; `0` applies a strong penalty and pushes heavily disliked shops behind other candidates in exploration without hard exclusion.
 For unfiltered QUALITY, `refreshSeed` accepts eight lowercase hexadecimal digits. It slightly varies close scores between refreshes. Reuse the same seed across pages of one feed load.
 `OfferDTO.salesCount` is the nullable per-offer dish-sales field added by the incremental migration.
 No existing list/detail query semantics are changed. See API contract section 8.

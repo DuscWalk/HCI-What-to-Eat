@@ -84,7 +84,7 @@ export function AccountPage({ initialMode, onBack, onSuccess }: {
       setError('请输入 2–24 位账号，仅可使用文字、数字、下划线或短横线。');
       return;
     }
-    if (!registering && fields.get('passwordConfirmation') !== password) {
+    if (registering && fields.get('passwordConfirmation') !== password) {
       setError('两次输入的密码不一致。');
       return;
     }
@@ -111,7 +111,7 @@ export function AccountPage({ initialMode, onBack, onSuccess }: {
             minLength={6} maxLength={128} aria-describedby={registering ? 'account-password-hint' : undefined} required /></label>
           {registering && <small id="account-password-hint">至少 6 个字符</small>}
         </div>
-        {!registering && <label>确认密码<input name="passwordConfirmation" type="password" autoComplete="off"
+        {registering && <label>确认密码<input name="passwordConfirmation" type="password" autoComplete="new-password"
           maxLength={128} required /></label>}
         {error && <p className="account-error" role="alert">{error}</p>}
         <button className="button button-primary" type="submit" disabled={busy}>{busy ? `正在${action}…` : action}</button>

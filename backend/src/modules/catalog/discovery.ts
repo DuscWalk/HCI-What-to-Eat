@@ -1,20 +1,38 @@
 import type { PrismaClient } from '@prisma/client';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { getTrustedProfileContext } from '../profile/index.js';
-import { DEFAULT_QUALITY_WEIGHTS } from '../recommendation/recommendation.policy.js';
-import { qualityScore } from '../recommendation/quality.js';
 import type { RecommendationHistoryLoader } from '../recommendation/recommendation.types.js';
 import { loadCatalog, reportInvalidOffer } from './catalog.service.js';
 import { browseDishCategoryRelevance, discoverySearch, matchesBrowseCategory } from './discovery-match.js';
 import { categoryShopTier, mixCategoryShops, rankDiscovery } from './discovery-ranking.js';
 import { compareText, resolveDishOffers } from './offers.js';
-import type { CatalogDiagnostics, DishDTO, ShopDTO } from './catalog.types.js';
+import type { CatalogDiagnostics, DishDTO, ShopDTO, ShopListingDTO } from './catalog.types.js';
 
 export type DiscoveryQuery = { q?: string; category?: string; sort: 'QUALITY' | 'RATING' | 'DISTANCE'; page: number; pageSize: number; refreshSeed?: string };
 type DiscoveryGroup = { shop: ShopDTO; dishes: DishDTO[] };
 type MatchedGroup = DiscoveryGroup & { matchedDishIds?: string[]; nameMatchedDishIds?: string[];
   relatedDishLabels?: Record<string, string>;
   shopNameTier: number; bestDishMatch: number; categoryTier: number };
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Calibrated discovery score: log-compresses sales so high-volume chains do not swamp rating or defect rate,
+ * stretches rating (3.5–5.0) and negative-review rate (0–10%) over their effective range, and adds a light
+ * proximity/ETA preference without turning the feed into a strict distance sort.
+ */
+export function discoveryQualityScore(shop: Pick<ShopDTO, 'distanceMeters'>, listing: ShopListingDTO, maxSales: number): number | null {
+  const { salesCount, ratingTenths, negativeReviewRatePermille, etaMinutes } = listing;
+  if (salesCount === null || ratingTenths === null || negativeReviewRatePermille === null) return null;
+  const sales = maxSales === 0 ? 0 : Math.log1p(salesCount) / Math.log1p(maxSales);
+  const rating = clamp((ratingTenths - 35) / 15, 0, 1);
+  const reputation = clamp(1 - negativeReviewRatePermille / 100, 0, 1);
+  const distance = shop.distanceMeters === null ? 0.5 : 1 / (1 + shop.distanceMeters / 2500);
+  const eta = etaMinutes === null ? 0.5 : 1 / (1 + etaMinutes / 45);
+  return 0.25 * sales + 0.35 * rating + 0.20 * reputation + 0.12 * distance + 0.08 * eta;
+}
 
 function previewSales(dish: DishDTO) {
   return dish.offers.find((offer) => offer.id === dish.lowestComparableOfferId)?.salesCount ?? 0;
@@ -72,15 +90,21 @@ export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery,
   const maxSales = Math.max(0, ...matched.flatMap((group) => listings(group).filter((listing) =>
     listing.salesCount !== null && listing.ratingTenths !== null && listing.negativeReviewRatePermille !== null).map((listing) => listing.salesCount!)));
   const score = (group: typeof matched[number]) => Math.max(-1, ...listings(group).map((listing) =>
-    query.sort === 'RATING' ? listing.ratingTenths ?? -1 : qualityScore(listing, maxSales, DEFAULT_QUALITY_WEIGHTS) ?? -1));
+    query.sort === 'RATING' ? listing.ratingTenths ?? -1 : discoveryQualityScore(group.shop, listing, maxSales) ?? -1));
   matched.sort((a, b) => b.shopNameTier - a.shopNameTier || b.bestDishMatch - a.bestDishMatch || (query.sort === 'DISTANCE'
     ? (a.shop.distanceMeters ?? Infinity) - (b.shop.distanceMeters ?? Infinity) : score(b) - score(a))
     || compareText(a.shop.id, b.shop.id));
   const now = personalization?.now ?? new Date();
-  const ranked = rankDiscovery(matched, query, score, profile?.authorizedPreferences.tasteWeights ?? {},
-    history.filter(record => record.userId === profile?.userId && record.deletedAt === null
-      && record.useForRecommendation && record.occurredAt <= now), now);
-  const ordered = category && !search && query.sort === 'QUALITY' ? mixCategoryShops(ranked) : ranked;
+  const tasteWeights = profile?.authorizedPreferences.tasteWeights ?? {};
+  const usableHistory = history.filter(record => record.userId === profile?.userId && record.deletedAt === null
+    && record.useForRecommendation && record.occurredAt <= now);
+  const ordered = category && !search && query.sort === 'QUALITY'
+    ? mixCategoryShops([categoryShopTier.PRIMARY, categoryShopTier.SECTION, categoryShopTier.DISH, categoryShopTier.WEAK]
+      .flatMap(tier => {
+        const bucket = matched.filter(item => item.categoryTier === tier);
+        return bucket.length ? rankDiscovery(bucket, query, score, tasteWeights, usableHistory, now) : [];
+      }))
+    : rankDiscovery(matched, query, score, tasteWeights, usableHistory, now);
   const items = ordered.slice((query.page - 1) * query.pageSize, query.page * query.pageSize)
     .map(({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }) =>
       ({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }));
