@@ -234,7 +234,7 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
         />
         <SettingToggle
           title="历史记录"
-          description={consents.history ? '常点的店会优先推荐' : '不参与推荐'}
+          description={consents.history ? '常点店铺优先推荐' : '不参与推荐'}
           checked={consents.history}
           icon={<History size={16} />}
           extra={onOpenRecords && (
@@ -310,7 +310,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
         <div className="card-body more-body" id={bodyId}>
           <div className="control-block">
             <div className="control-title">
-              <h3>首页自动弹出“帮我选”</h3>
+              <h3>首页“帮我选”气泡提醒</h3>
               {popupSeconds !== null && !isPreset && (
                 <span className="control-value">
                   {popupSeconds % 60 === 0 ? `${popupSeconds / 60} 分钟` : `${popupSeconds} 秒`}
@@ -318,10 +318,10 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
               )}
             </div>
             <SegmentedControl<number | null>
-              label="自动弹出时机"
+              label="气泡提醒时机"
               value={popupSeconds}
               options={[
-                { value: null, label: '不弹出' },
+                { value: null, label: '不提醒' },
                 { value: 300, label: '5 分钟' },
                 { value: 600, label: '10 分钟' },
                 { value: 1200, label: '20 分钟' },
@@ -330,7 +330,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
             />
             <div className="field-group">
               <div className="field-label-row">
-                <label htmlFor={secondsId}>自定义分钟数</label>
+                <label htmlFor={secondsId}>自定义时长</label>
                 <span className="field-range" id={secondsRangeId}>1–60 分钟</span>
               </div>
               <form className="field-pill" onSubmit={submitCustomSeconds}>

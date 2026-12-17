@@ -1389,7 +1389,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   transition: transform 0.24s var(--ease);
 }
 .swipe-row.is-swiping .swipe-content { transition: none; }
-.swipe-delete {
+/* 收起时即使按钮被禁用，也不能露出底下的红色删除区。 */
+.swipe-row .swipe-delete {
   position: absolute;
   top: 0;
   right: 0;
@@ -1409,3 +1410,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .swipe-row.is-open .swipe-delete,
 .swipe-row.is-swiping .swipe-delete { opacity: 1; }
 .swipe-delete:disabled { background: var(--danger-line); }
+
+/* 添加动画挂在 body 上，跨过卡片裁切区域和推荐抽屉，不拦截连续点击。 */
+.candidate-flight {
+  position: fixed; z-index: 95; top: -8px; left: -8px; width: 16px; height: 16px;
+  border-radius: 50%; pointer-events: none; background: var(--brand);
+  box-shadow: 0 0 0 2px white, 0 3px 8px rgb(104 68 0 / 22%), inset 0 -2px 2px #efaa13;
+}

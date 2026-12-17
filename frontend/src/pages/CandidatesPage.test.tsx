@@ -20,7 +20,7 @@ const soup = { id: 'dish-2', name: '紫菜汤', imageUrl: null, shop: guxiang, l
 const noodle = { id: 'dish-3', name: '牛肉面', imageUrl: null, shop: mian, lowestComparableOfferId: 'o3e', offers: [offer('o3e', 'shop-2-e', 'ELEME', 1800, 200)] };
 
 type Group = { id: string; name: string; position: number; shops: { shopId: string; shopListingId: string }[] };
-function server(options: { groups?: Group[]; items?: { groupId: string; dish: typeof rice; quantity?: number }[]; fail?: (method: string, url: string) => Response | undefined } = {}) {
+function server(options: { groups?: Group[]; items?: { groupId: string; dish: typeof rice; quantity?: number }[]; fail?: (method: string, url: string) => Response | Promise<Response> | undefined } = {}) {
   const groups: Group[] = options.groups ?? [{ id: 'g1', name: '分组1', position: 0, shops: [] }];
   let items = (options.items ?? []).map(item => ({ groupId: item.groupId, dishId: item.dish.id, dish: item.dish, quantity: item.quantity ?? 1, status: 'ACTIVE', chosenListingId: null, chosenListingState: 'NONE', canRestore: false }));
   const calls: { method: string; url: string; body?: unknown }[] = [];
@@ -132,6 +132,26 @@ it('records the chosen shop and platform right away without a notice, and reuses
   expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByRole('button', { name: '选这家' })).toBeEnabled();
 });
 
+it('removes a zero quantity immediately and restores only the failed row without locking the rest of the group', async () => {
+  let rejectDelete!: (result: Response) => void;
+  const delayed = new Promise<Response>(resolve => { rejectDelete = resolve; });
+  const { calls } = server({ items: [{ groupId: 'g1', dish: rice }, { groupId: 'g1', dish: soup }],
+    fail: method => method === 'DELETE' ? delayed : undefined });
+  render(<CandidatesPage onHome={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: '移出候选：鸡腿饭' }));
+  expect(screen.queryByRole('heading', { name: '鸡腿饭' })).toBeNull();
+  expect(screen.getByRole('button', { name: '分组1，1道菜' })).toBeEnabled();
+  expect(within(screen.getByRole('article', { name: '谷香小馆（美团）' })).getByText('¥8.00')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '增加一份：紫菜汤' }));
+  expect(screen.getByRole('group', { name: '紫菜汤的份数' })).toHaveTextContent('2');
+  await waitFor(() => expect(calls.some(call => call.method === 'DELETE')).toBe(true));
+  rejectDelete(Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('服务正忙');
+  expect(screen.getAllByRole('heading', { level: 4 }).map(h => h.textContent)).toEqual(['鸡腿饭', '紫菜汤']);
+  expect(screen.getByRole('group', { name: '紫菜汤的份数' })).toHaveTextContent('2');
+  expect(screen.getByRole('button', { name: /^撤销/ })).toBeDisabled();
+});
+
 it('undoes removals one at a time from the corner button, newest first, back to the same place and quantity', async () => {
   const { calls } = server({ items: [{ groupId: 'g1', dish: rice, quantity: 2 }, { groupId: 'g1', dish: soup }] });
   render(<CandidatesPage onHome={() => {}} />);
@@ -141,7 +161,7 @@ it('undoes removals one at a time from the corner button, newest first, back to 
   fireEvent.click(screen.getByRole('button', { name: '移除鸡腿饭' }));
   await waitFor(() => expect(screen.queryByRole('heading', { name: '鸡腿饭' })).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: '移出候选：紫菜汤' }));
-  expect(await screen.findByText('这组还没有菜')).toBeVisible();
+  expect(await screen.findByText('本组暂无菜品')).toBeVisible();
   expect(undo()).toHaveAccessibleName('撤销移除紫菜汤');
   fireEvent.click(undo());
   expect(await screen.findByRole('heading', { name: '紫菜汤' })).toBeVisible();
@@ -165,10 +185,12 @@ it('switches and creates groups, keeps quantities per group and only offers a ra
   fireEvent.click(tabs.getByRole('button', { name: '分组1，1道菜' }));
   expect(onGroupChange).toHaveBeenLastCalledWith('g1');
   expect(screen.getByRole('group', { name: '鸡腿饭的份数' })).toHaveTextContent('1');
-  expect(screen.getByRole('button', { name: '帮我随机选一组' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '随机选一组' })).toBeVisible();
   fireEvent.click(tabs.getByRole('button', { name: '新建分组' }));
   await waitFor(() => expect(onGroupChange).toHaveBeenLastCalledWith('g3'));
-  expect(await screen.findByText('这组还没有菜')).toBeVisible();
+  expect(await screen.findByText('本组暂无菜品')).toBeVisible();
+  expect(screen.getByText('点击菜品旁的“+”即可添加')).toBeVisible();
+  expect(screen.getByRole('button', { name: '前往首页' })).toBeEnabled();
   expect(screen.queryByRole('list', { name: '可选的店' })).not.toBeInTheDocument();
 });
 
@@ -181,14 +203,14 @@ it('keeps a dish whose removal failed, and renames and deletes the group from �
   expect(await screen.findByRole('alert')).toHaveTextContent('服务正忙');
   expect(screen.getByRole('heading', { name: '鸡腿饭' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '移出候选：鸡腿饭' }));
-  expect(await screen.findByText('这组还没有菜')).toBeVisible();
+  expect(await screen.findByText('本组暂无菜品')).toBeVisible();
   expect(calls.filter(call => call.method === 'DELETE').map(call => call.url)).toEqual(['/api/v1/candidates/dish-1?groupId=g1', '/api/v1/candidates/dish-1?groupId=g1']);
 
   fireEvent.click(screen.getByRole('button', { name: '管理' }));
   fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), { target: { value: ' 宵夜 ' } });
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByRole('button', { name: '宵夜，0道菜' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '删除这组' }));
+  fireEvent.click(screen.getByRole('button', { name: '删除本组' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: '删除「宵夜」？' })).getByRole('button', { name: '确认删除' }));
   expect(await screen.findByRole('button', { name: '分组1，0道菜' })).toBeVisible();
   expect(calls).toContainEqual({ method: 'PATCH', url: '/api/v1/candidate-groups/g1', body: { name: '宵夜' } });

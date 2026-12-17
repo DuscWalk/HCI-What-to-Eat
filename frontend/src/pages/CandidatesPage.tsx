@@ -10,10 +10,11 @@ import { requestMessage } from '../requestMessage';
 import './candidates.css';
 import { PageHeader } from '../components/PageHeader';
 import { SwipeToDelete } from '../components/SwipeToDelete';
+import { candidateFlight } from '../components/candidateFlight';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
 import { UndoButton } from '../components/UndoButton';
-import { forgetGroupRemovals, lastRemoval, recordRemoval, restoreRemoval, useRemovals, type Removal } from '../candidateUndo';
+import { forgetGroupRemovals, lastRemoval, restoreRemoval, settleRemovals, useDishRemoval, useRemovals, type Removal } from '../candidateUndo';
 import { SegmentedControl } from '../components/controls';
 import { groupByShop, offerMarks, rankOffers, shopOffers, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
@@ -57,7 +58,9 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
 }) {
   const [groups, setGroups] = useState<CandidateGroup[] | null>(null);
   const [groupLimit, setGroupLimit] = useState(10);
-  const [items, setItems] = useState<Candidate[]>([]);
+  const [rows, setItems] = useState<Candidate[]>([]);
+  const { pending, removeNow } = useDishRemoval();
+  const items = useMemo(() => rows.filter(row => !pending.some(item => itemKey(item) === itemKey(row))), [rows, pending]);
   const [settings, setSettings] = useState<SettingsDTO | null>(null);
   const [chosen, setChosen] = useState(groupId);
   useEffect(() => setChosen(groupId), [groupId]);
@@ -99,7 +102,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   useEffect(() => {
     let ignore = false;
     setError('');
-    void Promise.all([fetchCandidateGroups(), fetchCandidates(), fetchMySettings()]).then(([list, page, config]) => {
+    void settleRemovals().then(() => Promise.all([fetchCandidateGroups(), fetchCandidates(), fetchMySettings()])).then(([list, page, config]) => {
       if (!ignore) { apply(list, page); setSettings(config); }
     }).catch(e => { if (!ignore) setError(requestMessage(e)); });
     return () => { ignore = true; };
@@ -111,7 +114,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   async function action(work: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
-    try { await work(); } catch (e) { setError(requestMessage(e)); }
+    try { await settleRemovals(); await work(); } catch (e) { setError(requestMessage(e)); }
     finally { lock.current = false; setBusy(false); }
   }
   function selectGroup(id: string) {
@@ -128,12 +131,14 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     quantities.set(itemKey(item), next);
   }
   function remove(item: Candidate) {
-    void action(async () => {
-      await quantities.settle(itemKey(item));
+    if (lock.current) return;
+    setError('');
+    const key = itemKey(item);
+    void removeNow({ groupId: item.groupId, dishId: item.dishId, name: item.dish.name }, async () => {
+      await quantities.settle(key);
       await removeCandidate(item.dishId, item.groupId);
-      recordRemoval({ groupId: item.groupId, dishId: item.dishId, name: item.dish.name });
-      await refresh();
-    });
+      setItems(previous => previous.filter(row => itemKey(row) !== key));
+    }).catch(e => setError(requestMessage(e)));
   }
   function undo(removal: Removal) {
     void action(async () => {
@@ -188,10 +193,10 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
           <button type="submit" className="button button-ghost" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
           <div className="b-group-manage-actions">
             <button type="button" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
-            <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除这组</button>
+            <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除本组</button>
           </div>
         </form>}
-        {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>这组还没有菜</h2><p>在首页点“+”，菜会加进当前分组。</p><button className="b-primary button button-primary" onClick={onHome}>去首页</button></div>
+        {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>本组暂无菜品</h2><p>点击菜品旁的“+”即可添加</p><button className="b-primary button button-primary" onClick={onHome}>前往首页</button></div>
           : <>
             <div className="b-filters">
               <div className="b-filter"><span aria-hidden="true">平台</span><SegmentedControl label="平台" value={platform} options={platformOptions} onChange={setPlatform} /></div>
@@ -218,7 +223,10 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
                   <div className="b-shop-dish">
                     <Photo dish={item.dish} />
                     <div className="b-shop-dish-copy"><h4>{item.dish.name}</h4></div>
-                    <QuantityStepper name={item.dish.name} quantity={item.quantity} disabled={busy} onChange={next => changeQuantity(item, next)} />
+                    <QuantityStepper name={item.dish.name} quantity={item.quantity} disabled={busy} onChange={(next, button) => {
+                      if (next > item.quantity) candidateFlight(button)?.();
+                      changeQuantity(item, next);
+                    }} />
                   </div>
                 </SwipeToDelete>)}
               </div>)}
@@ -226,7 +234,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
           </>}
       </div>
       <footer className="b-footer">
-        {settings?.settings.showRandom && filled.length > 1 && <button disabled={busy} onClick={randomGroup}><Dices size={21} />帮我随机选一组</button>}
+        {settings?.settings.showRandom && filled.length > 1 && <button disabled={busy} onClick={randomGroup}><Dices size={21} />随机选一组</button>}
         <button onClick={onHome}>返回首页</button>
       </footer>
     </>}

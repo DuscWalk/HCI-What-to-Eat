@@ -1,15 +1,19 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Search, ShoppingBag, Soup, Sparkles, Star, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { distanceLabel, money } from './format';
 import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions } from '../api/discovery';
 import { MainNavigation, type TabId } from '../components/MainNavigation';
-import { SwipeToDelete, useHorizontalSwipe } from '../components/SwipeToDelete';
+import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
+import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
+import { bagFrames, helpFrames, usePanelMotion } from './usePanelMotion';
+import { usePanelGestures } from './usePanelGestures';
 import { ApiError, ensureSession } from '../api/http';
 import { addCandidate, CANDIDATE_MAX_QUANTITY, clearCandidateGroup, createCandidateGroup, createQuantityQueue, fetchCandidateGroups, fetchCandidates, removeCandidate, replaceCandidate, setCandidateQuantity, type Candidate } from '../api/candidates';
 import { fetchMySettings } from '../api/profile';
+import { candidateFlight } from '../components/candidateFlight';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
 import { requestMessage } from '../requestMessage';
@@ -18,7 +22,7 @@ import { RecordsPage } from '../features/records/RecordsPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { Toast, useToast } from '../components/Toast';
 import { UndoButton } from '../components/UndoButton';
-import { forgetGroupRemovals, forgetRemoval, lastRemoval, recordRemoval, restoreRemoval, useRemovals, type Removal } from '../candidateUndo';
+import { forgetGroupRemovals, forgetRemoval, lastRemoval, recordRemoval, restoreRemoval, settleRemovals, useDishRemoval, useRemovals, type Removal } from '../candidateUndo';
 
 type DishPick = { shop: PreviewShop; dish: PreviewDish };
 type Selection = DishPick & { groupId: string; quantity: number };
@@ -159,7 +163,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const initialDish = useRef<string>();
   const [detail, setDetail] = useState<PreviewShop | null>(null);
   // 候选按分组放：picks 是所有分组的菜，首页的加减只作用于当前分组。
-  const [picks, setPicks] = useState<Selection[]>([]);
+  const [storedPicks, setPicks] = useState<Selection[]>([]);
+  const { pending, removeNow } = useDishRemoval();
+  const picks = useMemo(() => storedPicks.filter(row => !pending.some(item => item.groupId === row.groupId && item.dishId === row.dish.id)), [storedPicks, pending]);
   const [groups, setGroups] = useState<GroupRef[]>(connectedCandidates ? [] : [LOCAL_GROUP]);
   const [groupLimit, setGroupLimit] = useState(10);
   const [groupId, setGroupId] = useState(() => { try { return localStorage.getItem(GROUP_KEY) ?? ''; } catch { return ''; } });
@@ -201,33 +207,38 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     }));
   }
   useEffect(() => {
-    if (connectedCandidates && (activeTab === 'home' || activeTab === 'records')) void ensureSession().then(syncCandidates).catch(e => notify('error', requestMessage(e)));
+    if (connectedCandidates && (activeTab === 'home' || activeTab === 'records')) void ensureSession().then(settleRemovals).then(syncCandidates).catch(e => notify('error', requestMessage(e)));
   }, [connectedCandidates, activeTab]);
   async function mutateCandidates(work: () => Promise<unknown>) {
     if (candidateLock.current) return;
     candidateLock.current = true; setCandidateBusy(true);
-    try { await ensureSession(); await work(); await syncCandidates(); }
+    try { await ensureSession(); await settleRemovals(); await work(); await syncCandidates(); }
     catch (e) { notify('error', requestMessage(e)); }
     finally { candidateLock.current = false; setCandidateBusy(false); }
   }
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  // “帮你选”抽屉跟手左划：拖过 80px 或快速左甩即收起，否则弹回。
-  const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
-  const drawerSwipe = useHorizontalSwipe({
-    enabled: helpOpen,
-    onMove: (dx) => setDrawerDrag(Math.min(0, dx)),
-    onEnd: (dx, velocity) => { setDrawerDrag(null); if (velocity < -0.4 || dx < -80) setHelpOpen(false); },
-  });
   const [autoPopupSeconds, setAutoPopupSeconds] = useState<number | null>(null);
   const [autoPopupDue, setAutoPopupDue] = useState(false);
   const autoPopupUsed = useRef(false);
-  const autoOpening = useRef(false);
+  const [hint, setHint] = useState(false);
+  const helpOrigin = useRef<HelpOrigin | null>(null);
   const [recommendation, setRecommendation] = useState({
     conditions: { budget: 0, eta: 0, taste: '不限' } satisfies PreviewConditions,
     batchIndex: 0,
   });
   const drawer = useRef<HTMLElement>(null);
+  const panelGestures = usePanelGestures({
+    drawer, helpOpen, cartOpen, openCart, closeCart: () => setCartOpen(false),
+    closeHelp() {
+      // 触摸划回时不把抽屉的键盘焦点环传给入口。键盘收起仍恢复焦点。
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && drawer.current?.contains(focused)) focused.blur();
+      setHelpOpen(false);
+    },
+  });
+  const cartPanel = useRef<HTMLElement>(null);
+  const cartOrigin = useRef<DOMRect | null>(null);
   const helperButton = useRef<HTMLButtonElement>(null);
   const cartButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!detail) initialDish.current = undefined; }, [detail]);
@@ -253,13 +264,21 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     document.body.classList.add('discovery-body');
     return () => { document.body.classList.remove('discovery-body'); };
   }, []);
-  useEffect(() => {
-    drawer.current?.toggleAttribute('inert', !helpOpen);
-    if (helpOpen) {
-      // An automatic popup must not take focus from someone who is searching or browsing.
-      if (!autoOpening.current) drawer.current?.focus({ preventScroll: true });
-      autoOpening.current = false;
-    } else if (drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    if (!helpOpen && drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
+  }, [helpOpen]);
+  const cartVisible = usePanelMotion(cartOpen, cartPanel, panel => {
+    // 推荐里的袋子会随抽屉消失，收回时以当前页面上可见的袋子为准。
+    const target = cartButton.current;
+    const bounds = cartOpen ? cartOrigin.current : (target?.querySelector('svg') ?? target)?.getBoundingClientRect();
+    return bagFrames(panel, bounds);
+  }, 270, 'cubic-bezier(.22,.68,.3,1)');
+  const helpVisible = usePanelMotion(helpOpen, drawer, panel => {
+    const bounds = helpOpen ? helpOrigin.current?.bounds : helperButton.current?.getBoundingClientRect();
+    return helpFrames(panel, bounds, helpOrigin.current?.direction);
+  }, 260, 'ease-out');
+  useLayoutEffect(() => {
+    if (helpOpen) drawer.current?.focus({ preventScroll: true });
   }, [helpOpen]);
   useEffect(() => {
     homeSurface.current?.toggleAttribute('inert', Boolean(detail));
@@ -284,13 +303,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (helpOpen) setHelpOpen(false);
+      if (hint) setHint(false);
+      else if (helpOpen) setHelpOpen(false);
       else if (cartOpen) { setCartOpen(false); cartButton.current?.focus(); }
       else if (detail) setDetail(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cartOpen, detail, helpOpen]);
+  }, [cartOpen, detail, helpOpen, hint]);
   useEffect(() => {
     // Re-read on every return home so a change made on the settings tab applies at once.
     if (!connectedCandidates || activeTab !== 'home') return;
@@ -307,19 +327,23 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return () => { window.clearTimeout(timer); setAutoPopupDue(false); };
   }, [activeTab, autoPopupSeconds]);
   useEffect(() => {
-    // Wait until shop details, the candidate panel and the replacement dialog are closed.
-    if (!autoPopupDue || detail || cartOpen || replacement || confirmClear) return;
-    setAutoPopupDue(false);
-    if (autoPopupUsed.current) return;
+    if (activeTab !== 'home' || detail || cartOpen || replacement || confirmClear || sortOpen || helpOpen) {
+      setHint(false);
+      return;
+    }
+    if (!autoPopupDue || autoPopupUsed.current) return;
     autoPopupUsed.current = true;
-    autoOpening.current = true;
+    setHint(true);
+  }, [autoPopupDue, activeTab, detail, cartOpen, replacement, confirmClear, sortOpen, helpOpen]);
+
+  function openHelp(origin: HelpOrigin) {
+    autoPopupUsed.current = true;
+    helpOrigin.current = origin;
+    setHint(false);
+    setCartOpen(false);
     setSortOpen(false);
     setHelpOpen(true);
-  }, [autoPopupDue, detail, cartOpen, replacement, confirmClear]);
-  useEffect(() => {
-    // Opening the drawer once, by hand or automatically, ends automatic popups for this visit.
-    if (helpOpen) autoPopupUsed.current = true;
-  }, [helpOpen]);
+  }
 
   function openDetail(shop: PreviewShop, dishId?: string) {
     // 首页或记录页隐藏前记下浏览位置，否则页面变短后滚动位置会被截断。
@@ -335,12 +359,12 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     if (activeTab === 'home' && !detail) homeScroll.current = document.documentElement.scrollTop;
     setCartOpen(false); setHelpOpen(false); setSortOpen(false); setDetail(null); setActiveTab(tab);
   }
-  function add(shop: PreviewShop, dish: PreviewDish) {
+  function add(shop: PreviewShop, dish: PreviewDish, fly?: () => void) {
     const group = currentGroup;
     if (!group || quantityOf(dish)) return;
     if (connectedCandidates) {
       void mutateCandidates(async () => {
-        try { await addCandidate(dish.id, group.id); }
+        try { await addCandidate(dish.id, group.id); fly?.(); }
         catch (e) {
           if (e instanceof ApiError && e.code === 'CANDIDATE_LIMIT_REACHED') { await syncCandidates(); setReplacement({ shop, dish }); setReplaceFrom(''); }
           else throw e;
@@ -349,6 +373,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       return;
     }
     setPicks(previous => [...previous, { groupId: group.id, shop, dish, quantity: 1 }]);
+    fly?.();
   }
   function clearGroup() {
     const group = currentGroup;
@@ -374,11 +399,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     const index = picks.findIndex(item => item.groupId === group.id && item.dish.id === dishId);
     const removal = { groupId: group.id, dishId, name: picks[index]?.dish.name ?? '' };
     if (connectedCandidates) {
-      void mutateCandidates(async () => {
+      if (candidateLock.current || index < 0) return;
+      void removeNow(removal, async () => {
+        await ensureSession();
         await quantities.settle(pickKey(group.id, dishId));
         await removeCandidate(dishId, group.id);
-        recordRemoval(removal);
-      });
+        setPicks(previous => previous.filter(item => item.groupId !== group.id || item.dish.id !== dishId));
+        setCandidateRows(previous => previous.filter(item => item.groupId !== group.id || item.dishId !== dishId));
+      }).catch(e => notify('error', requestMessage(e)));
       return;
     }
     if (index >= 0) localRemoved.current.set(pickKey(group.id, dishId), { item: picks[index]!, index });
@@ -412,9 +440,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return <small className="dish-group-note" title={homes.map(group => group.name).join('、')}>
       {homes.length === 1 ? `已在${homes[0]!.name}` : `已在${homes.length}个分组`}</small>;
   }
-  function toggleCart() {
+  function openCart(trigger: HTMLButtonElement) {
+    cartOrigin.current = (trigger.querySelector('svg') ?? trigger).getBoundingClientRect();
     setHelpOpen(false);
-    setCartOpen((open) => !open);
+    setCartOpen(true);
+  }
+  function toggleCart(event: MouseEvent<HTMLButtonElement>) {
+    if (cartOpen) setCartOpen(false);
+    else openCart(event.currentTarget);
   }
   function updateConditions(patch: Partial<PreviewConditions>) {
     setRecommendation((previous) => {
@@ -455,11 +488,16 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   function addButton(shop: PreviewShop, dish: PreviewDish) {
     const quantity = quantityOf(dish);
     return <QuantityStepper name={dish.name} quantity={quantity} disabled={candidateBusy || !currentGroup}
-      onChange={next => quantity ? changeQuantity(dish, next) : add(shop, dish)} />;
+      onChange={(next, button) => {
+        const fly = next > quantity ? candidateFlight(button) : undefined;
+        if (!quantity) { add(shop, dish, fly); return; }
+        changeQuantity(dish, next);
+        fly?.();
+      }} />;
   }
   const cartLabel = `候选购物车，${currentGroup?.name ?? '分组'}，${selected.length}道菜`;
 
-  return <div className="discovery-app">
+  return <div className="discovery-app" {...panelGestures}>
     <div className="preview-ribbon">演示数据 <span>· 虚构商家菜品 · 价格含打包配送</span></div>
     <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home' || Boolean(detail)}>
     <div className="discovery-top">
@@ -533,32 +571,39 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       </div>
     </div>}
 
-    {activeTab === 'home' && !detail && <button ref={helperButton} className={`help-fab ${helpOpen ? 'help-fab--hidden' : ''}`} aria-label="打开帮我选" aria-haspopup="dialog" aria-expanded={helpOpen} aria-controls="recommend-drawer" onClick={() => { setCartOpen(false); setSortOpen(false); setHelpOpen(true); }}><Sparkles size={19} /><div>帮我选</div></button>}
+    {activeTab === 'home' && !detail && <HelpLauncher button={helperButton} open={helpOpen}
+      hint={hint} setHint={setHint} onOpen={openHelp} />}
 
-    {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车">
+    {cartVisible && <aside id="candidate-panel" aria-hidden={!cartOpen} ref={cartPanel} className="candidate-panel" aria-label="候选购物车">
       <header><h2>我的候选</h2><div className="candidate-panel-actions">
         <UndoButton className="discovery-icon" removal={lastRemoval(removals, currentGroup?.id, dishId => selected.some(item => item.dish.id === dishId))} disabled={candidateBusy} onUndo={undoRemoval} />
         <button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button>
       </div></header>
       <GroupTabs groups={groups} current={currentGroup?.id} counts={groupCounts} onSelect={chooseGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={candidateBusy} />
-      <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>这组还没有菜</h3><p>点菜品旁的“+”，会加进{currentGroup?.name ?? '这组'}</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
+      <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>本组暂无菜品</h3><p>点击菜品旁的“+”即可添加</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
         <FoodImage src={dish.image} name={dish.name} />
         <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small>{addButton(shop, dish)}</div></div>
       </article></SwipeToDelete>)}</div>
       <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={() => setConfirmClear(true)}>清空本组</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
     </aside>}
 
-    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''} ${drawerDrag !== null ? 'is-dragging' : ''}`} style={drawerDrag !== null ? { transform: `translateX(${drawerDrag}px)` } : undefined} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1} {...drawerSwipe}>
-      <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮我选</h2></div></header>
-        <div className="recommend-scroll"><section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-label={value ? value + "分钟内" : "不限"} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟` : '不限'}</button>)}</div></fieldset><fieldset><legend>口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
-          <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
-            <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '没有符合条件的菜'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
+    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer${helpOpen ? ' is-open' : helpVisible ? ' is-closing' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
+      <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮我选</h2></div>
+        <button type="button" className="recommend-bag" aria-controls="candidate-panel" onClick={toggleCart} aria-label={`查看候选：${currentGroup?.name ?? '当前分组'}`}>
+          <ShoppingBag size={17} /><span>{currentGroup?.name ?? '候选'}</span>
+        </button>
+      </header>
+        <section className="recommend-conditions" aria-label="本次条件"><fieldset><legend>预算</legend><div className="condition-options">{[0, 20, 25, 30].map((value) => <button key={value} aria-pressed={budget === value} onClick={() => updateConditions({ budget: value })}>{value ? `${value}元内` : '不限'}</button>)}</div></fieldset><fieldset><legend>送达</legend><div className="condition-options">{[0, 25, 30, 40].map((value) => <button key={value} aria-label={value ? value + "分钟内" : "不限"} aria-pressed={eta === value} onClick={() => updateConditions({ eta: value })}>{value ? `${value}分钟` : '不限'}</button>)}</div></fieldset><fieldset><legend>口味</legend><div className="condition-options">{['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map((value) => <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>)}</div></fieldset><button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button></section>
+        <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
+          <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐暂时不可用' : result.length ? '推荐菜品' : '没有符合条件的菜'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
+          <div className="recommend-scroll">
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重试推荐</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>放宽预算、送达时间或口味再试试。</p></div>}
             {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p>{groupNote(dish)}<small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '送达时间未知' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish)}</article>)}
             {result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已看完符合条件的菜品</p>}
-          </section>
-        </div><footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>
+          </div>
+        </section>
+        <footer className="recommend-footer"><button onClick={() => setHelpOpen(false)}><ChevronLeft size={18} />收起</button></footer>
       </div>
     </aside>
     <div className="nav-fade" aria-hidden="true" />
