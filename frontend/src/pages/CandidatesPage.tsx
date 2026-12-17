@@ -221,15 +221,14 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     {(loadError || (error && !confirming)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
     {groups && current && <>
       {manage && groups.length > 1 && <p className="b-group-sort-hint"><GripHorizontal size={16} aria-hidden="true" />长按分组名，拖动排序</p>}
-      <GroupTabs onMove={manage ? moveGroup : undefined} groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={busy} />
+      <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup}
+        onMove={manage ? moveGroup : undefined} onDelete={manage ? () => setConfirming('delete') : undefined}
+        canCreate={groups.length < groupLimit} disabled={busy} />
       <div className="b-group-panel" role="region" aria-label={`${current.name}的菜`}>
         {manage && <form className="b-group-manage" onSubmit={e => { e.preventDefault(); rename(); }}>
           <label><span>分组名称</span><input value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} onChange={e => { dismiss(); setError(''); setNameDraft(e.target.value); }} /></label>
           <button type="submit" className="button button-ghost" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
-          <div className="b-group-manage-actions">
-            <button type="button" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
-            <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除本组</button>
-          </div>
+          <button type="button" className="b-group-clear" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
         </form>}
         {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>本组暂无菜品</h2><p>点击菜品旁的“+”即可添加</p><button className="b-primary button button-primary" onClick={onHome}>前往首页</button></div>
           : <>

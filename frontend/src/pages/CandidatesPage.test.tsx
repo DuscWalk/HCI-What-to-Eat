@@ -217,7 +217,7 @@ it('keeps a dish whose removal failed, and renames and deletes the group from �
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByRole('button', { name: '宵夜，0道菜' })).toBeVisible();
   expect(await screen.findByText('保存成功')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '删除本组' }));
+  fireEvent.click(screen.getByRole('button', { name: '删除分组「宵夜」' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: '删除「宵夜」？' })).getByRole('button', { name: '确认删除' }));
   expect(await screen.findByRole('button', { name: '分组1，0道菜' })).toBeVisible();
   expect(calls).toContainEqual({ method: 'PATCH', url: '/api/v1/candidate-groups/g1', body: { name: '宵夜' } });
@@ -329,18 +329,28 @@ it('stays in management through consecutive group deletions until the user taps 
   const { calls } = server({ groups: mealGroups() });
   render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
   await screen.findByRole('button', { name: '午餐，0道菜' });
+  expect(screen.queryByRole('button', { name: /删除分组/ })).toBeNull();
   fireEvent.click(tab('管理'));
+  expect(screen.queryByText('删除本组')).toBeNull();
+  fireEvent.click(tab('删除分组「午餐」'));
+  fireEvent.click(tab('取消'));
+  expect(calls.some(call => call.method === 'DELETE')).toBe(false);
   for (const [name, next] of [['午餐', '早饭'], ['早饭', '晚餐']] as const) {
-    fireEvent.click(tab('删除本组'));
+    expect(screen.getAllByRole('button', { name: /删除分组/ })).toHaveLength(1);
+    const close = tab(`删除分组「${name}」`);
+    expect(close).toHaveTextContent(/^$/);
+    expect(close.parentElement).toBe(tab(`${name}，0道菜`).parentElement);
+    fireEvent.click(close);
     const dialog = screen.getByRole('dialog', { name: `删除「${name}」？` });
     fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(tab('完成')).toBeEnabled();
-    expect(tab('删除本组')).toBeEnabled();
+    expect(tab(`删除分组「${next}」`)).toBeEnabled();
     expect(screen.getByLabelText('分组名称')).toHaveValue(next);
   }
   expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(2);
   fireEvent.click(tab('完成'));
   expect(tab('管理')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /删除分组/ })).toBeNull();
   expect(screen.queryByLabelText('分组名称')).toBeNull();
 });

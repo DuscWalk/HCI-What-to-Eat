@@ -13,6 +13,7 @@ export function GroupTabs({ groups, current, counts, onSelect, onCreate, onDelet
 }) {
   const selected = useRef<HTMLDivElement>(null);
   const sortable = Boolean(onMove && groups.length > 1);
+  const closable = Boolean(onDelete);
   const { strip, drag, down, keyDown, shift, suppressClick, events } = useGroupDrag(sortable && !disabled, onMove);
   useLayoutEffect(() => {
     // 只跟随主动切换的分组；拖动其他分组时保留手指所在位置。
@@ -21,7 +22,7 @@ export function GroupTabs({ groups, current, counts, onSelect, onCreate, onDelet
     const right = tab.offsetLeft + tab.offsetWidth;
     if (tab.offsetLeft < row.scrollLeft) row.scrollLeft = tab.offsetLeft;
     else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
-  }, [current, strip]);
+  }, [current, strip, closable]);
   function label(group: Group) {
     const count = counts.get(group.id) ?? 0;
     return <>{group.id === current && <ShoppingBag size={15} aria-hidden="true" />}<span>{group.name}</span>{count > 0 && <small>{count}</small>}</>;
