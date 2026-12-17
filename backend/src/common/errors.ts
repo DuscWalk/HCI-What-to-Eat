@@ -4,9 +4,11 @@ import { ZodError } from 'zod';
 const errors = {
   VALIDATION_ERROR: [400, 'Invalid request.'],
   SESSION_REQUIRED: [401, 'A valid session is required.'],
+  INVALID_CREDENTIALS: [401, '账号或密码不正确。'],
   ORIGIN_FORBIDDEN: [403, 'Request origin is not allowed.'],
   NOT_FOUND: [404, 'Resource not found.'],
   REQUEST_ID_REUSED: [409, 'The request ID was used for a different selection.'],
+  USERNAME_TAKEN: [409, '这个账号已被使用。'],
   CANDIDATE_LIMIT_REACHED: [409, 'The candidate limit has been reached.'],
   CANDIDATE_GROUP_LIMIT_REACHED: [409, 'The candidate group limit has been reached.'],
   CANDIDATE_POLICY_PENDING: [409, 'The candidate policy is not configured.'],

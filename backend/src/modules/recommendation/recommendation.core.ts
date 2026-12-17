@@ -165,10 +165,10 @@ export function recommend(input: RecommendInput): RecommendationDTO {
 
 /** Drawer contract: hard-filter explicit taste choices, then page the same stable dish ranking. */
 export function computeDishRecommendations(input: Omit<RecommendInput, 'requestedShopCount'>,
-  offset: number, requiredTasteTags: readonly string[]) {
+  offset: number, requiredTasteTags: readonly string[], pageSize: number) {
   const catalog = input.catalog.filter((entry) => requiredTasteTags.every((tag) => entry.dish.tasteTags?.includes(tag)));
   const { candidates, diagnostics } = collectCandidates({ ...input, catalog });
-  return { data: { items: candidates.slice(offset, offset + 3).map((candidate) => ({
+  return { data: { items: candidates.slice(offset, offset + pageSize).map((candidate) => ({
     ...candidate.value, qualityScore: candidate.quality,
-  })), offset, pageSize: 3 as const, total: candidates.length }, diagnostics };
+  })), offset, pageSize, total: candidates.length }, diagnostics };
 }

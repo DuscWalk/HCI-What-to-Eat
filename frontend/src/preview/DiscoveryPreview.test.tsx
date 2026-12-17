@@ -13,9 +13,9 @@ vi.mock('../api/discovery', async () => {
     fetchDiscovery: vi.fn(async ({ query, category, sort }) => shops.filter(shop =>
       (category === '全部美食' || shop.category === category) && [shop.name, shop.category, ...shop.dishes.map(dish => dish.name)].some(text => text.includes(query.trim())))
       .sort((a,b) => sort === '距离最近' ? a.distance-b.distance : sort === '评分优先' ? b.rating-a.rating : 0)),
-    fetchDishRecommendations: vi.fn(async (conditions, offset) => {
+    fetchDishRecommendations: vi.fn(async (conditions, offset, { pageSize = 3 } = {}) => {
       const all = rankPreviewDishes(shops, conditions);
-      return { items: all.slice(offset, offset+3), offset, pageSize: 3, total: all.length };
+      return { items: all.slice(offset, offset + pageSize), offset, pageSize, total: all.length };
     }),
   };
 });
@@ -36,12 +36,14 @@ afterEach(() => {
 async function openConnectedHome(autoPopupAfterSeconds: number | null) {
   // Fake time follows real time so loading still settles; wait() then jumps ahead.
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  const fetch = vi.fn(async (url: string | URL | Request) => {
+  let settings = { ...defaultSettings.settings, autoPopupAfterSeconds };
+  const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const path = String(url);
     const groups = groupsReply(url); if (groups) return groups;
     if (path.endsWith('/session')) return Response.json({ data: { expiresAt: '2026-12-29T00:00:00.000Z' } });
     if (path.endsWith('/me/settings')) {
-      return Response.json({ data: { ...defaultSettings, settings: { ...defaultSettings.settings, autoPopupAfterSeconds } } });
+      if (init?.method === 'PATCH') settings = { ...settings, ...JSON.parse(String(init.body)).settings };
+      return Response.json({ data: { ...defaultSettings, settings } });
     }
     return Response.json({ data: { items: [], total: 0, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
   });
@@ -66,7 +68,7 @@ it('shows six taste choices and requests only the selected taste', async () => {
     fireEvent.click(tastes.getByRole('button', { name: taste }));
     expect(tastes.getByRole('button', { pressed: true })).toHaveTextContent(taste);
     await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith(
-      { budget: 0, eta: 0, taste }, 0, expect.anything(),
+      { budget: 0, eta: 0, taste }, 0, expect.objectContaining({ pageSize: 3 }),
     ));
   }
 });
@@ -423,6 +425,37 @@ it('keeps a short final batch instead of repeating dishes to fill three slots', 
   expect(lastSize).toBe(1);
 });
 
+it('uses the newly saved recommendation count and starts from the first batch again', async () => {
+  await openConnectedHome(null);
+  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+  const openDrawer = () => fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  const names = () => within(helpDrawer()!).getAllByRole('heading', { level: 4 }).map((heading) => heading.textContent);
+  const nextBatch = () => fireEvent.click(within(helpDrawer()!).getByRole('button', { name: '换一批' }));
+  const ready = () => within(helpDrawer()!).findByRole('heading', { name: '推荐菜品' });
+  openDrawer();
+  await ready();
+  expect(names()).toHaveLength(3);
+  nextBatch();
+  await ready();
+  expect(fetchDishRecommendations).toHaveBeenLastCalledWith(expect.anything(), 3, expect.objectContaining({ pageSize: 3 }));
+
+  fireEvent.click(nav.getByRole('button', { name: '个性化' }));
+  fireEvent.click(await screen.findByRole('button', { name: '更多设置' }));
+  fireEvent.click(screen.getByRole('button', { name: '增加推荐菜品数量' }));
+  await waitFor(() => expect(screen.getByLabelText('当前推荐菜品数量')).toHaveTextContent('4'));
+  fireEvent.click(nav.getByRole('button', { name: '首页' }));
+  openDrawer();
+  await ready();
+  const firstBatch = names();
+  expect(firstBatch).toHaveLength(4);
+  expect(fetchDishRecommendations).toHaveBeenLastCalledWith(expect.anything(), 0, expect.objectContaining({ pageSize: 4 }));
+  nextBatch();
+  await ready();
+  expect(names()).toHaveLength(4);
+  expect(names().filter((name) => firstBatch.includes(name))).toEqual([]);
+  expect(fetchDishRecommendations).toHaveBeenLastCalledWith(expect.anything(), 4, expect.objectContaining({ pageSize: 4 }));
+});
+
 it('opens sorting from its arrow, applies the option and dismisses on escape or outside click', async () => {
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });
@@ -501,6 +534,28 @@ it('ignores an older recommendation response after the user changes conditions',
 });
 
 const reminder = () => screen.queryByRole('button', { name: '还没想好吃什么？点我试试！' });
+
+it.each([300, 600, 900])('shows the reminder when the saved %i-second delay elapses', async (seconds) => {
+  await openConnectedHome(seconds);
+  await wait(seconds * 1000 - 1000);
+  expect(reminder()).toBeNull();
+  await wait(1000);
+  expect(reminder()).toBeVisible();
+  expect(helpDrawer()).toBeNull();
+});
+
+it('can remind again after leaving home and returning', async () => {
+  await openConnectedHome(60);
+  await wait(60_000);
+  expect(reminder()).toBeVisible();
+  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+  fireEvent.click(nav.getByRole('button', { name: '记录' }));
+  fireEvent.click(nav.getByRole('button', { name: '首页' }));
+  await wait(100);
+  expect(reminder()).toBeNull();
+  await wait(60_000);
+  expect(reminder()).toBeVisible();
+});
 
 it('offers a quiet reminder, only opening the drawer after an explicit click', async () => {
   await openConnectedHome(20);

@@ -29,7 +29,7 @@ test('upgrades an existing profile database without losing settings, sessions, o
     await initializeDatabase(prisma);
     const userId = randomUUID();
     const now = new Date('2026-11-29T08:00:00.000Z');
-    const user = await prisma.user.create({ data: { id: userId, createdAt: now } });
+    const user = await prisma.user.create({ data: { id: userId, createdAt: now }, select: { id: true, createdAt: true } });
     const settings = await prisma.userSetting.create({ data: { userId,
       ...serializeSettings({ ...DEFAULT_USER_SETTINGS, settings: { ...DEFAULT_USER_SETTINGS.settings, recommendationCount: 5 } }),
       updatedAt: now,
@@ -40,7 +40,7 @@ test('upgrades an existing profile database without losing settings, sessions, o
 
     await deployMigrations(databaseUrl);
     await initializeDatabase(prisma);
-    expect(await prisma.user.findUnique({ where: { id: userId } })).toEqual(user);
+    expect(await prisma.user.findUnique({ where: { id: userId } })).toEqual({ ...user, username: null, passwordHash: null });
     expect(await prisma.userSetting.findUnique({ where: { userId } })).toEqual(settings);
     expect(await prisma.session.findUnique({ where: { id: session.id } })).toEqual(session);
     expect(await prisma.shop.count()).toBe(0);
@@ -55,7 +55,7 @@ test('upgrades an existing profile database without losing settings, sessions, o
       '20261201000100_candidates_catalog_contract',
       '20261201010000_records',
       '20261215140000_candidate_quantity',
-      '20261216120000_candidate_groups',
+      '20261216120000_candidate_groups', '20261217120000_user_accounts',
     ]);
     await expect(prisma.$executeRaw`
       INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at)

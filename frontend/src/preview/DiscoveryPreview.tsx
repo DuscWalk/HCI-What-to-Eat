@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Search, ShoppingBag, Soup, Sparkles, Star, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import type { Account, AccountMode } from '../api/account';
 import { distanceLabel, money } from './format';
 import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions } from '../api/discovery';
 import { MainNavigation, type TabId } from '../components/MainNavigation';
@@ -13,7 +14,7 @@ import { bagFrames, helpFrames, usePanelMotion } from './usePanelMotion';
 import { usePanelGestures } from './usePanelGestures';
 import { ApiError, ensureSession } from '../api/http';
 import { addCandidate, CANDIDATE_MAX_QUANTITY, clearCandidateGroup, createCandidateGroup, createQuantityQueue, deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, removeCandidate, replaceCandidate, setCandidateQuantity, type Candidate } from '../api/candidates';
-import { fetchMySettings } from '../api/profile';
+import { DEFAULT_RECOMMENDATION_COUNT, fetchMySettings } from '../api/profile';
 import { candidateFlight } from '../components/candidateFlight';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
@@ -21,6 +22,7 @@ import { requestMessage } from '../requestMessage';
 import { CandidateDialog, CandidatesPage, GroupActionDialog } from '../pages/CandidatesPage';
 import { RecordsPage } from '../features/records/RecordsPage';
 import { SettingsPage } from '../pages/SettingsPage';
+import { AccountPrompt } from '../pages/AccountPage';
 import { Toast, useToast } from '../components/Toast';
 import { UndoButton } from '../components/UndoButton';
 import { forgetGroupRemovals, forgetRemoval, lastRemoval, recordRemoval, restoreRemoval, settleRemovals, useDishRemoval, useRemovals, type Removal } from '../candidateUndo';
@@ -174,8 +176,19 @@ function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initi
   </div>;
 }
 
-export function DiscoveryPreview({ connectedCandidates = false }: { connectedCandidates?: boolean }) {
-  const [activeTab, setActiveTab] = useState<TabId>('home');
+type AccountAccess = {
+  account: Account | null;
+  openAccount: (mode: AccountMode, tab: TabId) => void;
+  accountMenu: ReactNode;
+};
+
+export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'home', access }: {
+  connectedCandidates?: boolean; initialTab?: TabId; access?: AccountAccess;
+}) {
+  const guest = Boolean(access && !access.account);
+  const prepareSession = () => access ? Promise.resolve() : ensureSession();
+  const groupKey = access?.account ? `${GROUP_KEY}.${access.account.id}` : GROUP_KEY;
+  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [homeRevision, setHomeRevision] = useState(0);
   const discoverySessionReady = useRef(false);
   const [category, setCategory] = useState('全部美食');
@@ -190,7 +203,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const picks = useMemo(() => storedPicks.filter(row => !pending.some(item => item.groupId === row.groupId && item.dishId === row.dish.id)), [storedPicks, pending]);
   const [groups, setGroups] = useState<GroupRef[]>(connectedCandidates ? [] : [LOCAL_GROUP]);
   const [groupLimit, setGroupLimit] = useState(10);
-  const [groupId, setGroupId] = useState(() => { try { return localStorage.getItem(GROUP_KEY) ?? ''; } catch { return ''; } });
+  const [groupId, setGroupId] = useState(() => { try { return guest ? '' : localStorage.getItem(groupKey) ?? ''; } catch { return ''; } });
   const currentGroup = groups.find(group => group.id === groupId) ?? groups[0];
   const selected = useMemo(() => picks.filter(item => item.groupId === currentGroup?.id), [picks, currentGroup?.id]);
   const groupCounts = useMemo(() => {
@@ -200,7 +213,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }, [picks]);
   function chooseGroup(id: string) {
     setGroupId(id);
-    try { localStorage.setItem(GROUP_KEY, id); } catch { /* 存不下就只在本次访问里记住 */ }
+    try { localStorage.setItem(groupKey, id); } catch { /* 存不下就只在本次访问里记住 */ }
   }
   const [candidateRows, setCandidateRows] = useState<Candidate[]>([]);
   const [replacement, setReplacement] = useState<DishPick | null>(null);
@@ -214,7 +227,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const { toast, notify, dismiss } = useToast();
   // 份数先在界面上改好，再按“分组|菜”逐个写回服务器；连点时只发最后的份数。
   const [quantities] = useState(() => createQuantityQueue(
-    async (key, quantity) => { const [group, dish] = key.split('|'); await ensureSession(); return setCandidateQuantity(dish!, quantity, group); },
+    async (key, quantity) => { const [group, dish] = key.split('|'); await prepareSession(); return setCandidateQuantity(dish!, quantity, group); },
     async (e) => { notify('error', requestMessage(e)); await syncCandidates().catch(() => undefined); },
   ));
   async function syncCandidates() {
@@ -230,18 +243,18 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return list.items;
   }
   useEffect(() => {
-    if (connectedCandidates && (activeTab === 'home' || activeTab === 'records')) void ensureSession().then(settleRemovals).then(syncCandidates).catch(e => notify('error', requestMessage(e)));
-  }, [connectedCandidates, activeTab]);
+    if (connectedCandidates && !guest && (activeTab === 'home' || activeTab === 'records')) void prepareSession().then(settleRemovals).then(syncCandidates).catch(e => notify('error', requestMessage(e)));
+  }, [connectedCandidates, guest, activeTab]);
   async function mutateCandidates(work: () => Promise<unknown>) {
     if (candidateLock.current) return;
     candidateLock.current = true; setCandidateBusy(true);
-    try { await ensureSession(); await settleRemovals(); await work(); return await syncCandidates(); }
+    try { await prepareSession(); await settleRemovals(); await work(); return await syncCandidates(); }
     catch (e) { notify('error', requestMessage(e)); }
     finally { candidateLock.current = false; setCandidateBusy(false); }
   }
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [autoPopupSeconds, setAutoPopupSeconds] = useState<number | null>(null);
+  const [loadingHomeSettings, setLoadingHomeSettings] = useState(connectedCandidates && !guest);
   const [autoPopupDue, setAutoPopupDue] = useState(false);
   const autoPopupUsed = useRef(false);
   const [hint, setHint] = useState(false);
@@ -249,6 +262,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const [recommendation, setRecommendation] = useState({
     conditions: { budget: 0, eta: 0, taste: '不限' } satisfies PreviewConditions,
     batchIndex: 0,
+    pageSize: DEFAULT_RECOMMENDATION_COUNT,
   });
   const drawer = useRef<HTMLElement>(null);
   const panelGestures = usePanelGestures({
@@ -335,20 +349,30 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return () => window.removeEventListener('keydown', onKey);
   }, [cartOpen, detail, helpOpen, hint]);
   useEffect(() => {
-    // Re-read on every return home so a change made on the settings tab applies at once.
-    if (!connectedCandidates || activeTab !== 'home') return;
-    let ignore = false;
-    void ensureSession().then(fetchMySettings)
-      .then((data) => { if (!ignore) setAutoPopupSeconds(data.settings.autoPopupAfterSeconds); })
-      .catch(() => { /* Without settings the drawer simply stays manual. */ });
-    return () => { ignore = true; };
-  }, [connectedCandidates, activeTab]);
-  useEffect(() => {
-    // The countdown restarts whenever the user leaves the home tab.
-    if (activeTab !== 'home' || autoPopupSeconds === null || autoPopupUsed.current) return;
-    const timer = window.setTimeout(() => setAutoPopupDue(true), autoPopupSeconds * 1000);
-    return () => { window.clearTimeout(timer); setAutoPopupDue(false); };
-  }, [activeTab, autoPopupSeconds]);
+    // Start each home visit with the latest saved reminder setting.
+    if (!connectedCandidates || guest || activeTab !== 'home') return;
+    const enteredAt = performance.now();
+    let cancelled = false;
+    let timer: number | undefined;
+    void prepareSession().then(fetchMySettings)
+      .then(({ settings }) => {
+        if (cancelled) return;
+        const pageSize = settings.recommendationCount ?? DEFAULT_RECOMMENDATION_COUNT;
+        setRecommendation((current) => current.pageSize === pageSize ? current : { ...current, pageSize, batchIndex: 0 });
+        if (settings.autoPopupAfterSeconds === null || autoPopupUsed.current) return;
+        const remaining = settings.autoPopupAfterSeconds * 1000 - (performance.now() - enteredAt);
+        timer = window.setTimeout(() => setAutoPopupDue(true), Math.max(0, remaining));
+      })
+      .catch(() => { /* Keep the current recommendation count if settings are unavailable. */ })
+      .finally(() => { if (!cancelled) setLoadingHomeSettings(false); });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      autoPopupUsed.current = false;
+      setAutoPopupDue(false);
+      setLoadingHomeSettings(true);
+    };
+  }, [connectedCandidates, guest, activeTab]);
   useEffect(() => {
     if (activeTab !== 'home' || detail || cartOpen || replacement || groupAction || sortOpen || helpOpen) {
       setHint(false);
@@ -360,6 +384,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }, [autoPopupDue, activeTab, detail, cartOpen, replacement, groupAction, sortOpen, helpOpen]);
 
   function openHelp(origin: HelpOrigin) {
+    if (guest) { access?.openAccount('login', 'home'); return; }
     autoPopupUsed.current = true;
     helpOrigin.current = origin;
     setHint(false);
@@ -384,6 +409,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     setCartOpen(false); setHelpOpen(false); setSortOpen(false); setDetail(null); setActiveTab(tab);
   }
   function add(shop: PreviewShop, dish: PreviewDish, fly?: () => void) {
+    if (guest) { access?.openAccount('login', 'home'); return; }
     const group = currentGroup;
     if (!group || quantityOf(dish)) return;
     if (connectedCandidates) {
@@ -440,7 +466,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     if (connectedCandidates) {
       if (candidateLock.current || index < 0) return;
       void removeNow(removal, async () => {
-        await ensureSession();
+        await prepareSession();
         await quantities.settle(pickKey(group.id, dishId));
         await removeCandidate(dishId, group.id);
         setPicks(previous => previous.filter(item => item.groupId !== group.id || item.dish.id !== dishId));
@@ -480,6 +506,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       {homes.length === 1 ? `已在${homes[0]!.name}` : `已在${homes.length}个分组`}</small>;
   }
   function openCart(trigger: HTMLButtonElement) {
+    if (guest) { access?.openAccount('login', 'candidates'); return; }
     cartOrigin.current = (trigger.querySelector('svg') ?? trigger).getBoundingClientRect();
     setHelpOpen(false);
     setCartOpen(true);
@@ -493,18 +520,18 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       const conditions = { ...previous.conditions, ...patch };
       if (conditions.budget === previous.conditions.budget && conditions.eta === previous.conditions.eta
         && conditions.taste === previous.conditions.taste) return previous;
-      return { conditions, batchIndex: 0 };
+      return { ...previous, conditions, batchIndex: 0 };
     });
   }
-  const { conditions, batchIndex } = recommendation;
+  const { conditions, batchIndex, pageSize } = recommendation;
   const { budget, eta, taste } = conditions;
   const browse = activeTab === 'records' ? { query: '', category: '全部美食', sort } : { query: query.trim(), category, sort };
   const homeData = useRemoteData(JSON.stringify([browse, homeRevision]), true, async signal => {
-    if (connectedCandidates && !discoverySessionReady.current) {
+    if (connectedCandidates && !access && !discoverySessionReady.current) {
       await ensureSession().then(() => { discoverySessionReady.current = true; }).catch(() => undefined);
     }
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    return fetchDiscovery(browse, signal);
+    return fetchDiscovery(browse, signal, guest);
   });
   const visible = homeData.status === 'ready' ? homeData.data ?? [] : [];
   function openRecordedShop(shopId: string) {
@@ -520,19 +547,22 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     else notify('error', '暂未找到该店铺');
     window.history.replaceState(null, '', window.location.pathname);
   }, [homeData.status, homeData.data]);
-  const recommendationData = useRemoteData(JSON.stringify([conditions, batchIndex]), helpOpen,
-    (signal) => fetchDishRecommendations(conditions, batchIndex * 3, signal));
+  const settingsPending = connectedCandidates && !guest && loadingHomeSettings;
+  const recommendationData = useRemoteData(JSON.stringify([conditions, batchIndex, pageSize, settingsPending]), helpOpen && !settingsPending, (signal) =>
+    fetchDishRecommendations(conditions, batchIndex * pageSize, {
+      signal, hasAccount: Boolean(access?.account), pageSize,
+    }));
   const result = recommendationData.status === 'ready' ? recommendationData.data?.items ?? [] : [];
   const totalRecommendations = recommendationData.status === 'ready' ? recommendationData.data?.total ?? 0 : 0;
-  const hasMore = recommendationData.status === 'ready' && (batchIndex + 1) * 3 < totalRecommendations;
-  const batchCount = Math.ceil(totalRecommendations / 3);
+  const batchCount = Math.ceil(totalRecommendations / pageSize);
+  const hasMore = batchIndex + 1 < batchCount;
   function nextBatch() {
     if (hasMore) setRecommendation((previous) => ({ ...previous, batchIndex: previous.batchIndex + 1 }));
   }
   // 美团式加购，加的是当前分组里的份数。
   function addButton(shop: PreviewShop, dish: PreviewDish) {
     const quantity = quantityOf(dish);
-    return <QuantityStepper name={dish.name} quantity={quantity} disabled={candidateBusy || !currentGroup}
+    return <QuantityStepper name={dish.name} quantity={quantity} disabled={!guest && (candidateBusy || !currentGroup)}
       onChange={(next, button) => {
         const fly = next > quantity ? candidateFlight(button) : undefined;
         if (!quantity) { add(shop, dish, fly); return; }
@@ -543,7 +573,6 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const cartLabel = `候选购物车，${currentGroup?.name ?? '分组'}，${selected.length}道菜`;
 
   return <div className="discovery-app" {...panelGestures}>
-    <div className="preview-ribbon">演示数据 <span>· 虚构商家菜品 · 价格含打包配送</span></div>
     <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home' || Boolean(detail)}>
     <div className="discovery-top">
     <header className="discovery-header">
@@ -599,8 +628,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     </div>
 
     {activeTab !== 'home' && <main className="preview-secondary" aria-label="当前主页面" ref={secondarySurface} hidden={Boolean(detail)}>
-        {activeTab === 'records' ? <RecordsPage onChooseShop={openRecordedShop} />
-          : activeTab === 'settings' ? <SettingsPage onOpenRecords={() => selectTab('records')} />
+        {guest ? <AccountPrompt tab={activeTab} open={mode => access?.openAccount(mode, activeTab)} />
+          : activeTab === 'records' ? <RecordsPage onChooseShop={openRecordedShop} hasAccount={Boolean(access?.account)} />
+          : activeTab === 'settings' ? <SettingsPage onOpenRecords={() => selectTab('records')} accountMenu={access?.accountMenu} />
           : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
         {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}
@@ -658,7 +688,19 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
           <div className="recommend-scroll">
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>请尝试调整筛选条件</p></div>}
-            {result.map(({ shop, dish }) => <article className="recommend-item" key={dish.id}><FoodImage src={dish.image} name={dish.name} /><div><h4>{dish.name}</h4><p>{shop.name}</p>{groupNote(dish)}<small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small><Price value={dish.price} /></div>{addButton(shop, dish)}</article>)}
+            {result.map(({ shop, dish }) => (
+              <article className="recommend-item" key={dish.id}>
+                <FoodImage src={dish.image} name={dish.name} />
+                <div className="recommend-item-copy">
+                  <h4>{dish.name}</h4>
+                  <p>{shop.name}</p>
+                  {groupNote(dish)}
+                  <small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small>
+                  <Price value={dish.price} />
+                </div>
+                {addButton(shop, dish)}
+              </article>
+            ))}
             {result.length > 0 && !hasMore && <p className="recommend-exhausted" role="status">已展示全部推荐菜品</p>}
           </div>
         </section>

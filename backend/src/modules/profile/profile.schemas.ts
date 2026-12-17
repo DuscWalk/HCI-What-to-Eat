@@ -36,10 +36,11 @@ const consentsSchema = z.object({ history: z.boolean(), taste: z.boolean(), heal
 /** 候选分组最多几个（个性化里设置）；candidateLimit 是每组最多几道菜。 */
 export const GROUP_LIMIT_MAX = 10;
 export const DEFAULT_GROUP_LIMIT = 5;
+export const RECOMMENDATION_COUNT_MAX = 5;
 const settingsObjectSchema = z.object({
   candidateLimit: z.number().int().min(1).max(20),
   groupLimit: z.number().int().min(1).max(GROUP_LIMIT_MAX),
-  recommendationCount: z.number().int().min(1).max(5),
+  recommendationCount: z.number().int().min(1).max(RECOMMENDATION_COUNT_MAX),
   autoPopupAfterSeconds: z.number().int().min(10).max(3600).nullable(),
   showRandom: z.boolean(),
   candidateRetention: z.null(),
@@ -72,6 +73,11 @@ export const DEFAULT_USER_SETTINGS: SettingsDTO = {
 };
 
 export const sessionBodySchema = z.object({}).strict();
+export const accountCredentialsSchema = z.object({
+  username: z.string().trim().min(2).max(24).regex(/^[\p{L}\p{N}_-]+$/u).transform(value => value.toLowerCase()),
+  password: z.string().min(6).max(128),
+}).strict();
+export type AccountCredentials = z.infer<typeof accountCredentialsSchema>;
 
 export const settingsPatchSchema = z.object({
   preferences: preferencesObjectSchema.partial().optional(),

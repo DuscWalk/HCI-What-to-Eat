@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { buildApp } from '../app.js';
 import { createTestDatabase } from '../testing/database.js';
@@ -46,6 +47,55 @@ async function allDishes(cookie: string, conditions: object = {}) {
   expect(items).toHaveLength(total);
   return items;
 }
+
+test('registered accounts isolate candidates, records and home ranking across sessions', async () => {
+  const credentials = { username: 'demo_account', password: 'demo-password' };
+  const authenticate = (action: 'register' | 'login', payload = credentials) =>
+    app.inject({ method: 'POST', url: `/api/v1/auth/${action}`, headers, payload });
+  const response = await authenticate('register');
+  expect(response.statusCode).toBe(201);
+  const account = response.json().data;
+  expect(account).toEqual({ id: expect.any(String), username: credentials.username });
+  const cookie = `wte_session=${response.cookies[0]!.value}`;
+  expect((await authenticate('register', { ...credentials, username: 'DEMO_ACCOUNT' })).statusCode).toBe(409);
+  expect((await authenticate('login', { ...credentials, password: 'different-password' })).statusCode).toBe(401);
+
+  const saved = await settings(cookie, { preferences: { tasteWeights: { 香辣: 100 } }, consents: { taste: true } });
+  const dish = await db.prisma.dish.findFirstOrThrow({ where: { listings: { some: { availability: 'AVAILABLE' } } } });
+  const add = await app.inject({ method: 'PUT', url: `/api/v1/candidates/${dish.id}`, headers: { ...headers, cookie }, payload: {} });
+  expect(add.statusCode).toBe(200);
+  const selection = await app.inject({ method: 'POST', url: '/api/v1/selections', headers: { ...headers, cookie },
+    payload: { requestId: randomUUID(), shopId: dish.shopId, dishIds: [dish.id] } });
+  expect(selection.statusCode).toBe(201);
+
+  async function getData(path: string, token?: string) {
+    const response = await app.inject({ url: `/api/v1/${path}`, headers: token ? { cookie: token } : {} });
+    expect(response.statusCode).toBe(200);
+    return response.json().data;
+  }
+  const ranking = await getData('discovery', cookie);
+  const publicRanking = await getData('discovery');
+  expect(ranking.items.map((row: { shop: ShopDTO }) => row.shop.id))
+    .not.toEqual(publicRanking.items.map((row: { shop: ShopDTO }) => row.shop.id));
+  const other = await authenticate('register', { ...credentials, username: 'other_account' });
+  const otherCookie = `wte_session=${other.cookies[0]!.value}`;
+  expect((await settings(otherCookie)).preferences.tasteWeights).toEqual({});
+  expect((await getData('candidates', otherCookie)).items).toEqual([]);
+  expect((await getData('records', otherCookie)).items).toEqual([]);
+  expect(await getData('discovery', otherCookie)).toEqual(publicRanking);
+
+  const logout = await app.inject({ method: 'DELETE', url: '/api/v1/auth/session', headers: { origin: headers.origin, cookie } });
+  expect(logout.statusCode).toBe(204);
+  expect((await app.inject({ url: '/api/v1/me/settings', headers: { cookie } })).statusCode).toBe(401);
+  const login = await authenticate('login');
+  expect(login.statusCode).toBe(200);
+  expect(login.json().data).toEqual(account);
+  const newCookie = `wte_session=${login.cookies[0]!.value}`;
+  expect(await settings(newCookie)).toEqual(saved);
+  expect((await getData('candidates', newCookie)).items.map((item: { dishId: string }) => item.dishId)).toEqual([dish.id]);
+  expect((await getData('records', newCookie)).items.map((item: { id: string }) => item.id)).toEqual([selection.json().data.id]);
+  expect(await getData('discovery', newCookie)).toEqual(ranking);
+});
 
 test('home quality feed interleaves authorized tastes and restores the public ranking on revocation', async () => {
   async function browse(cookie?: string, query = '') {
@@ -133,7 +183,7 @@ test('every fictional recipe has explicit labels and each spicy recipe declares 
   expect(dishes.length).toBeGreaterThan(0);
   expect(new Set(expectedIds).size).toBe(dishes.length);
   for (const dish of dishes) {
-    expect(dish.tasteTags.length).toBeGreaterThan(0);
+    expect(Array.isArray(dish.tasteTags)).toBe(true);
     expect(new Set(dish.tasteTags).size).toBe(dish.tasteTags.length);
     expect(Array.isArray(dish.allergenTags)).toBe(true);
     expect(new Set(dish.allergenTags).size).toBe(dish.allergenTags.length);

@@ -4,7 +4,7 @@ const API_ROOT = '/api/v1';
 
 type ErrorDetail = { path: string; code: string };
 
-export type ApiRequestOptions = { signal?: AbortSignal } & (
+export type ApiRequestOptions = { signal?: AbortSignal; anonymous?: boolean } & (
   | { method?: 'GET' | 'HEAD'; body?: never }
   | { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }
 );
@@ -36,7 +36,7 @@ export async function apiRequest<T = void>(path: string, options?: ApiRequestOpt
     throw new ApiError(0, 'INVALID_PATH', '请求地址无效。');
   }
 
-  const init: RequestInit = { method: options?.method ?? 'GET', credentials: 'include' };
+  const init: RequestInit = { method: options?.method ?? 'GET', credentials: options?.anonymous ? 'omit' : 'include' };
   if (options?.signal) init.signal = options.signal;
   if (options?.body !== undefined) {
     let body: string | undefined;
@@ -73,6 +73,7 @@ export async function apiRequest<T = void>(path: string, options?: ApiRequestOpt
 
   const error = isObject(payload) ? payload.error : undefined;
   if (isObject(error) && typeof error.code === 'string' && typeof error.message === 'string') {
+    if (error.code === 'SESSION_REQUIRED') window.dispatchEvent(new Event('wte:session-required'));
     const details = Array.isArray(error.details) && error.details.every(isErrorDetail)
       ? error.details.map(({ path, code }) => ({ path, code }))
       : undefined;

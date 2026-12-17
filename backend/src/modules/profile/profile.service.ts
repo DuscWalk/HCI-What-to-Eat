@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { generateSessionToken, hashSessionToken, resolveSession, SESSION_TTL_MS } from '../../common/auth.js';
+import { issueSession, resolveSession } from '../../common/auth.js';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { DEFAULT_USER_SETTINGS, parseStoredSettings, serializeSettings } from './profile.schemas.js';
@@ -34,17 +34,12 @@ export async function createOrReuseSession(
   }
 
   const userId = randomUUID();
-  const sessionId = randomUUID();
-  const token = generateSessionToken();
-  const tokenHash = hashSessionToken(token);
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-
-  await runSqliteWriteTransaction(prisma, async (tx) => {
+  const session = await runSqliteWriteTransaction(prisma, async (tx) => {
     await tx.user.create({ data: { id: userId, createdAt: now } });
     await tx.userSetting.create({ data: { userId, ...serializeSettings(DEFAULT_USER_SETTINGS), updatedAt: now } });
-    await tx.session.create({ data: { id: sessionId, userId, tokenHash, createdAt: now, expiresAt } });
+    return issueSession(tx, userId, now);
   });
-  return { token, expiresAt, created: true };
+  return { ...session, created: true };
 }
 
 export async function getUserSettings(prisma: Prisma.TransactionClient, userId: string): Promise<SettingsDTO> {

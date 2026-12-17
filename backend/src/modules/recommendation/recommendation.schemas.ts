@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { nonnegativeIntSchema, portionSchema } from '../catalog/catalog.schemas.js';
+import { RECOMMENDATION_COUNT_MAX } from '../profile/profile.schemas.js';
 
 const tags = z.array(z.string().trim().min(1).max(32)).max(20).transform((values) => [...new Set(values)]);
 export const conditionsSchema = z.object({
@@ -13,6 +14,7 @@ export const conditionsSchema = z.object({
 export const recommendationBodySchema = z.object({ conditions: conditionsSchema.optional() }).strict();
 export const dishRecommendationBodySchema = recommendationBodySchema.extend({
   offset: nonnegativeIntSchema.optional().default(0),
+  pageSize: z.number().int().min(1).max(RECOMMENDATION_COUNT_MAX).optional().default(3),
 });
 export type Conditions = z.infer<typeof conditionsSchema>;
 

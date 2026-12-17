@@ -21,9 +21,9 @@ export const demoShops: DemoShop[] = [
     { id: 'salad-3', name: '牛油果三明治', price: 22, sales: 246, image: photo('sandwich'), tasteTags: ['家常', '健康'], allergenTags: ['小麦', '鸡蛋'] },
   ] },
   { id: 'burger', name: '汉堡研究所', category: '汉堡披萨', rating: 4.7, sales: 3250, negativeReviewRatePermille: 45, distance: 1300, eta: 32, image: photo('burger'), tags: ['手打肉饼', '现点现做'], dishes: [
-    { id: 'burger-1', name: '经典芝士牛肉堡', price: 28, sales: 1380, image: photo('burger'), tasteTags: ['家常', '重口'], allergenTags: ['牛羊肉', '乳制品', '小麦', '鸡蛋', '葱蒜'], tag: '招牌' },
+    { id: 'burger-1', name: '经典芝士牛肉堡', price: 28, sales: 1380, image: photo('burger'), tasteTags: ['重口'], allergenTags: ['牛羊肉', '乳制品', '小麦', '鸡蛋', '葱蒜'], tag: '招牌' },
     { id: 'burger-2', name: '香辣双层牛肉堡', price: 32, sales: 860, image: photo('burger'), tasteTags: ['香辣', '重口'], allergenTags: ['牛羊肉', '辣椒', '小麦', '鸡蛋', '葱蒜'] },
-    { id: 'burger-3', name: '鸡肉三明治', price: 21, sales: 426, image: photo('sandwich'), tasteTags: ['家常'], allergenTags: ['小麦', '鸡蛋', '葱蒜'] },
+    { id: 'burger-3', name: '鸡肉三明治', price: 21, sales: 426, image: photo('sandwich'), tasteTags: [], allergenTags: ['小麦', '鸡蛋', '葱蒜'] },
   ] },
   { id: 'chicken', name: '谷里小厨', category: '家常炒菜', rating: 4.8, sales: 2106, negativeReviewRatePermille: 26, distance: 850, eta: 26, image: photo('chicken'), tags: ['家常好味', '搭配丰富'], dishes: [
     { id: 'chicken-1', category: '招牌盖饭', name: '香烤鸡肉时蔬饭', price: 24, sales: 780, image: photo('chicken'), tasteTags: ['家常'], allergenTags: ['葱蒜'], tag: '人气' },
@@ -51,7 +51,7 @@ export const demoShops: DemoShop[] = [
     { id: 'dessert-3', name: '田园水果沙拉', price: 19, sales: 286, image: photo('salad'), tasteTags: ['清淡', '甜口'], allergenTags: [] },
   ] },
   { id: 'pizza', name: '窑边披萨', category: '汉堡披萨', rating: 4.6, sales: 980, negativeReviewRatePermille: 55, distance: 1800, eta: 38, image: photo('pizza'), tags: ['手工饼底', '浓郁芝士'], dishes: [
-    { id: 'pizza-1', name: '经典番茄芝士披萨', price: 36, sales: 422, image: photo('pizza'), tasteTags: ['家常', '重口'], allergenTags: ['乳制品', '小麦'], tag: '招牌' },
+    { id: 'pizza-1', name: '经典番茄芝士披萨', price: 36, sales: 422, image: photo('pizza'), tasteTags: ['重口'], allergenTags: ['乳制品', '小麦'], tag: '招牌' },
     { id: 'pizza-2', name: '香辣风味披萨', price: 39, sales: 248, image: photo('pizza'), tasteTags: ['香辣', '重口'], allergenTags: ['乳制品', '小麦', '辣椒', '葱蒜'] },
     { id: 'pizza-3', name: '清新蔬菜披萨', price: 32, sales: 186, image: photo('pizza'), tasteTags: ['清淡'], allergenTags: ['乳制品', '小麦'] },
   ] },
