@@ -237,10 +237,9 @@ it('uses the server search order on cards and in the store menu without duplicat
   const searchHeading = menu.getAllByRole('heading', { level: 2 })[0];
   expect(searchHeading).toHaveTextContent('刚刚搜过');
   expect(within(searchHeading).getByText(exact.name)).toBeVisible();
-  expect(searchHeading.parentElement).not.toHaveTextContent(popular.name);
-  const relatedHeading = menu.getByRole('heading', { name: /相关菜品/ });
-  expect(relatedHeading.parentElement).toHaveTextContent(popular.name);
-  expect(relatedHeading.parentElement).toHaveTextContent('轻食沙拉');
+  expect(searchHeading.parentElement).toHaveTextContent(popular.name);
+  expect(searchHeading.parentElement).not.toHaveTextContent('轻食沙拉');
+  expect(menu.queryByRole('heading', { name: /相关菜品/ })).not.toBeInTheDocument();
   expect(menu.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
     exact.name, synonym.name, popular.name, side.name,
   ]);
