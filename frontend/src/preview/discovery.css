@@ -2,7 +2,6 @@
 .discovery-body { background: var(--canvas); }
 /* 整页滚动：手机浏览器随页面滚动收起地址栏；顶部品牌栏、搜索、分类与商家标题一起吸顶。 */
 .discovery-app { position: relative; min-height: 100dvh; display: flex; flex-direction: column; background: var(--canvas); color: var(--ink); font: inherit; }
-.preview-ribbon { flex-shrink: 0; padding: 5px var(--page-gutter); background: var(--surface-soft); border-bottom: 1px solid var(--line); color: var(--ink-muted); text-align: center; font-size: 12px; }
 .discovery-home:not([hidden]) { background: var(--canvas); display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .discovery-header { display: flex; align-items: center; flex-shrink: 0; gap: 20px; width: 100%; max-width: var(--content-max); height: 76px; margin-inline: auto; padding-inline: var(--page-gutter); }
 .discovery-brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; color: var(--ink-strong); font-size: 18px; font-weight: 750; text-decoration: none; white-space: nowrap; }
@@ -66,7 +65,7 @@
 .mini-dish-actions { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 10px; }
 .mini-dish-actions > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-dish-actions .qty-stepper { flex: none; }
-.mini-dish-actions > span, .detail-dish-copy > span, .recommend-item > div > span { color: var(--price); font-size: 13px; font-variant-numeric: tabular-nums; }
+.mini-dish-actions > span, .detail-dish-copy > span, .recommend-item-copy > span { color: var(--price); font-size: 13px; font-variant-numeric: tabular-nums; }
 .mini-dish-actions b, .recommend-item b { font-size: 20px; font-weight: 700; }
 .price-unknown { color: var(--ink-muted) !important; font-size: 12px !important; }
 .qty-stepper { display: inline-flex; align-items: center; margin-left: auto; }
@@ -107,7 +106,7 @@
 /* 这道菜还在别的分组里：首页菜图左下角一个小标，商家页和推荐里是一行小字。 */
 .dish-group-note { display: inline-block; max-width: 100%; margin-bottom: 4px; padding: 1px 7px; overflow: hidden; border-radius: 999px; background: var(--brand-soft); color: var(--ink-soft); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .mini-dish-image > .dish-group-note { position: absolute; bottom: 4px; left: 4px; max-width: calc(100% - 8px); margin: 0; background: rgba(18, 18, 20, .62); color: #fff; font-size: 10px; }
-.recommend-item > div > .dish-group-note { width: auto; margin: 0; }
+.recommend-item-copy > .dish-group-note { width: auto; margin: 0; }
 .detail-dish-copy > .dish-group-note { display: block; width: fit-content; }
 .candidate-item { display: flex; align-items: center; gap: 12px; padding-block: 16px; border-top: 1px dashed var(--line); }
 .candidate-item > .food-photo { width: 56px; height: 64px; border-radius: var(--radius-sm); flex-shrink: 0; }
@@ -209,11 +208,12 @@
 .results-heading > span { color: var(--ink-muted); font-size: 12px; }
 .recommend-item { display: flex; align-items: center; gap: 10px; padding-block: 8px; border-top: 1px dashed var(--line); }
 .recommend-item > .food-photo { width: 64px; height: 64px; flex-shrink: 0; border-radius: var(--radius-sm); }
-.recommend-item > div { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+.recommend-item-copy { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+.recommend-item > .qty-stepper { flex: none; }
 .recommend-item h4 { width: 100%; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .recommend-item p, .recommend-item small { color: var(--ink-muted); font-size: 12px; }
 .recommend-item small { display: inline-flex; align-items: center; gap: 3px; }
-.recommend-item > div > span { width: 100%; }
+.recommend-item-copy > span { width: 100%; }
 .recommend-item b { font-size: 17px; }
 .recommend-footer { flex-shrink: 0; padding: 12px 16px; border-top: 1px solid var(--line); }
 .recommend-footer button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: var(--control-height); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-soft); color: var(--ink-soft); }

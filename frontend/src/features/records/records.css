@@ -1,7 +1,6 @@
 .records-view { max-width: 608px; margin-inline: auto; padding: 18px 16px var(--nav-clearance); color: var(--ink); }
 .records-view .page-heading { margin: 0 0 6px; }
 .records-view .page-heading > div { display: flex; align-items: baseline; gap: 10px; }
-.records-view .page-heading h1 { font-size: 23px; }
 .records-view .page-summary { margin: 0; }
 .records-view .filters { display: flex; justify-content: space-between; margin-bottom: 10px; gap: 6px; }
 .records-view .filter-chip { padding: 0 4px; min-height: 44px; border: none; border-radius: 0; background: transparent; font-size: 14px; }
