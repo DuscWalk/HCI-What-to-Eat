@@ -286,6 +286,7 @@ describe('SettingsPage', () => {
     for (const name of ['5 分钟', '10 分钟', '20 分钟']) {
       fireEvent.click(button(name));
       await waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', 'true'));
+      expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
     }
     fireEvent.change(customMinutes(), { target: { value: ' 15 ' } });
     fireEvent.click(button('保存'));
@@ -295,12 +296,50 @@ describe('SettingsPage', () => {
     fireEvent.click(button('不提醒'));
     await waitFor(() => expect(button('不提醒')).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.queryByText('15 分钟')).not.toBeInTheDocument();
+    expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
     expect(screen.getAllByText('不提醒')).toHaveLength(1);
     expectPatches(fetch,
       { settings: { autoPopupAfterSeconds: 300 } }, { settings: { autoPopupAfterSeconds: 600 } },
       { settings: { autoPopupAfterSeconds: 1200 } }, { settings: { autoPopupAfterSeconds: 900 } },
       { settings: { autoPopupAfterSeconds: null } },
     );
+  });
+
+  it('confirms an explicit duration save only after success, including an unchanged value without another write', async () => {
+    const fetch = await openSettings(undefined, { more: true });
+    fireEvent.change(customMinutes(), { target: { value: '15' } });
+    fireEvent.click(button('保存'));
+    expect(button('保存')).toBeDisabled();
+    expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
+    expect(await screen.findByText('保存成功')).toBeVisible();
+    expect(toastOf('保存成功')).toHaveAttribute('role', 'status');
+
+    fireEvent.click(button('关闭提示'));
+    fireEvent.click(button('保存'));
+    expect(await screen.findByText('保存成功')).toBeVisible();
+    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 900 } });
+
+    fireEvent.change(customMinutes(), { target: { value: '61' } });
+    expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
+    fireEvent.click(button('保存'));
+    expect(screen.getByRole('alert')).toHaveTextContent('1 到 60 之间的整数');
+    expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
+  });
+
+  it('keeps a failed custom duration for retry and only confirms the successful retry', async () => {
+    const fetch = await openSettings(undefined, { more: true });
+    fetch.mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
+    fireEvent.change(customMinutes(), { target: { value: '12' } });
+    fireEvent.click(button('保存'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('保存失败');
+    expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
+    expect(customMinutes()).toHaveValue('12');
+    fireEvent.click(button('保存'));
+    expect(await screen.findByText('保存成功')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('12 分钟')).toBeVisible();
+    const patch = { settings: { autoPopupAfterSeconds: 720 } };
+    expectPatches(fetch, patch, patch);
   });
 
   it('rejects invalid custom timing and accepts both contract endpoints', async () => {
@@ -407,7 +446,7 @@ describe('SettingsPage', () => {
     expectPatches(fetch, { preferences: { tasteWeights: { 甜口: 20 } } }, { preferences: { tasteWeights: { 甜口: 20 } } });
   });
 
-  it('says nothing when a save succeeds, and reports a failure in a floating toast that the next save clears', async () => {
+  it('says nothing when an automatic save succeeds, and reports a failure in a floating toast that the next save clears', async () => {
     const fetch = await openSettings();
     fetch.mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     fireEvent.click(toggle('历史记录'));

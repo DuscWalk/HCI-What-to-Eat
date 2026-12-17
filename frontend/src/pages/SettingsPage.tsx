@@ -331,7 +331,12 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
   );
 }
 
-function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
+function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
+  data: SettingsDTO;
+  save: Save;
+  onDurationSaved: () => void;
+  dismiss: () => void;
+}) {
   const { settings } = data;
   const [open, setOpen] = useState(false);
   const [secondsDraft, setSecondsDraft] = useState<string | null>(null);
@@ -346,21 +351,23 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
   // 接口存秒数；按分钟填。早先存下的不足整分钟的值（如 20 秒）只在标题旁按秒显示。
   const customMinutes = popupSeconds !== null && !isPreset && popupSeconds % 60 === 0 ? String(popupSeconds / 60) : '';
 
-  function changePopup(value: number | null) {
+  async function changePopup(value: number | null) {
     setSecondsError('');
-    setSecondsDraft(null);
-    if (value !== popupSeconds) void save({ settings: { autoPopupAfterSeconds: value } });
+    const saved = value === popupSeconds || await save({ settings: { autoPopupAfterSeconds: value } });
+    if (saved) setSecondsDraft(null);
+    return saved;
   }
 
-  function submitCustomSeconds(event: FormEvent<HTMLFormElement>) {
+  async function submitCustomSeconds(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const draft = (secondsDraft ?? customMinutes).trim();
     const value = Number(draft);
     if (!/^\d+$/.test(draft) || value < 1 || value > 60) {
+      dismiss();
       setSecondsError('请输入 1 到 60 之间的整数。');
       return;
     }
-    changePopup(value * 60);
+    if (await changePopup(value * 60)) onDurationSaved();
   }
 
   return (
@@ -416,6 +423,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
                   aria-invalid={Boolean(secondsError)}
                   aria-describedby={secondsError ? secondsErrorId : secondsRangeId}
                   onChange={(event) => {
+                    dismiss();
                     setSecondsDraft(event.target.value);
                     setSecondsError('');
                   }}
@@ -494,7 +502,7 @@ function SettingsPanel({
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  // 保存成功不提示：控件本身就显示了新值；只在失败时提示。
+  // 自动保存只提示失败；显式提交由对应表单提示成功。
   async function runAction(failure: string, action: () => Promise<void>) {
     // One write at a time: a late response can never overwrite newer state.
     if (writing.current) return false;
@@ -524,7 +532,12 @@ function SettingsPanel({
     <fieldset className="settings-form" aria-label="个性化设置" disabled={busy}>
       <TasteCard data={data} save={save} busy={busy} />
       <ConsentCard data={data} save={save} onOpenRecords={onOpenRecords} />
-      <MoreSettingsCard data={data} save={save} />
+      <MoreSettingsCard
+        data={data}
+        save={save}
+        onDurationSaved={() => notify('success', '保存成功')}
+        dismiss={dismiss}
+      />
     </fieldset>
   );
 }
