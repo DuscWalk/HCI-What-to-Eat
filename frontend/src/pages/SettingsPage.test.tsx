@@ -52,7 +52,7 @@ function expectPatches(fetch: ReturnType<typeof mockSettings>, ...patches: Setti
 const button = (name: string) => screen.getByRole('button', { name });
 const toggle = (name: string) => screen.getByRole('switch', { name });
 const currentLimit = () => screen.getByLabelText('当前每组候选上限');
-const customSeconds = () => screen.getByRole('textbox', { name: '自定义秒数' });
+const customMinutes = () => screen.getByRole('textbox', { name: '自定义分钟数' });
 const region = (name: string) => within(screen.getByRole('region', { name }));
 const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
 const slider = (tag: string) => screen.getByRole('slider', { name: `${tag}的推荐强度` });
@@ -99,14 +99,14 @@ describe('SettingsPage', () => {
     expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true');
     expect(currentLimit()).toHaveTextContent('5');
     expect(toggle('显示随机挑选按钮')).toBeChecked();
-    expect(customSeconds()).toHaveAccessibleDescription('10–3600 秒');
+    expect(customMinutes()).toHaveAccessibleDescription('1–60 分钟');
     expect(screen.queryByRole('group', { name: '每次推荐店数' })).not.toBeInTheDocument();
   });
 
   it('shows a load error and retries the real GET rather than applying client defaults', async () => {
     const fetch = mockSettings({
       ...withPrefs({ tasteWeights: { 清淡: 100, 香辣: 0 } }),
-      settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 73 },
+      settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 420 },
     }).mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     render(<SettingsPage />);
 
@@ -118,7 +118,8 @@ describe('SettingsPage', () => {
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，0');
     expect(legend()).toContain('香辣0%');
     fireEvent.click(moreToggle());
-    expect(customSeconds()).toHaveValue('73');
+    expect(customMinutes()).toHaveValue('7');
+    expect(screen.getByText('7 分钟')).toBeVisible();
     expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'GET']);
   });
 
@@ -240,41 +241,48 @@ describe('SettingsPage', () => {
 
   it('PATCHes both preset and custom popup values including null', async () => {
     const fetch = await openSettings(undefined, { more: true });
-    for (const name of ['20 秒', '1 分钟', '3 分钟']) {
+    for (const name of ['5 分钟', '10 分钟', '20 分钟']) {
       fireEvent.click(button(name));
       await waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', 'true'));
     }
-    fireEvent.change(customSeconds(), { target: { value: ' 125 ' } });
+    fireEvent.change(customMinutes(), { target: { value: ' 15 ' } });
     fireEvent.click(button('保存'));
-    await waitFor(() => expect(customSeconds()).toHaveValue('125'));
-    expect(screen.getByText('125 秒')).toBeVisible();
+    await waitFor(() => expect(customMinutes()).toHaveValue('15'));
+    expect(screen.getByText('15 分钟')).toBeVisible();
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     fireEvent.click(button('不弹出'));
     await waitFor(() => expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true'));
-    expect(screen.queryByText('125 秒')).not.toBeInTheDocument();
+    expect(screen.queryByText('15 分钟')).not.toBeInTheDocument();
     expect(screen.getAllByText('不弹出')).toHaveLength(1);
     expectPatches(fetch,
-      { settings: { autoPopupAfterSeconds: 20 } }, { settings: { autoPopupAfterSeconds: 60 } },
-      { settings: { autoPopupAfterSeconds: 180 } }, { settings: { autoPopupAfterSeconds: 125 } },
+      { settings: { autoPopupAfterSeconds: 300 } }, { settings: { autoPopupAfterSeconds: 600 } },
+      { settings: { autoPopupAfterSeconds: 1200 } }, { settings: { autoPopupAfterSeconds: 900 } },
       { settings: { autoPopupAfterSeconds: null } },
     );
   });
 
   it('rejects invalid custom timing and accepts both contract endpoints', async () => {
     const fetch = await openSettings(undefined, { more: true });
-    for (const seconds of ['', '9', '3601', '10.5']) {
-      fireEvent.change(customSeconds(), { target: { value: seconds } });
+    for (const minutes of ['', '0', '61', '1.5']) {
+      fireEvent.change(customMinutes(), { target: { value: minutes } });
       fireEvent.click(button('保存'));
-      expect(screen.getByRole('alert')).toHaveTextContent('10 到 3600 之间的整数');
+      expect(screen.getByRole('alert')).toHaveTextContent('1 到 60 之间的整数');
     }
     expectPatches(fetch);
-    for (const seconds of ['10', '3600']) {
-      fireEvent.change(customSeconds(), { target: { value: seconds } });
+    for (const minutes of ['1', '60']) {
+      fireEvent.change(customMinutes(), { target: { value: minutes } });
       fireEvent.click(button('保存'));
-      expect(await screen.findByText(`${seconds} 秒`)).toBeVisible();
-      expect(customSeconds()).toHaveValue(seconds);
+      expect(await screen.findByText(`${minutes} 分钟`)).toBeVisible();
+      expect(customMinutes()).toHaveValue(minutes);
     }
-    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 10 } }, { settings: { autoPopupAfterSeconds: 3600 } });
+    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 60 } }, { settings: { autoPopupAfterSeconds: 3600 } });
+  });
+
+  it('shows an older value that is not whole minutes in seconds and leaves the minute field empty', async () => {
+    await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 20 } }, { more: true });
+    expect(screen.getByText('20 秒')).toBeVisible();
+    expect(customMinutes()).toHaveValue('');
+    for (const name of ['不弹出', '5 分钟', '10 分钟', '20 分钟']) expect(button(name)).toHaveAttribute('aria-pressed', 'false');
   });
 
   it.each([1, 20])('bounds the candidate stepper at %d and PATCHes the exact limit leaf', async (limit) => {
@@ -326,20 +334,20 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(undefined, { more: true });
     let finish!: (response: Response) => void;
     fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    fireEvent.click(button('20 秒'));
+    fireEvent.click(button('5 分钟'));
     expect(button('不弹出')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('3 分钟')).toBeDisabled();
+    expect(button('20 分钟')).toBeDisabled();
     expect(slider('清淡')).toBeDisabled();
-    fireEvent.click(button('3 分钟'));
+    fireEvent.click(button('20 分钟'));
     fireEvent.click(button('增加每组候选上限'));
-    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 20 } });
+    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 300 } });
 
     await act(async () => finish(Response.json({ data: {
       ...withPrefs({ tasteWeights: { 清淡: 0 } }),
-      settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 60, candidateLimit: 9 },
+      settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 600, candidateLimit: 9 },
     } })));
-    expect(button('1 分钟')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('3 分钟')).toBeEnabled();
+    expect(button('10 分钟')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('20 分钟')).toBeEnabled();
     expect(currentLimit()).toHaveTextContent('9');
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '减少推荐，0');
   });

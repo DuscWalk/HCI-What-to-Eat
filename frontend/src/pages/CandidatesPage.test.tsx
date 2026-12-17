@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { CandidatesPage } from './CandidatesPage';
+import { offerMarks, type ShopOffer } from './groupPlan';
 import { defaultSettings } from '../test/settingsFixture';
 
 // 两家店：谷香小馆在美团、饿了么都有，面面俱到只在饿了么。
@@ -23,6 +24,8 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
   const groups: Group[] = options.groups ?? [{ id: 'g1', name: '分组1', position: 0, shops: [] }];
   let items = (options.items ?? []).map(item => ({ groupId: item.groupId, dishId: item.dish.id, dish: item.dish, quantity: item.quantity ?? 1, status: 'ACTIVE', chosenListingId: null, chosenListingState: 'NONE', canRestore: false }));
   const calls: { method: string; url: string; body?: unknown }[] = [];
+  // 移走的菜和原来的位置，恢复时放回去。
+  let removed: { row: (typeof items)[number]; index: number }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input, init) => {
     const url = String(input), method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -37,8 +40,19 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
     if (groupMatch && method === 'PATCH') { const target = groups.find(g => g.id === groupMatch[1])!; target.name = body.name; return Response.json({ data: target }); }
     if (groupMatch && method === 'DELETE') { groups.splice(groups.findIndex(g => g.id === groupMatch[1]), 1); items = items.filter(i => i.groupId !== groupMatch[1]); if (!groups.length) groups.push({ id: 'g9', name: '分组1', position: 0, shops: [] }); return new Response(null, { status: 204 }); }
     if (url.endsWith('/selections') && method === 'POST') return Response.json({ data: body }, { status: 201 });
+    const restoreMatch = url.match(/candidates\/([^/?]+)\/restore/);
+    if (restoreMatch && method === 'POST') {
+      const back = removed.find(r => r.row.groupId === group && r.row.dishId === restoreMatch[1]);
+      if (!back) return Response.json({ error: { code: 'CANDIDATE_STATE_CONFLICT', message: 'conflict' } }, { status: 409 });
+      removed = removed.filter(r => r !== back); items.splice(back.index, 0, back.row);
+      return Response.json({ data: back.row });
+    }
     const dishMatch = url.match(/candidates\/([^/?]+)/);
-    if (dishMatch && method === 'DELETE') { items = items.filter(i => !(i.groupId === group && i.dishId === dishMatch[1])); return new Response(null, { status: 204 }); }
+    if (dishMatch && method === 'DELETE') {
+      const index = items.findIndex(i => i.groupId === group && i.dishId === dishMatch[1]);
+      if (index >= 0) { removed.push({ row: items[index]!, index }); items.splice(index, 1); }
+      return new Response(null, { status: 204 });
+    }
     if (dishMatch && method === 'PATCH') { const row = items.find(i => i.groupId === group && i.dishId === dishMatch[1])!; row.quantity = body.quantity; return Response.json({ data: row }); }
     if (url.includes('/candidates') && method === 'DELETE') { items = items.filter(i => i.groupId !== group); return new Response(null, { status: 204 }); }
     if (url.includes('/candidates')) return Response.json({ data: { items, total: items.length, page: 1, pageSize: 100, capabilities: { retentionConfigured: false, restoreConfigured: false } } });
@@ -47,6 +61,7 @@ function server(options: { groups?: Group[]; items?: { groupId: string; dish: ty
   return { calls, groups };
 }
 
+const marksOf = (name: string) => [...screen.getByRole('article', { name }).querySelectorAll('.b-mark')].map(mark => mark.textContent);
 const offerNames = () => within(screen.getByRole('list', { name: '可选的店' })).getAllByRole('article').map(card => card.getAttribute('aria-label'));
 
 it('lists every shop on every platform as its own order, filters by platform and sorts by delivery time or price', async () => {
@@ -61,15 +76,39 @@ it('lists every shop on every platform as its own order, filters by platform and
   expect(meituan.getByText('30分钟 · 鸡腿饭×2、紫菜汤')).toBeVisible();
   expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByText('¥51.00')).toBeVisible();
   expect(within(screen.getByRole('article', { name: '面面俱到（饿了么）' })).getByText('¥18.00')).toBeVisible();
+  // 面面俱到又快又便宜，两个标记都在它身上。
+  expect(marksOf('面面俱到（饿了么）')).toEqual(['最快', '最便宜']);
+  expect(marksOf('谷香小馆（饿了么）')).toEqual([]);
+  expect(marksOf('谷香小馆（美团）')).toEqual([]);
 
   fireEvent.click(within(screen.getByRole('group', { name: '排序' })).getByRole('button', { name: '价格' }));
   expect(offerNames()).toEqual(['面面俱到（饿了么）', '谷香小馆（美团）', '谷香小馆（饿了么）']);
   fireEvent.click(within(screen.getByRole('group', { name: '平台' })).getByRole('button', { name: '美团' }));
   expect(offerNames()).toEqual(['谷香小馆（美团）']);
+  expect(marksOf('谷香小馆（美团）')).toEqual([]);
   fireEvent.click(within(screen.getByRole('group', { name: '平台' })).getByRole('button', { name: '饿了么' }));
   expect(offerNames()).toEqual(['面面俱到（饿了么）', '谷香小馆（饿了么）']);
   // 菜在下面按店列出，份数照样能改。
   expect(within(screen.getByRole('region', { name: '这组的菜' })).getByRole('group', { name: '鸡腿饭的份数' })).toHaveTextContent('2');
+});
+
+it('marks the fastest and the cheapest on different offers when they differ', async () => {
+  // 只有谷香小馆：美团 30 分钟 ¥23.00，饿了么 25 分钟 ¥25.00。
+  server({ items: [{ groupId: 'g1', dish: rice }] });
+  render(<CandidatesPage onHome={() => {}} />);
+  await screen.findByRole('list', { name: '可选的店' });
+  expect(marksOf('谷香小馆（饿了么）')).toEqual(['最快']);
+  expect(marksOf('谷香小馆（美团）')).toEqual(['最便宜']);
+});
+
+it('marks every offer tied for the lowest value and nothing when all are equal', () => {
+  const base = { shop: guxiang, items: [], selectable: true } as unknown as ShopOffer;
+  const make = (key: string, etaMinutes: number | null, totalCents: number | null, selectable = true) =>
+    ({ ...base, key, etaMinutes, totalCents, selectable, listing: guxiang.platformListings[0] }) as ShopOffer;
+  const tied = offerMarks([make('a', 20, 1000), make('b', 20, 1200), make('c', 30, 1000), make('d', 10, 100, false)]);
+  expect(Object.fromEntries(tied)).toEqual({ a: ['最快', '最便宜'], b: ['最快'], c: ['最便宜'] });
+  expect(offerMarks([make('a', 20, 1000), make('b', 20, 1000)]).size).toBe(0);
+  expect(offerMarks([make('a', null, null), make('b', 20, 1000)])).toEqual(new Map([['b', ['最快', '最便宜']]]));
 });
 
 it('records the chosen shop and platform right away without a notice, and reuses the request ID on retry', async () => {
@@ -91,6 +130,28 @@ it('records the chosen shop and platform right away without a notice, and reuses
   // 选定后这组还在，别的店、别的平台照样能选。
   expect(screen.getByRole('heading', { name: '鸡腿饭' })).toBeVisible();
   expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByRole('button', { name: '选这家' })).toBeEnabled();
+});
+
+it('undoes removals one at a time from the corner button, newest first, back to the same place and quantity', async () => {
+  const { calls } = server({ items: [{ groupId: 'g1', dish: rice, quantity: 2 }, { groupId: 'g1', dish: soup }] });
+  render(<CandidatesPage onHome={() => {}} />);
+  const undo = () => screen.getByRole('button', { name: /^撤销/ });
+  await screen.findByRole('heading', { name: '鸡腿饭' });
+  expect(undo()).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '移除鸡腿饭' }));
+  await waitFor(() => expect(screen.queryByRole('heading', { name: '鸡腿饭' })).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '移出候选：紫菜汤' }));
+  expect(await screen.findByText('这组还没有菜')).toBeVisible();
+  expect(undo()).toHaveAccessibleName('撤销移除紫菜汤');
+  fireEvent.click(undo());
+  expect(await screen.findByRole('heading', { name: '紫菜汤' })).toBeVisible();
+  await waitFor(() => expect(undo()).toHaveAccessibleName('撤销移除鸡腿饭'));
+  fireEvent.click(undo());
+  expect(await screen.findByRole('group', { name: '鸡腿饭的份数' })).toHaveTextContent('2');
+  await waitFor(() => expect(undo()).toBeDisabled());
+  expect(screen.getAllByRole('heading', { level: 4 }).map(h => h.textContent)).toEqual(['鸡腿饭', '紫菜汤']);
+  expect(calls.filter(call => call.url.includes('/restore')).map(call => call.url))
+    .toEqual(['/api/v1/candidates/dish-2/restore?groupId=g1', '/api/v1/candidates/dish-1/restore?groupId=g1']);
 });
 
 it('switches and creates groups, keeps quantities per group and only offers a random pick between filled groups', async () => {

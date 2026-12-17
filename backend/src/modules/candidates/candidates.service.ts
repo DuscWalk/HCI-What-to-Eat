@@ -67,8 +67,18 @@ export class CandidatesService {
       status: row.status as CandidateStatus, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
       statusChangedAt: row.statusChangedAt.toISOString(), expiresAt: row.expiresAt?.toISOString() ?? null,
       removalReason: row.removalReason as CandidateDTO['removalReason'], dish,
-      canRestore: false, restoreBlockedReason: row.status === 'ACTIVE' ? 'NOT_RESTORABLE' : 'POLICY_PENDING',
+      ...await this.restorable(tx, row),
     };
+  }
+  /** 只有用户自己移走的菜能恢复（撤销）；清空、替换、过期的不能。 */
+  private async restorable(tx: Prisma.TransactionClient, row: Candidate): Promise<Pick<CandidateDTO, 'canRestore' | 'restoreBlockedReason'>> {
+    if (row.status !== 'DELETED' || row.removalReason !== 'USER') return { canRestore: false, restoreBlockedReason: 'NOT_RESTORABLE' };
+    if (await this.full(tx, row.userId, row.groupId)) return { canRestore: false, restoreBlockedReason: 'LIMIT_REACHED' };
+    return { canRestore: true, restoreBlockedReason: null };
+  }
+  private async full(tx: Prisma.TransactionClient, userId: string, groupId: string): Promise<boolean> {
+    const { settings } = await getUserSettings(tx, userId);
+    return await tx.candidate.count({ where: { groupId, status: 'ACTIVE' } }) >= settings.candidateLimit;
   }
   private fresh(now: Date) {
     // 删掉或过期的菜再次加入时按新候选处理：一份、不指定平台、排到最前。
@@ -131,9 +141,7 @@ export class CandidatesService {
       const current = await tx.candidate.findUnique({ where: key });
       if (current?.status === 'ACTIVE') return this.dto(tx, current);
       await this.dish(tx, dishId);
-      const { settings } = await getUserSettings(tx, userId);
-      const count = await tx.candidate.count({ where: { groupId: group.id, status: 'ACTIVE' } });
-      if (count >= settings.candidateLimit) throw new AppError('CANDIDATE_LIMIT_REACHED');
+      if (await this.full(tx, userId, group.id)) throw new AppError('CANDIDATE_LIMIT_REACHED');
       return this.dto(tx, current
         ? await tx.candidate.update({ where: key, data: this.fresh(now) })
         : await tx.candidate.create({ data: { groupId: group.id, userId, dishId, ...this.fresh(now) } }));
@@ -149,7 +157,7 @@ export class CandidatesService {
       const rows = skip >= total ? [] : await tx.candidate.findMany({ where, skip, take: pageSize,
         orderBy: [{ createdAt: 'desc' }, { dishId: 'desc' }, { groupId: 'desc' }] });
       const items = []; for (const row of rows) items.push(await this.dto(tx, row));
-      return { items, page, pageSize, total, capabilities: { retentionConfigured: false, restoreConfigured: false } };
+      return { items, page, pageSize, total, capabilities: { retentionConfigured: false, restoreConfigured: true } };
     });
   }
   async chooseOffer(userId: string, dishId: string, chosenListingId: string | null, groupId?: string): Promise<CandidateDTO> {
@@ -191,8 +199,12 @@ export class CandidatesService {
     return this.write(userId, async (tx, now) => {
       const group = await this.group(tx, userId, groupId, now);
       const row = await this.getRow(tx, group.id, dishId);
-      if (row.status === 'ACTIVE') throw new AppError('CANDIDATE_STATE_CONFLICT');
-      throw new AppError('CANDIDATE_POLICY_PENDING');
+      // 撤销移除：份数、平台选择和原来的排序位置（createdAt）都照旧。
+      if (row.status !== 'DELETED' || row.removalReason !== 'USER') throw new AppError('CANDIDATE_STATE_CONFLICT');
+      await this.dish(tx, dishId);
+      if (await this.full(tx, userId, group.id)) throw new AppError('CANDIDATE_LIMIT_REACHED');
+      return this.dto(tx, await tx.candidate.update({ where: { groupId_dishId: { groupId: group.id, dishId } },
+        data: { status: 'ACTIVE', removalReason: null, expiresAt: null, updatedAt: now, statusChangedAt: now } }));
     });
   }
   async replace(userId: string, fromDishId: string, toDishId: string, groupId?: string): Promise<CandidateDTO> {

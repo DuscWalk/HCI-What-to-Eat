@@ -2,7 +2,7 @@
 
 本阶段交付 B 页面及请求适配，跨模块整合与真实记录写入联调另行进行。现有两个应用入口暂时保留，不在本阶段统一导航。
 
-2026-12-16：候选页改为按分组展示。组里每家店在每个平台上各算一项（一项就是一单），可按平台筛选、按送达时间或价格排序；点某项的“选这家”调用 `confirmSelection` 记一条“最终选定”，不弹提示（排序与估价见 `groupPlan.ts`）。`CandidatesPage` 新增可选的 `groupId` / `onGroupChange`，与首页的“当前分组”保持一致。下表中的单菜函数都多了可选的 `groupId` 参数，另有 `fetchCandidateGroups`、`createCandidateGroup`、`renameCandidateGroup`、`deleteCandidateGroup`、`clearCandidateGroup`。
+2026-12-16：候选页改为按分组展示。组里每家店在每个平台上各算一项（一项就是一单），可按平台筛选、按送达时间或价格排序；点某项的“选这家”调用 `confirmSelection` 记一条“最终选定”，不弹提示（排序与估价见 `groupPlan.ts`）。列出的能点的项里，送达最快、估价最低的分别标“最快”“最便宜”（`offerMarks`）。`CandidatesPage` 新增可选的 `groupId` / `onGroupChange`，与首页的“当前分组”保持一致。下表中的单菜函数都多了可选的 `groupId` 参数，另有 `fetchCandidateGroups`、`createCandidateGroup`、`renameCandidateGroup`、`deleteCandidateGroup`、`clearCandidateGroup`。
 
 ## 页面入口
 
@@ -25,7 +25,7 @@ import { CandidatesPage } from './pages/CandidatesPage';
 | `chooseCandidateOffer(dishId, chosenListingId)` | PATCH /candidates/:dishId | 选择菜品报价 ID；null 清除显式选择 |
 | `removeCandidate(dishId)` | DELETE /candidates/:dishId | 移除一道候选 |
 | `replaceCandidate(fromDishId, toDishId)` | POST /candidates/replace | 满额时原子替换 |
-| `restoreCandidate(dishId)` | POST /candidates/:dishId/restore | 恢复；当前政策未配置，不能当作已开放能力 |
+| `restoreCandidate(dishId)` | POST /candidates/:dishId/restore | 撤销用户自己的移除（右上角撤销按钮，经 `candidateUndo.ts`） |
 | `randomCandidate()` | GET /candidates/random | 返回 `{item}`；null 表示无有效候选，不写记录 |
 | `confirmSelection(input)` | POST /selections | 店铺确认；input 为 requestId、shopId、shopListingId、非空 dishIds |
 
@@ -47,7 +47,7 @@ try {
 
 ## 当前验证边界
 
-默认后端已接入 C 真实记录。确认弹窗明确勾选同店本次菜品，默认只勾点击的那道；改菜品或平台生成新 requestId，失败重试复用原标识。确认后可通过 onRecords 导航到记录页。保留/恢复能力位仍为 false。前端单元测试使用网络替身，真实闭环另见 C 集成测试和浏览器验收。
+默认后端已接入 C 真实记录。确认弹窗明确勾选同店本次菜品，默认只勾点击的那道；改菜品或平台生成新 requestId，失败重试复用原标识。确认后可通过 onRecords 导航到记录页。保留能力位仍为 false，恢复能力位自 2026-12-16 起为 true。前端单元测试使用网络替身，真实闭环另见 C 集成测试和浏览器验收。
 
 运行检查：
 

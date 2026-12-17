@@ -29,8 +29,7 @@ import { PageHeader } from '../components/PageHeader';
 /** Same vocabulary as the home drawer's taste choices and the catalog's dish tags. */
 const tastePresets = ['家常', '清淡', '香辣', '酸辣', '甜口'];
 const MAX_TAGS = 20;
-const popupOptions: readonly (number | null)[] = [null, 20, 60, 180];
-const popupLabels = new Map<number | null, string>([[null, '不弹出'], [20, '20 秒'], [60, '1 分钟'], [180, '3 分钟']]);
+const popupOptions: readonly (number | null)[] = [null, 300, 600, 1200];
 
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
@@ -271,7 +270,8 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
   const secondsErrorId = `${secondsId}-error`;
   const popupSeconds = settings.autoPopupAfterSeconds;
   const isPreset = popupOptions.includes(popupSeconds);
-  const customSeconds = popupSeconds !== null && !isPreset ? String(popupSeconds) : '';
+  // 接口存秒数；按分钟填。早先存下的不足整分钟的值（如 20 秒）只在标题旁按秒显示。
+  const customMinutes = popupSeconds !== null && !isPreset && popupSeconds % 60 === 0 ? String(popupSeconds / 60) : '';
 
   function changePopup(value: number | null) {
     setSecondsError('');
@@ -281,13 +281,13 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
 
   function submitCustomSeconds(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const draft = (secondsDraft ?? customSeconds).trim();
+    const draft = (secondsDraft ?? customMinutes).trim();
     const value = Number(draft);
-    if (!/^\d+$/.test(draft) || value < 10 || value > 3600) {
-      setSecondsError('请输入 10 到 3600 之间的整数秒数。');
+    if (!/^\d+$/.test(draft) || value < 1 || value > 60) {
+      setSecondsError('请输入 1 到 60 之间的整数。');
       return;
     }
-    changePopup(value);
+    changePopup(value * 60);
   }
 
   return (
@@ -311,31 +311,35 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
           <div className="control-block">
             <div className="control-title">
               <h3>首页自动弹出“帮我选”</h3>
-              {!popupLabels.has(popupSeconds) && <span className="control-value">{popupSeconds} 秒</span>}
+              {popupSeconds !== null && !isPreset && (
+                <span className="control-value">
+                  {popupSeconds % 60 === 0 ? `${popupSeconds / 60} 分钟` : `${popupSeconds} 秒`}
+                </span>
+              )}
             </div>
             <SegmentedControl<number | null>
               label="自动弹出时机"
               value={popupSeconds}
               options={[
                 { value: null, label: '不弹出' },
-                { value: 20, label: '20 秒' },
-                { value: 60, label: '1 分钟' },
-                { value: 180, label: '3 分钟' },
+                { value: 300, label: '5 分钟' },
+                { value: 600, label: '10 分钟' },
+                { value: 1200, label: '20 分钟' },
               ]}
               onChange={changePopup}
             />
             <div className="field-group">
               <div className="field-label-row">
-                <label htmlFor={secondsId}>自定义秒数</label>
-                <span className="field-range" id={secondsRangeId}>10–3600 秒</span>
+                <label htmlFor={secondsId}>自定义分钟数</label>
+                <span className="field-range" id={secondsRangeId}>1–60 分钟</span>
               </div>
               <form className="field-pill" onSubmit={submitCustomSeconds}>
                 <input
                   id={secondsId}
                   inputMode="numeric"
                   autoComplete="off"
-                  placeholder="例如 120"
-                  value={secondsDraft ?? customSeconds}
+                  placeholder="例如 15"
+                  value={secondsDraft ?? customMinutes}
                   aria-invalid={Boolean(secondsError)}
                   aria-describedby={secondsError ? secondsErrorId : secondsRangeId}
                   onChange={(event) => {
@@ -343,7 +347,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
                     setSecondsError('');
                   }}
                 />
-                <span className="field-suffix" aria-hidden="true">秒</span>
+                <span className="field-suffix" aria-hidden="true">分钟</span>
                 <button className="field-action field-action--solid" type="submit">保存</button>
               </form>
               {secondsError && (

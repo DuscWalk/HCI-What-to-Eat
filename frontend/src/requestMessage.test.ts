@@ -6,12 +6,14 @@ import { requestMessage } from './requestMessage';
 it('shows Chinese messages for candidate policy and request format errors', () => {
   const errors = [
     new ApiError(409, 'CANDIDATE_POLICY_PENDING', 'The candidate policy is not configured.'),
+    new ApiError(409, 'CANDIDATE_STATE_CONFLICT', 'The candidate is not in the required state.'),
     new ApiError(413, 'PAYLOAD_TOO_LARGE', 'The request body exceeds 64 KiB.'),
     new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content-Type must be application/json.'),
   ];
 
   expect(errors.map(requestMessage)).toEqual([
-    '候选保留或恢复规则暂未配置。',
+    '候选保留规则暂未配置。',
+    '候选已经变了，刷新后再试。',
     '提交的内容过大。',
     '请求格式不受支持。',
   ]);

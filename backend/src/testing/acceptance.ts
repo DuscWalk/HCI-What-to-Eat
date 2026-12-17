@@ -224,10 +224,10 @@ try {
     assert.deepEqual([a.status, b.status].sort(), [200, 201]); assert.deepEqual(a.body.data, b.body.data);
     assert.equal(await db.record.count({ where: { userId: isolated.userId } }), 1);
   });
-  await check('17 未配置能力如实禁用，不伪造恢复成功', async () => {
+  await check('17 未配置能力如实禁用；恢复只撤销用户自己的移除', async () => {
     const candidates = (await call('GET', '/candidates', undefined, user)).data;
-    assert.equal(candidates.capabilities.retentionConfigured, false); assert.equal(candidates.capabilities.restoreConfigured, false);
-    assert.equal((await call('POST', `/candidates/${dishIds[0]}/restore`, {}, user, 409)).error.code, 'CANDIDATE_POLICY_PENDING');
+    assert.equal(candidates.capabilities.retentionConfigured, false); assert.equal(candidates.capabilities.restoreConfigured, true);
+    assert.equal((await call('POST', `/candidates/${dishIds[0]}/restore`, {}, user, 409)).error.code, 'CANDIDATE_STATE_CONFLICT');
     assert.equal((await call('PATCH', '/me/settings', { settings: { candidateRetention: 24 } }, user, 409)).error.code, 'CANDIDATE_POLICY_PENDING');
   });
   await check('18 会话失效返回401，不偷偷创建新身份', async () => {

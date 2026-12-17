@@ -37,10 +37,14 @@ test('HTTP candidate flow authenticates and uses authoritative database state', 
     expect(picked.json().data.chosenListingState).toBe('AVAILABLE');
     expect((await app.inject({ url: '/api/v1/candidates', headers })).json().data.total).toBe(1);
     expect((await app.inject({ url: '/api/v1/candidates/random', headers })).json().data.item.id).toBe(dish(0).id);
-    expect((await app.inject({ method: 'DELETE', url: '/api/v1/candidates', headers })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/candidates/${dish(0).id}`, headers })).statusCode).toBe(204);
     const restored = await app.inject({ method: 'POST', url: `/api/v1/candidates/${dish(0).id}/restore`, headers, payload: {} });
-    expect(restored.statusCode).toBe(409);
-    expect(restored.json().error.code).toBe('CANDIDATE_POLICY_PENDING');
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json().data).toMatchObject({ dishId: dish(0).id, status: 'ACTIVE', chosenListingState: 'AVAILABLE' });
+    expect((await app.inject({ method: 'DELETE', url: '/api/v1/candidates', headers })).statusCode).toBe(204);
+    const cleared = await app.inject({ method: 'POST', url: `/api/v1/candidates/${dish(0).id}/restore`, headers, payload: {} });
+    expect(cleared.statusCode).toBe(409);
+    expect(cleared.json().error.code).toBe('CANDIDATE_STATE_CONFLICT');
   } finally { await app.close(); }
 });
 

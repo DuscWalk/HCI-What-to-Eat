@@ -66,4 +66,22 @@ export function rankOffers(offers: ShopOffer[], platform: PlatformFilter, sort: 
     || a.shop.name.localeCompare(b.shop.name, 'zh-CN'));
 }
 
+export type OfferMark = '最快' | '最便宜';
+
+/** 列出的能点的项里，送达最快、估价最便宜的各标出来，并列的都标；所有项一样（包括只有一项）时不标。 */
+export function offerMarks(offers: ShopOffer[]): Map<string, OfferMark[]> {
+  const open = offers.filter(offer => offer.selectable);
+  const marks = new Map<string, OfferMark[]>();
+  const mark = (label: OfferMark, value: (offer: ShopOffer) => number | null) => {
+    const known = open.filter(offer => value(offer) !== null);
+    const best = Math.min(...known.map(offer => value(offer)!));
+    const winners = known.filter(offer => value(offer) === best);
+    if (!winners.length || winners.length === open.length) return;
+    for (const offer of winners) marks.set(offer.key, [...(marks.get(offer.key) ?? []), label]);
+  };
+  mark('最快', offer => offer.etaMinutes);
+  mark('最便宜', offer => offer.totalCents);
+  return marks;
+}
+
 export const yuan = (cents: number | null) => cents === null ? '金额未知' : `¥${(cents / 100).toFixed(2)}`;

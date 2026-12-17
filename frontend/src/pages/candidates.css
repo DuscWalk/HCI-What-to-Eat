@@ -30,6 +30,7 @@
 .b-platform { flex-shrink: 0; padding: 3px 7px; border-radius: var(--radius-sm); background: #ffdc37; color: #493c16; font-size: 12px; font-weight: 600; }
 .b-platform--ELEME { background: #ddf6ff; color: #00688c; }
 .b-platform--NONE { background: var(--surface-soft); color: var(--ink-soft); }
+.b-mark { flex-shrink: 0; padding: 2px 6px; border: 1px solid #f2c94c; border-radius: var(--radius-sm); color: var(--brand-deep); font-size: 12px; font-weight: 600; }
 
 /* 一项 = 一家店在一个平台上的一单。 */
 .b-offer-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
@@ -81,3 +82,7 @@
   .b-offer { padding: 10px; }
   .group-tab { padding-inline: 12px; font-size: 13px; }
 }
+
+/* 右上角：撤销箭头在“管理”左边。 */
+.b-page .page-heading-actions { display: flex; gap: 8px; }
+.b-undo { width: var(--control-height); padding: 0; }
