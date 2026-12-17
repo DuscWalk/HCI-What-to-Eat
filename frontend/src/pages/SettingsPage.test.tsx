@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import type { SettingsDTO, SettingsPatchInput } from '../api';
 import { defaultSettings } from '../test/settingsFixture';
+import '../test/pointerEvent';
 import { SettingsPage } from './SettingsPage';
 
 function errorResponse(status: number, code: string, message: string) {
@@ -184,6 +185,47 @@ describe('SettingsPage', () => {
       { preferences: { tasteWeights: { 酸辣: 46 } } },
       { preferences: { tasteWeights: { 酸辣: 46, 家常: 52 } } },
     ), { timeout: 2000 });
+  });
+
+  it('accepts a short diagonal swipe anywhere on the row and keeps adjusting outside it until release', async () => {
+    const fetch = await openSettings();
+    const input = slider('家常');
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 300, 48));
+    const finger = { pointerType: 'touch', pointerId: 7, clientX: 70, clientY: 24 };
+    fireEvent.pointerDown(input, finger);
+    // 原生 range 在按下时可能先跳到落点，拖动仍应从原值开始。
+    fireEvent.change(input, { target: { value: '20' } });
+    fireEvent.pointerMove(input, { ...finger, clientX: 76, clientY: 33 });
+    expect(input).toHaveValue('52');
+    fireEvent.pointerMove(input, { ...finger, clientX: 100, clientY: 100 });
+    expect(input).toHaveValue('60');
+    expectPatches(fetch);
+    fireEvent.pointerUp(input, { ...finger, clientX: 100, clientY: 100 });
+    await waitFor(() => expect(input).toBeEnabled());
+    expectPatches(fetch, { preferences: { tasteWeights: { 家常: 60 } } });
+  });
+
+  it('ignores scrolling and cancelled adjustments, but accepts a tap at the desired position', async () => {
+    const fetch = await openSettings();
+    const input = slider('甜口');
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 300, 48));
+    const finger = { pointerType: 'touch', pointerId: 8, clientX: 250, clientY: 24 };
+    fireEvent.pointerDown(input, finger);
+    fireEvent.change(input, { target: { value: '80' } });
+    fireEvent.pointerMove(input, { ...finger, clientX: 252, clientY: 7 });
+    fireEvent.pointerUp(input, { ...finger, clientX: 275, clientY: 1 });
+    expect(input).toHaveValue('50');
+    fireEvent.pointerDown(input, finger);
+    fireEvent.pointerMove(input, { ...finger, clientX: 220 });
+    expect(input).toHaveValue('40');
+    fireEvent.pointerCancel(input, finger);
+    expect(input).toHaveValue('50');
+    expectPatches(fetch);
+    fireEvent.pointerDown(input, finger);
+    fireEvent.pointerUp(input, finger);
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveValue('80');
+    expectPatches(fetch, { preferences: { tasteWeights: { 甜口: 80 } } });
   });
 
   it('moves by 5 per arrow key, clamps at the ends, and saves after a short pause instead of on every key', async () => {

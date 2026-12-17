@@ -10,7 +10,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import {
   fetchMySettings,
   GROUP_LIMIT_MAX,
@@ -51,6 +51,19 @@ const DEFAULT_DETENT = 3;
 const KEY_STEP = 5;
 const keySteps: Record<string, number> = { ArrowRight: KEY_STEP, ArrowUp: KEY_STEP, ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP };
 
+type TasteDrag = {
+  id: number; x: number; y: number; weight: number; width: number;
+  intent: 'pending' | 'adjust' | 'scroll';
+};
+
+// 先识别意图，再锁定方向；横向起步后即使手指偏出滑条也能继续调节。
+function trackDrag(drag: TasteDrag, x: number, y: number) {
+  if (drag.intent !== 'pending') return;
+  const dx = Math.abs(x - drag.x), dy = Math.abs(y - drag.y);
+  if (dx >= 4 && dx >= dy * .6) drag.intent = 'adjust';
+  else if (dy >= 9) drag.intent = 'scroll';
+}
+
 /** Presets at the default need no entry; custom tastes keep theirs so they stay listed. */
 function normalizeWeights(weights: Weights): Weights {
   return Object.fromEntries(Object.entries(weights)
@@ -70,11 +83,27 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   const timer = useRef<number | undefined>(undefined);
   const sliders = useRef(new Map<string, HTMLInputElement>());
   const dragging = useRef<string | null>(null);
+  const touch = useRef<TasteDrag | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const distributionHeading = useId();
   const adjustHeading = useId();
   const view = draft ?? preferences.tasteWeights;
   const tastes = [...tastePresets, ...Object.keys(view).filter((tag) => !tastePresets.includes(tag))];
   const weightOf = (tag: string) => view[tag] ?? DEFAULT_WEIGHT;
+
+  useEffect(() => {
+    const node = list.current!;
+    // React 的 touchmove 是被动监听，只有明确在调节时才阻止浏览器接管斜划。
+    function lockDirection(event: TouchEvent) {
+      const drag = touch.current;
+      if (!drag || event.touches.length !== 1) return;
+      const finger = event.touches[0];
+      trackDrag(drag, finger.clientX, finger.clientY);
+      if (drag.intent === 'adjust' && event.cancelable) event.preventDefault();
+    }
+    node.addEventListener('touchmove', lockDirection, { passive: false });
+    return () => node.removeEventListener('touchmove', lockDirection);
+  }, []);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -104,16 +133,59 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   }, [busy, returnFocus]);
 
   function change(tag: string, value: number) {
-    const weight = dragging.current === tag && Math.abs(value - DEFAULT_WEIGHT) <= DEFAULT_DETENT
+    // 从默认值起步时不吸附，避免短划被中点吃掉。
+    const drag = touch.current;
+    const snap = !drag || drag.intent === 'pending' || Math.abs(drag.weight - DEFAULT_WEIGHT) > DEFAULT_DETENT;
+    const weight = snap && dragging.current === tag && Math.abs(value - DEFAULT_WEIGHT) <= DEFAULT_DETENT
       ? DEFAULT_WEIGHT : Math.min(100, Math.max(0, value));
     setDraft({ ...view, [tag]: weight });
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
+    if (!dragging.current) timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
   }
 
   function commitNow() {
     window.clearTimeout(timer.current);
     setCommitRequested(true);
+  }
+
+  function startDrag(event: PointerEvent<HTMLInputElement>, tag: string, weight: number) {
+    if (event.isPrimary === false || event.button > 0 || event.currentTarget.matches(':disabled')) return;
+    window.clearTimeout(timer.current);
+    dragging.current = tag;
+    if (event.pointerType !== 'touch') return;
+    const width = event.currentTarget.getBoundingClientRect().width;
+    if (!width) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY, weight, width, intent: 'pending' };
+  }
+
+  function moveDrag(event: PointerEvent<HTMLInputElement>, tag: string) {
+    const drag = touch.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    trackDrag(drag, event.clientX, event.clientY);
+    if (drag.intent === 'adjust') {
+      // 整行任意位置都可起划，按位移而非手指落点调整，避免按下时跳值。
+      change(tag, drag.weight + Math.round((event.clientX - drag.x) * 100 / drag.width));
+    }
+  }
+
+  function endDrag(event: PointerEvent<HTMLInputElement>, tag: string) {
+    const drag = touch.current;
+    if (drag) {
+      if (event.pointerId !== drag.id) return;
+      if (event.type === 'pointerup') {
+        moveDrag(event, tag);
+        if (drag.intent === 'pending') {
+          const left = event.currentTarget.getBoundingClientRect().left;
+          change(tag, Math.round((drag.x - left) * 100 / drag.width));
+        }
+      } else if (drag.intent === 'adjust') {
+        setDraft(previous => previous && { ...previous, [tag]: drag.weight });
+      }
+      touch.current = null;
+    }
+    dragging.current = null;
+    commitNow();
   }
 
   function removeCustom(tag: string) {
@@ -152,7 +224,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
         <div className="pref-head">
           <h3 id={adjustHeading}>口味偏好调节</h3>
         </div>
-        <ul className="taste-sliders">
+        <ul ref={list} className="taste-sliders">
           {tastes.map((tag) => {
             const weight = weightOf(tag);
             const label = strengthLabel(weight);
@@ -179,7 +251,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
                   value={weight}
                   aria-label={`${tag}的推荐强度`}
                   aria-valuetext={`${label}，${weight}`}
-                  onChange={(event) => change(tag, Number(event.target.value))}
+                  onChange={(event) => { if (!touch.current) change(tag, Number(event.target.value)); }}
                   onKeyDown={(event) => {
                     // One step of 1 is too fine for the keyboard; arrows move by 5, Home/End stay native.
                     const step = keySteps[event.key];
@@ -187,10 +259,11 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
                     event.preventDefault();
                     change(tag, weight + step);
                   }}
-                  onPointerDown={() => { dragging.current = tag; }}
-                  onPointerUp={() => { dragging.current = null; commitNow(); }}
-                  onPointerCancel={() => { dragging.current = null; commitNow(); }}
-                  onBlur={() => { if (draft) commitNow(); }}
+                  onPointerDown={event => startDrag(event, tag, weight)}
+                  onPointerMove={event => moveDrag(event, tag)}
+                  onPointerUp={event => endDrag(event, tag)}
+                  onPointerCancel={event => endDrag(event, tag)}
+                  onBlur={() => { if (draft && !dragging.current) commitNow(); }}
                 />
                 {custom && (
                   <button
