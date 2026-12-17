@@ -7,7 +7,7 @@ import { SwipeToDelete, useHorizontalSwipe } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
-import { HelpLauncher, type Point } from './HelpLauncher';
+import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
 import { ApiError, ensureSession } from '../api/http';
 import { addCandidate, CANDIDATE_MAX_QUANTITY, clearCandidateGroup, createCandidateGroup, createQuantityQueue, fetchCandidateGroups, fetchCandidates, removeCandidate, replaceCandidate, setCandidateQuantity, type Candidate } from '../api/candidates';
 import { fetchMySettings } from '../api/profile';
@@ -225,7 +225,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const [autoPopupDue, setAutoPopupDue] = useState(false);
   const autoPopupUsed = useRef(false);
   const [hint, setHint] = useState(false);
-  const helpOrigin = useRef<Point>({ x: 0, y: 0 });
+  const helpOrigin = useRef<HelpOrigin | null>(null);
   const [recommendation, setRecommendation] = useState({
     conditions: { budget: 0, eta: 0, taste: '不限' } satisfies PreviewConditions,
     batchIndex: 0,
@@ -261,17 +261,24 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     if (helpOpen) {
       const panel = drawer.current;
       panel?.focus({ preventScroll: true });
-      if (!panel?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-      const { x, y } = helpOrigin.current;
-      const cx = Math.min(panel.offsetWidth - 22, Math.max(22, x));
-      const cy = Math.min(panel.offsetHeight - 22, Math.max(22, y));
-      const radius = Math.hypot(Math.max(cx, panel.offsetWidth - cx), Math.max(cy, panel.offsetHeight - cy));
-      panel.style.transformOrigin = `${cx}px ${cy}px`;
+      const origin = helpOrigin.current;
+      if (!origin || !panel?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      // 抽屉关闭时有横向位移，用布局坐标定位按钮，不把关闭态的 transform 算进去。
+      const { bounds, direction } = origin;
+      const left = bounds.left - panel.offsetLeft, top = bounds.top - panel.offsetTop;
+      const right = Math.max(0, panel.offsetWidth - left - bounds.width);
+      const bottom = Math.max(0, panel.offsetHeight - top - bounds.height);
+      const reach = Math.min(200, panel.offsetWidth * .55, panel.offsetHeight * .32);
+      // 左下角留在原处，先让顺着手势的那条边长出来，再铺满面板。
+      const up = direction ? Math.min(top, 32 + reach * direction.y) : top * .38;
+      const across = direction ? Math.min(right, 32 + reach * direction.x) : right * .38;
+      panel.style.transformOrigin = `${left + bounds.width / 2}px ${top + bounds.height / 2}px`;
       const bloom = panel.animate([
-        { clipPath: `circle(24px at ${cx}px ${cy}px)`, transform: 'scale(.9)', backgroundColor: 'var(--brand)' },
-        { clipPath: `circle(${radius * .96}px at ${cx}px ${cy}px)`, transform: 'scale(1.012)', backgroundColor: 'var(--surface)', offset: .68 },
-        { clipPath: `circle(${radius + 60}px at ${cx}px ${cy}px)`, transform: 'scale(1)' },
-      ], { duration: 430, easing: 'cubic-bezier(.34,.08,.25,1)' });
+        { clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round 24px)`, transform: 'scale(1)', backgroundColor: 'var(--ink)' },
+        { clipPath: `inset(${top - up}px ${right - across}px 0px 0px round 32px)`, backgroundColor: 'var(--brand-soft)', offset: .36 },
+        { clipPath: 'inset(0px round 0px)', transform: 'scale(1.009)', backgroundColor: 'var(--surface)', offset: .88 },
+        { clipPath: 'inset(0px round 0px)', transform: 'scale(1)' },
+      ], { duration: 260, easing: 'ease-out' });
       return () => bloom.cancel();
     } else if (drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
   }, [helpOpen]);
@@ -331,7 +338,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     setHint(true);
   }, [autoPopupDue, activeTab, detail, cartOpen, replacement, confirmClear, sortOpen, helpOpen]);
 
-  function openHelp(origin: Point) {
+  function openHelp(origin: HelpOrigin) {
     autoPopupUsed.current = true;
     helpOrigin.current = origin;
     setHint(false);
@@ -558,7 +565,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       </div>
     </div>}
 
-    {activeTab === 'home' && !detail && <HelpLauncher drawer={drawer} button={helperButton} open={helpOpen}
+    {activeTab === 'home' && !detail && <HelpLauncher button={helperButton} open={helpOpen}
       hint={hint} setHint={setHint} onOpen={openHelp} />}
 
     {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车">

@@ -146,6 +146,7 @@
 .detail-dish-copy b { font-size: 17px; }
 .detail-dish > .qty-button, .detail-dish > .qty-stepper { align-self: flex-end; margin-left: 0; }
 .recommend-drawer { position: fixed; z-index: 58; top: 0; bottom: calc(86px + env(safe-area-inset-bottom)); left: 0; width: min(88vw, 480px); border: 1px solid var(--line-strong); border-left: 0; border-radius: 0 var(--radius-xl) var(--radius-xl) 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); overflow: hidden; outline: none; transform: translateX(-105%); visibility: hidden; pointer-events: none; transition: transform .24s var(--ease), visibility 0s linear .24s; }
+.recommend-drawer:focus-visible { outline: none; }
 .recommend-drawer.is-open { transform: translateX(0); visibility: visible; pointer-events: auto; transition-delay: 0s; }
 /* 左划收起：纵向滑动仍用于滚动推荐列表，横向拖动时抽屉跟手。内部滚动区也要声明，浏览器只看到最近的滚动容器为止。 */
 .recommend-drawer, .recommend-scroll { touch-action: pan-y; }

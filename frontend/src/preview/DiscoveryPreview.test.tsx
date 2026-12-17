@@ -530,29 +530,29 @@ it('sends dishes to the group created from the drawer in connected mode', async 
 
 const touch = (x: number, y: number) => ({ pointerId: 2, pointerType: 'touch', button: 0, clientX: x, clientY: y });
 
-it('glides to the drawer on a light inward swipe while the finger is still down', async () => {
+it('opens immediately on a light inward swipe while the finger is still down', async () => {
   render(<DiscoveryPreview />);
   const fab = await screen.findByRole('button', { name: '打开帮我选' });
   fireEvent.pointerDown(fab, touch(50, 700));
   fireEvent.pointerMove(fab, touch(54, 695));
-  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
+  expect(helpDrawer()).toBeVisible();
   fireEvent.pointerUp(fab, touch(54, 695));
   expect(fireEvent.touchEnd(fab)).toBe(false);
   fireEvent.click(fab, { detail: 1 });
   expect(helpDrawer()).toBeVisible();
 });
 
-it('keeps gliding after early release or pointer cancellation and handles a quick flick with no move event', async () => {
+it('stays open after pointer cancellation and handles a quick flick with no move event', async () => {
   render(<DiscoveryPreview />);
   const fab = await screen.findByRole('button', { name: '打开帮我选' });
   fireEvent.pointerDown(fab, touch(50, 700));
   fireEvent.pointerMove(fab, touch(56, 700));
   fireEvent.pointerCancel(fab);
-  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
+  expect(helpDrawer()).toBeVisible();
   fireEvent.click(within(helpDrawer()!).getByRole('button', { name: '收起' }));
   fireEvent.pointerDown(fab, touch(50, 700));
   fireEvent.pointerUp(fab, touch(50, 692));
-  expect(await screen.findByRole('dialog', { name: '帮我选' })).toBeVisible();
+  expect(helpDrawer()).toBeVisible();
 });
 
 it('ignores outward motion and cancelled touches but still allows a normal click', async () => {
