@@ -124,7 +124,7 @@ describe('POST /api/v1/session', () => {
     expect(session.createdAt).toEqual(NOW);
     expect(session.expiresAt).toEqual(EXPIRES_AT);
     expect((await readFile(databasePath)).includes(Buffer.from(token))).toBe(false);
-    expect(await prisma.user.findFirstOrThrow()).toEqual({ id: session.userId, createdAt: NOW });
+    expect(await prisma.user.findFirstOrThrow()).toEqual({ id: session.userId, createdAt: NOW, username: null, passwordHash: null });
     const row = await settingsRow(session.userId);
     expect(row.updatedAt).toEqual(NOW);
     expect({ preferences: JSON.parse(row.preferencesJson), consents: JSON.parse(row.consentsJson),

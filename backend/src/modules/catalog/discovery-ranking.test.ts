@@ -34,6 +34,36 @@ it('boosts relevant food categories and ignores meal tastes for drink categories
   expect(rankDiscovery(food, { sort: 'QUALITY' }, () => 1, {}, [], now)).toEqual(food);
 });
 
+it.each(['清淡', '甜口', '自定义'])('scales the boost for %s by its share of available dishes', (tag) => {
+  const broad = shop('甲', tag);
+  const sparse = shop('乙', tag);
+  const unrelatedDish = shop('菜单模板', '其他').dishes[0]!;
+  sparse.dishes.push(...['2', '3', '4'].map(id => ({ ...unrelatedDish, id })));
+
+  const quality = (item: typeof broad) => item === broad ? 0.7 : 0.91;
+  expect(rankDiscovery([sparse, broad], { sort: 'QUALITY' }, quality, { [tag]: 100 }, [], now))
+    .toEqual([broad, sparse]);
+});
+
+it('does not use dishes outside the selected category as taste evidence', () => {
+  const unrelated = shop('甲', '香辣');
+  unrelated.dishes[0]!.name = '香辣拌面';
+  unrelated.dishes[0]!.category = '粉面饺子';
+  const matching = shop('乙', '香辣');
+
+  expect(rankDiscovery([unrelated, matching], { sort: 'QUALITY', category: '家常炒菜' }, () => 1,
+    { 香辣: 100 }, [], now)).toEqual([matching, unrelated]);
+});
+
+it('treats missing dish tags as missing taste evidence for every cuisine', () => {
+  const untagged = shop('未标注店', '其他', '川菜');
+  untagged.dishes[0]!.tasteTags = null;
+  const neutral = shop('普通店', '清淡');
+
+  expect(rankDiscovery([neutral, untagged], { sort: 'QUALITY' }, () => 1, { 香辣: 100 }, [], now))
+    .toEqual([neutral, untagged]);
+});
+
 it('uses selections as a bounded history boost and treats unselected candidates as weaker interest', () => {
   const shops = [shop('甲', '清淡'), shop('乙', '香辣'), shop('丙', '家常')];
   const record = { id: 'first', userId: 'user', shopId: '乙', dishId: null, source: 'USER_ACTION',

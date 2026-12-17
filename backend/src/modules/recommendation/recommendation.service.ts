@@ -56,11 +56,11 @@ export async function getRecommendations(dependencies: RecommendationDependencie
 }
 
 export async function getDishRecommendations(dependencies: RecommendationDependencies, input: {
-  session: AuthSession; conditions: Conditions; now: Date; offset: number;
+  session: AuthSession; conditions: Conditions; now: Date; offset: number; pageSize: number;
 }) {
   const snapshot = await loadRecommendationSnapshot(dependencies, input);
   const computation = computeDishRecommendations({ ...snapshot, now: input.now, policy: dependencies.recommendationPolicy },
-    input.offset, input.conditions.tasteTags ?? []);
+    input.offset, input.conditions.tasteTags ?? [], input.pageSize);
   for (const diagnostic of computation.diagnostics) (dependencies.diagnoseInvalidOffer ?? reportInvalidOffer)(diagnostic);
   return computation.data;
 }

@@ -18,14 +18,10 @@ function tasteAffinity({ shop, dishes, matchedDishIds }: DiscoveryShop, tag: str
   if (DRINK_CATEGORIES.includes(shop.category ?? '')) return 0;
   const available = dishes.filter(dish => dish.offers.some(offer => offer.availability === 'AVAILABLE')
     && !DRINK_CATEGORIES.some(drink => matchesBrowseCategory(drink, dish.name, dish.category)));
-  const matches = available.filter(dish => !category || (matchedDishIds
-    ? matchedDishIds.includes(dish.id) : matchesBrowseCategory(category, dish.name, dish.category)));
-  const menu = matches.length ? matches : available;
-  const count = menu.filter(dish => dish.tasteTags?.includes(tag)).length;
-  if (count) return 0.35 + 0.65 * count / menu.length;
-  // An explicit cuisine label is a weaker signal than actual menu tags.
-  if (tag === '香辣' && menu.some(dish => !dish.tasteTags?.length) && /川菜|湘菜/u.test(`${shop.category} ${shop.name}`)) return 0.2;
-  return 0;
+  const menu = category ? available.filter(dish => matchedDishIds
+    ? matchedDishIds.includes(dish.id) : matchesBrowseCategory(category, dish.name, dish.category)) : available;
+  if (!menu.length) return 0;
+  return menu.filter(dish => dish.tasteTags?.includes(tag)).length / menu.length;
 }
 
 export const categoryShopTier = { PRIMARY: 3, SECTION: 2, DISH: 1, WEAK: 0 } as const;

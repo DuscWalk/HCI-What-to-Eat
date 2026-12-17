@@ -19,7 +19,7 @@ test('migration upgrades a populated D database without losing identities, setti
   try {
     const sql = await readFile('prisma/migrations/20261129073153_init_profile_session/migration.sql', 'utf8');
     for (const statement of sql.split(';').filter((part) => part.trim())) await previous.$executeRawUnsafe(statement);
-    const user = await previous.user.create({ data: { id: randomUUID(), createdAt: NOW } });
+    const user = await previous.user.create({ data: { id: randomUUID(), createdAt: NOW }, select: { id: true, createdAt: true } });
     const setting = await previous.userSetting.create({ data: { userId: user.id, preferencesJson: '{"tasteTags":[],"avoidTags":[]}',
       consentsJson: '{"history":false,"taste":false,"healthGoal":false}',
       settingsJson: '{"candidateLimit":5,"recommendationCount":3,"autoPopupAfterSeconds":null,"showRandom":true,"candidateRetention":null}' } });
@@ -27,7 +27,7 @@ test('migration upgrades a populated D database without losing identities, setti
     await previous.$disconnect();
     execFileSync(process.execPath, [cli, 'migrate', 'resolve', '--applied', '20261129073153_init_profile_session'], { env: { ...process.env, DATABASE_URL: url } });
     execFileSync(process.execPath, [cli, 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: url } });
-    expect(await previous.user.findUnique({ where: { id: user.id } })).toEqual(user);
+    expect(await previous.user.findUnique({ where: { id: user.id } })).toEqual({ ...user, username: null, passwordHash: null });
     expect(await previous.userSetting.findUnique({ where: { userId: user.id } })).toEqual(setting);
     expect(await previous.session.findUnique({ where: { id: session.id } })).toEqual(session);
     expect(await previous.candidate.count()).toBe(0);
@@ -55,7 +55,7 @@ test('upgrades a populated A catalog by adding only B candidates and preserving 
       await copyFile(join(prismaRoot, 'migrations', name, 'migration.sql'), join(folder, 'migration.sql'));
     }
     await deployMigrations(url, oldSchema);
-    const user = await client.user.create({ data: { id: randomUUID(), createdAt: NOW } });
+    const user = await client.user.create({ data: { id: randomUUID(), createdAt: NOW }, select: { id: true, createdAt: true } });
     const setting = await client.userSetting.create({ data: { userId: user.id,
       preferencesJson: '{"tasteTags":[],"avoidTags":[]}', consentsJson: '{"history":false,"taste":false,"healthGoal":false}',
       settingsJson: '{"candidateLimit":5,"recommendationCount":3,"autoPopupAfterSeconds":null,"showRandom":true,"candidateRetention":null}' } });
@@ -67,7 +67,7 @@ test('upgrades a populated A catalog by adding only B candidates and preserving 
       availability: 'AVAILABLE', priceCents: 1800, packagingFeeCents: 100, discountCents: 100, salesCount: 12 } });
     await client.$disconnect();
     await deployMigrations(url);
-    expect(await client.user.findUnique({ where: { id: user.id } })).toEqual(user);
+    expect(await client.user.findUnique({ where: { id: user.id } })).toEqual({ ...user, username: null, passwordHash: null });
     expect(await client.userSetting.findUnique({ where: { userId: user.id } })).toEqual(setting);
     expect(await client.session.findUnique({ where: { id: session.id } })).toEqual(session);
     expect(await client.shop.findUnique({ where: { id: shop.id } })).toEqual(shop);

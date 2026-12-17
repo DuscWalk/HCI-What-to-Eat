@@ -1,5 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { preHandlerAsyncHookHandler } from 'fastify';
 import { AppError } from './errors.js';
 
@@ -20,6 +20,13 @@ export function generateSessionToken(): string {
 
 export function hashSessionToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+export async function issueSession(tx: Prisma.TransactionClient, userId: string, now: Date) {
+  const token = generateSessionToken();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+  await tx.session.create({ data: { id: randomUUID(), userId, tokenHash: hashSessionToken(token), createdAt: now, expiresAt } });
+  return { token, expiresAt };
 }
 
 export async function resolveSession(

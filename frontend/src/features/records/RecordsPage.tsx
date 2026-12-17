@@ -107,7 +107,7 @@ function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: (deleted: 
   </div>;
 }
 
-export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) => void } = {}) {
+export function RecordsPage({ onChooseShop, hasAccount = false }: { onChooseShop?: (shopId: string) => void; hasAccount?: boolean } = {}) {
   const [kind, setKind] = useState<RecordKind | ''>('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Page<ShopHistory> | null>(null);
@@ -117,12 +117,13 @@ export function RecordsPage({ onChooseShop }: { onChooseShop?: (shopId: string) 
   const [retry, setRetry] = useState(0);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
+    if (hasAccount) { setReady(true); return; }
     let ignore = false;
     setError('');
     ensureSession().then(() => { if (!ignore) setReady(true); })
       .catch(e => { if (!ignore) setError(e.message); });
     return () => { ignore = true; };
-  }, [retry]);
+  }, [hasAccount, retry]);
   useEffect(() => {
     if (!ready) return;
     let ignore = false;

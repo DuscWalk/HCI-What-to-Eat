@@ -95,7 +95,8 @@ describe('SettingsPage', () => {
     expect(button('不提醒')).toHaveAttribute('aria-pressed', 'true');
     expect(currentLimit()).toHaveTextContent('5');
     expect(toggle('显示“随机选一组”按钮')).toBeChecked();
-    expect(customMinutes()).toHaveAccessibleDescription('1–60 分钟');
+    expect(button('自定义')).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: '自定义时长' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '每次推荐店数' })).not.toBeInTheDocument();
   });
 
@@ -114,6 +115,7 @@ describe('SettingsPage', () => {
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，0');
     expect(legend()).toContain('香辣0%');
     fireEvent.click(moreToggle());
+    fireEvent.click(button('自定义'));
     expect(customMinutes()).toHaveValue('7');
     expect(screen.getByText('7 分钟')).toBeVisible();
     expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'GET']);
@@ -282,8 +284,9 @@ describe('SettingsPage', () => {
     try {
       const taste = screen.getByRole('textbox', { name: '添加口味' });
       fireEvent.click(button('添加口味'));
+      fireEvent.click(button('自定义'));
       fireEvent.change(customMinutes(), { target: { value: '61' } });
-      fireEvent.click(button('保存'));
+      fireEvent.click(button('确认'));
       act(() => { vi.advanceTimersByTime(2500); });
       fireEvent.click(button('添加口味'));
       act(() => { vi.advanceTimersByTime(1600); });
@@ -306,10 +309,10 @@ describe('SettingsPage', () => {
       await waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', 'true'));
       expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
     }
+    fireEvent.click(button('自定义'));
     fireEvent.change(customMinutes(), { target: { value: ' 15 ' } });
-    fireEvent.click(button('保存'));
-    await waitFor(() => expect(customMinutes()).toHaveValue('15'));
-    expect(screen.getByText('15 分钟')).toBeVisible();
+    fireEvent.click(button('确认'));
+    expect(await screen.findByText('15 分钟')).toBeVisible();
     expect(moreToggle()).toHaveTextContent(/^更多设置$/);
     fireEvent.click(button('不提醒'));
     await waitFor(() => expect(button('不提醒')).toHaveAttribute('aria-pressed', 'true'));
@@ -323,36 +326,64 @@ describe('SettingsPage', () => {
     );
   });
 
+  it('opens the compact duration editor only after choosing 自定义', async () => {
+    const fetch = await openSettings(undefined, { more: true });
+    expect(screen.queryByRole('textbox', { name: '自定义时长' })).not.toBeInTheDocument();
+    fireEvent.click(button('自定义'));
+    expect(customMinutes()).toBeVisible();
+    expectPatches(fetch);
+    fireEvent.change(customMinutes(), { target: { value: '15' } });
+    fireEvent.click(button('确认'));
+    expect(await screen.findByText('15 分钟')).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: '自定义时长' })).not.toBeInTheDocument();
+    expectPatches(fetch, { settings: { autoPopupAfterSeconds: 900 } });
+  });
+
+  it('saves the recommended dish count independently of the candidate limits', async () => {
+    const fetch = await openSettings(undefined, { more: true });
+    const count = screen.getByLabelText('当前推荐菜品数量');
+    expect(count).toHaveTextContent('3');
+    fireEvent.click(button('增加推荐菜品数量'));
+    await waitFor(() => expect(count).toHaveTextContent('4'));
+    expect(currentLimit()).toHaveTextContent('5');
+    expectPatches(fetch, { settings: { recommendationCount: 4 } });
+  });
+
   it('confirms an explicit duration save only after success, including an unchanged value without another write', async () => {
     const fetch = await openSettings(undefined, { more: true });
+    fireEvent.click(button('自定义'));
     fireEvent.change(customMinutes(), { target: { value: '15' } });
-    fireEvent.click(button('保存'));
-    expect(button('保存')).toBeDisabled();
+    fireEvent.click(button('确认'));
+    expect(button('确认')).toBeDisabled();
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
     expect(await screen.findByText('保存成功')).toBeVisible();
     expect(toastOf('保存成功')).toHaveAttribute('role', 'status');
 
     fireEvent.click(button('关闭提示'));
-    fireEvent.click(button('保存'));
+    fireEvent.click(button('自定义'));
+    expect(customMinutes()).toHaveValue('15');
+    fireEvent.click(button('确认'));
     expect(await screen.findByText('保存成功')).toBeVisible();
     expectPatches(fetch, { settings: { autoPopupAfterSeconds: 900 } });
 
+    fireEvent.click(button('自定义'));
     fireEvent.change(customMinutes(), { target: { value: '61' } });
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
-    fireEvent.click(button('保存'));
+    fireEvent.click(button('确认'));
     expect(screen.getByRole('alert')).toHaveTextContent('1–60 之间的整数');
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
   });
 
   it('keeps a failed custom duration for retry and only confirms the successful retry', async () => {
     const fetch = await openSettings(undefined, { more: true });
+    fireEvent.click(button('自定义'));
     fetch.mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     fireEvent.change(customMinutes(), { target: { value: '12' } });
-    fireEvent.click(button('保存'));
+    fireEvent.click(button('确认'));
     expect(await screen.findByRole('alert')).toHaveTextContent('保存失败');
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
     expect(customMinutes()).toHaveValue('12');
-    fireEvent.click(button('保存'));
+    fireEvent.click(button('确认'));
     expect(await screen.findByText('保存成功')).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText('12 分钟')).toBeVisible();
@@ -362,17 +393,18 @@ describe('SettingsPage', () => {
 
   it('rejects invalid custom timing and accepts both contract endpoints', async () => {
     const fetch = await openSettings(undefined, { more: true });
+    fireEvent.click(button('自定义'));
     for (const minutes of ['', '0', '61', '1.5']) {
       fireEvent.change(customMinutes(), { target: { value: minutes } });
-      fireEvent.click(button('保存'));
+      fireEvent.click(button('确认'));
       expect(screen.getByRole('alert')).toHaveTextContent('1–60 之间的整数');
     }
     expectPatches(fetch);
     for (const minutes of ['1', '60']) {
+      fireEvent.click(button('自定义'));
       fireEvent.change(customMinutes(), { target: { value: minutes } });
-      fireEvent.click(button('保存'));
+      fireEvent.click(button('确认'));
       expect(await screen.findByText(`${minutes} 分钟`)).toBeVisible();
-      expect(customMinutes()).toHaveValue(minutes);
     }
     expectPatches(fetch, { settings: { autoPopupAfterSeconds: 60 } }, { settings: { autoPopupAfterSeconds: 3600 } });
   });
@@ -380,6 +412,8 @@ describe('SettingsPage', () => {
   it('shows an older value that is not whole minutes in seconds and leaves the minute field empty', async () => {
     await openSettings({ ...defaultSettings, settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 20 } }, { more: true });
     expect(screen.getByText('20 秒')).toBeVisible();
+    expect(button('自定义')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(button('自定义'));
     expect(customMinutes()).toHaveValue('');
     for (const name of ['不提醒', '5 分钟', '10 分钟', '20 分钟']) expect(button(name)).toHaveAttribute('aria-pressed', 'false');
   });
@@ -389,7 +423,6 @@ describe('SettingsPage', () => {
       { more: true });
     const lower = button('减少每组菜品上限');
     const higher = button('增加每组菜品上限');
-    expect(screen.getByText('调低上限不影响已添加的菜品')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 19;
     fireEvent.click(limit === 1 ? higher : lower);
@@ -402,7 +435,6 @@ describe('SettingsPage', () => {
       { more: true });
     const lower = button('减少分组数量上限');
     const higher = button('增加分组数量上限');
-    expect(screen.getByText('调低上限不影响已有分组')).toBeVisible();
     expect(limit === 1 ? lower : higher).toBeDisabled();
     const next = limit === 1 ? 2 : 9;
     fireEvent.click(limit === 1 ? higher : lower);
@@ -492,12 +524,12 @@ describe('SettingsPage', () => {
 
     fireEvent.click(moreToggle());
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好分布', '口味偏好调节', '“帮我选”提醒时间', '每组菜品上限', '分组数量上限']);
+      .toEqual(['口味偏好分布', '口味偏好调节', '“帮我选”提醒时间', '推荐菜品数量', '候选每组菜品上限', '分组数量上限']);
     expect(toggle('显示“随机选一组”按钮')).toBeVisible();
     expect(screen.queryByText(/候选保留|规则暂未配置|清空/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /清空/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('textbox')).toHaveLength(2);
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.queryByText(/优惠券|下单|支付|演示工具|重置演示|模拟进入/)).not.toBeInTheDocument();
   });
 

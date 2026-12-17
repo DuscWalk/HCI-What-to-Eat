@@ -52,19 +52,20 @@ test('home searches names, categories and dish names and returns database prices
   await expect(db.prisma.dishListing.update({ where: { id: offer.id }, data: { salesCount: -1 } })).rejects.toThrow();
   expect((await app.inject({ url: '/api/v1/discovery?sort=BOGUS' })).statusCode).toBe(400);
 });
-async function recommend(conditions = {}, offset = 0) {
+async function recommend(conditions = {}, offset = 0, pageSize?: number) {
   const response = await app.inject({ method: 'POST', url: '/api/v1/recommendations/dishes',
-    headers: { ...headers, cookie }, payload: JSON.stringify({ conditions, offset }) });
+    headers: { ...headers, cookie }, payload: JSON.stringify({ conditions, offset, pageSize }) });
   expect(response.statusCode).toBe(200);
   return response.json().data;
 }
-test('dish recommendation pages cover all matches once in descending quality order', async () => {
+test.each([undefined, 5])('dish recommendation pages (requested size %s) cover all matches once in descending quality order', async (requestedSize) => {
   const seen = new Set<string>();
+  const pageSize = requestedSize ?? 3;
   let previous = Infinity;
-  for (let offset = 0; offset < dishCount; offset += 3) {
-    const page = await recommend({}, offset);
-    expect(page).toMatchObject({ total: dishCount, offset, pageSize: 3 });
-    expect(page.items).toHaveLength(Math.min(page.pageSize, dishCount - offset));
+  for (let offset = 0; offset < dishCount; offset += pageSize) {
+    const page = await recommend({}, offset, requestedSize);
+    expect(page).toMatchObject({ total: dishCount, offset, pageSize });
+    expect(page.items).toHaveLength(Math.min(pageSize, dishCount - offset));
     for (const item of page.items) {
       expect(seen.has(item.dish.id)).toBe(false); seen.add(item.dish.id);
       expect(item.qualityScore).toBeLessThanOrEqual(previous); previous = item.qualityScore;

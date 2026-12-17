@@ -12,6 +12,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent,
 import {
   fetchMySettings,
   GROUP_LIMIT_MAX,
+  RECOMMENDATION_COUNT_MAX,
   patchMySettings,
   type SettingsDTO,
   type SettingsPatchInput,
@@ -325,13 +326,12 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
 }) {
   const { settings } = data;
   const [open, setOpen] = useState(false);
+  const [editingCustom, setEditingCustom] = useState(false);
   const [secondsDraft, setSecondsDraft] = useState<string | null>(null);
   const [secondsError, setSecondsError] = useTransientError();
   const headingId = useId();
   const bodyId = useId();
-  const secondsId = useId();
-  const secondsRangeId = `${secondsId}-range`;
-  const secondsErrorId = `${secondsId}-error`;
+  const secondsErrorId = useId();
   const popupSeconds = settings.autoPopupAfterSeconds;
   const isPreset = popupOptions.includes(popupSeconds);
   // 接口存秒数；按分钟填。早先存下的不足整分钟的值（如 20 秒）只在标题旁按秒显示。
@@ -340,7 +340,10 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
   async function changePopup(value: number | null) {
     setSecondsError('');
     const saved = value === popupSeconds || await save({ settings: { autoPopupAfterSeconds: value } });
-    if (saved) setSecondsDraft(null);
+    if (saved) {
+      setSecondsDraft(null);
+      setEditingCustom(false);
+    }
     return saved;
   }
 
@@ -383,31 +386,32 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
                 </span>
               )}
             </div>
-            <SegmentedControl<number | null>
-              label="气泡提醒时机"
-              value={popupSeconds}
+            <SegmentedControl<number | null | 'custom'>
+              label="“帮我选”提醒时间"
+              value={editingCustom || !isPreset ? 'custom' : popupSeconds}
               options={[
                 { value: null, label: '不提醒' },
                 { value: 300, label: '5 分钟' },
                 { value: 600, label: '10 分钟' },
                 { value: 1200, label: '20 分钟' },
+                { value: 'custom', label: '自定义' },
               ]}
-              onChange={changePopup}
+              onChange={(value) => {
+                if (value === 'custom') setEditingCustom(true);
+                else void changePopup(value);
+              }}
             />
-            <div className="field-group">
-              <div className="field-label-row">
-                <label htmlFor={secondsId}>自定义时长</label>
-                <span className="field-range" id={secondsRangeId}>1–60 分钟</span>
-              </div>
-              <form className="field-pill" onSubmit={submitCustomSeconds}>
+            {editingCustom && <>
+              <form className="field-pill duration-field" onSubmit={submitCustomSeconds}>
                 <input
-                  id={secondsId}
+                  aria-label="自定义时长"
                   inputMode="numeric"
                   autoComplete="off"
-                  placeholder="例如 15"
+                  autoFocus
+                  placeholder="1–60"
                   value={secondsDraft ?? customMinutes}
                   aria-invalid={Boolean(secondsError)}
-                  aria-describedby={secondsError ? secondsErrorId : secondsRangeId}
+                  aria-describedby={secondsError ? secondsErrorId : undefined}
                   onChange={(event) => {
                     dismiss();
                     setSecondsDraft(event.target.value);
@@ -415,7 +419,7 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
                   }}
                 />
                 <span className="field-suffix" aria-hidden="true">分钟</span>
-                <button className="field-action field-action--solid" type="submit">保存</button>
+                <button className="field-action field-action--solid" type="submit">确认</button>
               </form>
               {secondsError && (
                 <p className="field-error" id={secondsErrorId} role="alert">
@@ -423,15 +427,25 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
                   {secondsError}
                 </p>
               )}
+            </>}
+          </div>
+
+          <div className="control-block">
+            <div className="setting-row">
+              <h3 className="setting-title setting-copy">推荐菜品数量</h3>
+              <Stepper
+                label="推荐菜品数量"
+                value={settings.recommendationCount}
+                min={1}
+                max={RECOMMENDATION_COUNT_MAX}
+                onChange={(recommendationCount) => { void save({ settings: { recommendationCount } }); }}
+              />
             </div>
           </div>
 
           <div className="control-block">
             <div className="setting-row">
-              <div className="setting-copy">
-                <h3 className="setting-title">每组菜品上限</h3>
-                <p className="setting-desc">调低上限不影响已添加的菜品</p>
-              </div>
+              <h3 className="setting-title setting-copy">候选每组菜品上限</h3>
               <Stepper
                 label="每组菜品上限"
                 value={settings.candidateLimit}
@@ -444,10 +458,7 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
 
           <div className="control-block">
             <div className="setting-row">
-              <div className="setting-copy">
-                <h3 className="setting-title">分组数量上限</h3>
-                <p className="setting-desc">调低上限不影响已有分组</p>
-              </div>
+              <h3 className="setting-title setting-copy">分组数量上限</h3>
               <Stepper
                 label="分组数量上限"
                 value={settings.groupLimit}
@@ -528,7 +539,7 @@ function SettingsPanel({
   );
 }
 
-export function SettingsPage({ onOpenRecords }: { onOpenRecords?: () => void } = {}) {
+export function SettingsPage({ onOpenRecords, accountMenu }: { onOpenRecords?: () => void; accountMenu?: React.ReactNode } = {}) {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const { toast, notify, dismiss: dismissToast } = useToast();
@@ -544,8 +555,8 @@ export function SettingsPage({ onOpenRecords }: { onOpenRecords?: () => void } =
 
   return (
     <>
-      <div className="page-content">
-        <PageHeader title="个性化"  />
+      <div className="page-content settings-page">
+        <PageHeader title="个性化" actions={accountMenu} />
 
         {screen.kind === 'loading' && (
           <div className="state-panel" role="status">正在加载设置…</div>
