@@ -10,7 +10,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import {
   fetchMySettings,
   GROUP_LIMIT_MAX,
@@ -21,6 +21,7 @@ import {
 import { requestMessage } from '../requestMessage';
 import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
+import { useTransientError } from '../components/useTransientError';
 import { TagInput } from '../components/TagInput';
 import { TasteDonut } from '../components/TasteDonut';
 import { Toast, useToast, type ToastTone } from '../components/Toast';
@@ -51,6 +52,19 @@ const DEFAULT_DETENT = 3;
 const KEY_STEP = 5;
 const keySteps: Record<string, number> = { ArrowRight: KEY_STEP, ArrowUp: KEY_STEP, ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP };
 
+type TasteDrag = {
+  id: number; x: number; y: number; weight: number; width: number;
+  intent: 'pending' | 'adjust' | 'scroll';
+};
+
+// 先识别意图，再锁定方向；横向起步后即使手指偏出滑条也能继续调节。
+function trackDrag(drag: TasteDrag, x: number, y: number) {
+  if (drag.intent !== 'pending') return;
+  const dx = Math.abs(x - drag.x), dy = Math.abs(y - drag.y);
+  if (dx >= 4 && dx >= dy * .6) drag.intent = 'adjust';
+  else if (dy >= 9) drag.intent = 'scroll';
+}
+
 /** Presets at the default need no entry; custom tastes keep theirs so they stay listed. */
 function normalizeWeights(weights: Weights): Weights {
   return Object.fromEntries(Object.entries(weights)
@@ -70,11 +84,27 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   const timer = useRef<number | undefined>(undefined);
   const sliders = useRef(new Map<string, HTMLInputElement>());
   const dragging = useRef<string | null>(null);
+  const touch = useRef<TasteDrag | null>(null);
+  const list = useRef<HTMLUListElement>(null);
   const distributionHeading = useId();
   const adjustHeading = useId();
   const view = draft ?? preferences.tasteWeights;
   const tastes = [...tastePresets, ...Object.keys(view).filter((tag) => !tastePresets.includes(tag))];
   const weightOf = (tag: string) => view[tag] ?? DEFAULT_WEIGHT;
+
+  useEffect(() => {
+    const node = list.current!;
+    // React 的 touchmove 是被动监听，只有明确在调节时才阻止浏览器接管斜划。
+    function lockDirection(event: TouchEvent) {
+      const drag = touch.current;
+      if (!drag || event.touches.length !== 1) return;
+      const finger = event.touches[0];
+      trackDrag(drag, finger.clientX, finger.clientY);
+      if (drag.intent === 'adjust' && event.cancelable) event.preventDefault();
+    }
+    node.addEventListener('touchmove', lockDirection, { passive: false });
+    return () => node.removeEventListener('touchmove', lockDirection);
+  }, []);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -104,16 +134,59 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   }, [busy, returnFocus]);
 
   function change(tag: string, value: number) {
-    const weight = dragging.current === tag && Math.abs(value - DEFAULT_WEIGHT) <= DEFAULT_DETENT
+    // 从默认值起步时不吸附，避免短划被中点吃掉。
+    const drag = touch.current;
+    const snap = !drag || drag.intent === 'pending' || Math.abs(drag.weight - DEFAULT_WEIGHT) > DEFAULT_DETENT;
+    const weight = snap && dragging.current === tag && Math.abs(value - DEFAULT_WEIGHT) <= DEFAULT_DETENT
       ? DEFAULT_WEIGHT : Math.min(100, Math.max(0, value));
     setDraft({ ...view, [tag]: weight });
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
+    if (!dragging.current) timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
   }
 
   function commitNow() {
     window.clearTimeout(timer.current);
     setCommitRequested(true);
+  }
+
+  function startDrag(event: PointerEvent<HTMLInputElement>, tag: string, weight: number) {
+    if (event.isPrimary === false || event.button > 0 || event.currentTarget.matches(':disabled')) return;
+    window.clearTimeout(timer.current);
+    dragging.current = tag;
+    if (event.pointerType !== 'touch') return;
+    const width = event.currentTarget.getBoundingClientRect().width;
+    if (!width) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY, weight, width, intent: 'pending' };
+  }
+
+  function moveDrag(event: PointerEvent<HTMLInputElement>, tag: string) {
+    const drag = touch.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    trackDrag(drag, event.clientX, event.clientY);
+    if (drag.intent === 'adjust') {
+      // 整行任意位置都可起划，按位移而非手指落点调整，避免按下时跳值。
+      change(tag, drag.weight + Math.round((event.clientX - drag.x) * 100 / drag.width));
+    }
+  }
+
+  function endDrag(event: PointerEvent<HTMLInputElement>, tag: string) {
+    const drag = touch.current;
+    if (drag) {
+      if (event.pointerId !== drag.id) return;
+      if (event.type === 'pointerup') {
+        moveDrag(event, tag);
+        if (drag.intent === 'pending') {
+          const left = event.currentTarget.getBoundingClientRect().left;
+          change(tag, Math.round((drag.x - left) * 100 / drag.width));
+        }
+      } else if (drag.intent === 'adjust') {
+        setDraft(previous => previous && { ...previous, [tag]: drag.weight });
+      }
+      touch.current = null;
+    }
+    dragging.current = null;
+    commitNow();
   }
 
   function removeCustom(tag: string) {
@@ -126,7 +199,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
       {!consents.taste && (
         <div className="consent-hint">
           <Lock size={14} aria-hidden="true" />
-          <p>推荐暂不使用你的口味偏好</p>
+          <p>口味偏好暂未用于推荐</p>
           <button
             className="button button-ghost button-small"
             type="button"
@@ -152,7 +225,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
         <div className="pref-head">
           <h3 id={adjustHeading}>口味偏好调节</h3>
         </div>
-        <ul className="taste-sliders">
+        <ul ref={list} className="taste-sliders">
           {tastes.map((tag) => {
             const weight = weightOf(tag);
             const label = strengthLabel(weight);
@@ -179,7 +252,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
                   value={weight}
                   aria-label={`${tag}的推荐强度`}
                   aria-valuetext={`${label}，${weight}`}
-                  onChange={(event) => change(tag, Number(event.target.value))}
+                  onChange={(event) => { if (!touch.current) change(tag, Number(event.target.value)); }}
                   onKeyDown={(event) => {
                     // One step of 1 is too fine for the keyboard; arrows move by 5, Home/End stay native.
                     const step = keySteps[event.key];
@@ -187,10 +260,11 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
                     event.preventDefault();
                     change(tag, weight + step);
                   }}
-                  onPointerDown={() => { dragging.current = tag; }}
-                  onPointerUp={() => { dragging.current = null; commitNow(); }}
-                  onPointerCancel={() => { dragging.current = null; commitNow(); }}
-                  onBlur={() => { if (draft) commitNow(); }}
+                  onPointerDown={event => startDrag(event, tag, weight)}
+                  onPointerMove={event => moveDrag(event, tag)}
+                  onPointerUp={event => endDrag(event, tag)}
+                  onPointerCancel={event => endDrag(event, tag)}
+                  onBlur={() => { if (draft && !dragging.current) commitNow(); }}
                 />
                 {custom && (
                   <button
@@ -208,10 +282,10 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
         </ul>
         <TagInput
           label="添加口味"
-          placeholder="调节更多口味，例如 麻辣"
+          placeholder="输入口味，例如：麻辣"
           isTaken={(tag) => tastes.includes(tag)}
           fullMessage={Object.keys(normalizeWeights(preferences.tasteWeights)).length >= MAX_TAGS
-            ? `最多调节 ${MAX_TAGS} 个口味，请先把一个调回默认或移除。` : null}
+            ? `最多可设置 ${MAX_TAGS} 种口味，请先移除一种或恢复默认值。` : null}
           onAdd={(tag) => save({ preferences: { tasteWeights: { ...preferences.tasteWeights, [tag]: NEW_TASTE_WEIGHT } } })}
         />
       </div>
@@ -227,18 +301,18 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
       <div className="toggle-list">
         <SettingToggle
           title="口味偏好"
-          description={consents.taste ? '推荐按上面的口味偏好排序' : '不参与推荐'}
+          description={consents.taste ? '优先推荐符合口味偏好的菜品' : '暂未用于推荐'}
           checked={consents.taste}
           icon={<Utensils size={16} />}
           onChange={(taste) => { void save({ consents: { taste } }); }}
         />
         <SettingToggle
           title="历史记录"
-          description={consents.history ? '常点店铺优先推荐' : '不参与推荐'}
+          description={consents.history ? '常点店铺优先推荐' : '暂未用于推荐'}
           checked={consents.history}
           icon={<History size={16} />}
           extra={onOpenRecords && (
-            <button className="text-link" type="button" onClick={onOpenRecords}>去记录页修正</button>
+            <button className="text-link" type="button" onClick={onOpenRecords}>管理历史记录</button>
           )}
           onChange={(history) => { void save({ consents: { history } }); }}
         />
@@ -252,17 +326,22 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
       </div>
       <p className="privacy-note">
         <Info size={15} aria-hidden="true" />
-        <span>关闭不会删除数据</span>
+        <span>关闭授权后，已有数据仍将保留</span>
       </p>
     </SettingsCard>
   );
 }
 
-function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
+function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
+  data: SettingsDTO;
+  save: Save;
+  onDurationSaved: () => void;
+  dismiss: () => void;
+}) {
   const { settings } = data;
   const [open, setOpen] = useState(false);
   const [secondsDraft, setSecondsDraft] = useState<string | null>(null);
-  const [secondsError, setSecondsError] = useState('');
+  const [secondsError, setSecondsError] = useTransientError();
   const headingId = useId();
   const bodyId = useId();
   const secondsId = useId();
@@ -273,21 +352,23 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
   // 接口存秒数；按分钟填。早先存下的不足整分钟的值（如 20 秒）只在标题旁按秒显示。
   const customMinutes = popupSeconds !== null && !isPreset && popupSeconds % 60 === 0 ? String(popupSeconds / 60) : '';
 
-  function changePopup(value: number | null) {
+  async function changePopup(value: number | null) {
     setSecondsError('');
-    setSecondsDraft(null);
-    if (value !== popupSeconds) void save({ settings: { autoPopupAfterSeconds: value } });
+    const saved = value === popupSeconds || await save({ settings: { autoPopupAfterSeconds: value } });
+    if (saved) setSecondsDraft(null);
+    return saved;
   }
 
-  function submitCustomSeconds(event: FormEvent<HTMLFormElement>) {
+  async function submitCustomSeconds(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const draft = (secondsDraft ?? customMinutes).trim();
     const value = Number(draft);
     if (!/^\d+$/.test(draft) || value < 1 || value > 60) {
-      setSecondsError('请输入 1 到 60 之间的整数。');
+      dismiss();
+      setSecondsError('请输入 1–60 之间的整数');
       return;
     }
-    changePopup(value * 60);
+    if (await changePopup(value * 60)) onDurationSaved();
   }
 
   return (
@@ -310,7 +391,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
         <div className="card-body more-body" id={bodyId}>
           <div className="control-block">
             <div className="control-title">
-              <h3>首页“帮我选”气泡提醒</h3>
+              <h3>“帮我选”提醒时间</h3>
               {popupSeconds !== null && !isPreset && (
                 <span className="control-value">
                   {popupSeconds % 60 === 0 ? `${popupSeconds / 60} 分钟` : `${popupSeconds} 秒`}
@@ -343,6 +424,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
                   aria-invalid={Boolean(secondsError)}
                   aria-describedby={secondsError ? secondsErrorId : secondsRangeId}
                   onChange={(event) => {
+                    dismiss();
                     setSecondsDraft(event.target.value);
                     setSecondsError('');
                   }}
@@ -362,11 +444,11 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
           <div className="control-block">
             <div className="setting-row">
               <div className="setting-copy">
-                <h3 className="setting-title">每组候选上限</h3>
-                <p className="setting-desc">降低上限不会删除已有候选</p>
+                <h3 className="setting-title">每组菜品上限</h3>
+                <p className="setting-desc">调低上限不影响已添加的菜品</p>
               </div>
               <Stepper
-                label="每组候选上限"
+                label="每组菜品上限"
                 value={settings.candidateLimit}
                 min={1}
                 max={20}
@@ -378,11 +460,11 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
           <div className="control-block">
             <div className="setting-row">
               <div className="setting-copy">
-                <h3 className="setting-title">分组上限</h3>
-                <p className="setting-desc">降低上限不会删除已有分组</p>
+                <h3 className="setting-title">分组数量上限</h3>
+                <p className="setting-desc">调低上限不影响已有分组</p>
               </div>
               <Stepper
-                label="分组上限"
+                label="分组数量上限"
                 value={settings.groupLimit}
                 min={1}
                 max={GROUP_LIMIT_MAX}
@@ -393,7 +475,7 @@ function MoreSettingsCard({ data, save }: { data: SettingsDTO; save: Save }) {
 
           <div className="control-block">
             <SettingToggle
-              title="显示随机挑选按钮"
+              title="显示“随机选一组”按钮"
               checked={settings.showRandom}
               onChange={(showRandom) => { void save({ settings: { showRandom } }); }}
             />
@@ -421,7 +503,7 @@ function SettingsPanel({
   const writing = useRef(false);
   const [busy, setBusy] = useState(false);
 
-  // 保存成功不提示：控件本身就显示了新值；只在失败时提示。
+  // 自动保存只提示失败；显式提交由对应表单提示成功。
   async function runAction(failure: string, action: () => Promise<void>) {
     // One write at a time: a late response can never overwrite newer state.
     if (writing.current) return false;
@@ -451,7 +533,12 @@ function SettingsPanel({
     <fieldset className="settings-form" aria-label="个性化设置" disabled={busy}>
       <TasteCard data={data} save={save} busy={busy} />
       <ConsentCard data={data} save={save} onOpenRecords={onOpenRecords} />
-      <MoreSettingsCard data={data} save={save} />
+      <MoreSettingsCard
+        data={data}
+        save={save}
+        onDurationSaved={() => notify('success', '保存成功')}
+        dismiss={dismiss}
+      />
     </fieldset>
   );
 }

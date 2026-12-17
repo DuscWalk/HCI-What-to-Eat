@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Dices, Soup, X } from 'lucide-react';
+import { Dices, GripHorizontal, Soup, X } from 'lucide-react';
 import {
   CANDIDATE_GROUP_NAME_MAX, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
-  deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, newRequestId, platformLabels, removeCandidate, renameCandidateGroup, setCandidateQuantity,
+  deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, newRequestId, platformLabels, removeCandidate, renameCandidateGroup, reorderCandidateGroups, setCandidateQuantity,
   type Candidate, type CandidateDish, type CandidateGroup, type CandidatePage, type PlatformCode,
 } from '../api/candidates';
 import { fetchMySettings, type SettingsDTO } from '../api/profile';
+import { Toast, useToast } from '../components/Toast';
+import { useTransientError } from '../components/useTransientError';
 import { requestMessage } from '../requestMessage';
 import './candidates.css';
 import { PageHeader } from '../components/PageHeader';
@@ -41,6 +43,18 @@ export function CandidateDialog({ title, children, onClose }: { title: string; c
   }}><header className="app-dialog-heading"><h2>{title}</h2><button className="app-dialog-close" aria-label="关闭" onClick={onClose}><X size={20} /></button></header>{children}</div></div>;
 }
 
+export function GroupActionDialog({ action, name, busy, error, onCancel, onConfirm }: {
+  action: 'clear' | 'delete'; name: string; busy: boolean; error?: string; onCancel: () => void; onConfirm: () => void;
+}) {
+  const label = action === 'clear' ? '清空' : '删除';
+  return <CandidateDialog title={`${label}「${name}」？`} onClose={() => { if (!busy) onCancel(); }}>
+    <p>{action === 'clear' ? '移除本组全部菜品；分组将保留。' : '将删除本分组及组内全部候选菜品。'}</p>
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <div className="app-dialog-actions"><button className="button button-ghost" disabled={busy} onClick={onCancel}>取消</button>
+      <button className="b-danger button button-danger" disabled={busy} onClick={onConfirm}>确认{label}</button></div>
+  </CandidateDialog>;
+}
+
 const itemKey = (item: { groupId: string; dishId: string }) => `${item.groupId}|${item.dishId}`;
 const platformOptions = [{ value: 'ALL', label: '不限' }, { value: 'MEITUAN', label: '美团' }, { value: 'ELEME', label: '饿了么' }] as const;
 const sortOptions = [{ value: 'ETA', label: '送达时间' }, { value: 'PRICE', label: '价格' }] as const;
@@ -67,7 +81,9 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   const [manage, setManage] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [error, setError] = useState('');
+  const { toast, notify, dismiss } = useToast();
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useTransientError();
   const [reload, setReload] = useState(0);
   const [nameDraft, setNameDraft] = useState('');
   const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null);
@@ -101,19 +117,20 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   }
   useEffect(() => {
     let ignore = false;
+    setLoadError('');
     setError('');
     void settleRemovals().then(() => Promise.all([fetchCandidateGroups(), fetchCandidates(), fetchMySettings()])).then(([list, page, config]) => {
       if (!ignore) { apply(list, page); setSettings(config); }
-    }).catch(e => { if (!ignore) setError(requestMessage(e)); });
+    }).catch(e => { if (!ignore) setLoadError(requestMessage(e)); });
     return () => { ignore = true; };
-  }, [reload]);
+  }, [reload, setError]);
   async function refresh() {
     const [list, page] = await Promise.all([fetchCandidateGroups(), fetchCandidates()]);
     apply(list, page);
   }
   async function action(work: () => Promise<void>) {
     if (lock.current) return;
-    lock.current = true; setBusy(true); setError('');
+    lock.current = true; setBusy(true); setError(''); dismiss();
     try { await settleRemovals(); await work(); } catch (e) { setError(requestMessage(e)); }
     finally { lock.current = false; setBusy(false); }
   }
@@ -153,11 +170,28 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
       selectGroup(group.id);
     });
   }
+  function moveGroup(from: number, to: number) {
+    if (!groups || !groups[from] || !groups[to] || from === to || lock.current) return;
+    const ordered = [...groups];
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved!);
+    setGroups(ordered);
+    void action(async () => {
+      try {
+        const list = await reorderCandidateGroups(ordered.map(group => group.id));
+        setGroups(list.items);
+      } catch (e) {
+        setGroups(groups);
+        throw e;
+      }
+    });
+  }
   function rename() {
     const name = nameDraft.trim();
     if (!current || !name || name === current.name) return;
     void action(async () => {
       const updated = await renameCandidateGroup(current.id, name);
+      notify('success', '保存成功');
       setGroups(previous => previous?.map(row => row.id === updated.id ? updated : row) ?? null);
     });
   }
@@ -172,6 +206,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     });
   }
   const filled = groups?.filter(group => counts.get(group.id)) ?? [];
+  const showRandom = settings?.settings.showRandom && filled.length > 1;
   function randomGroup() {
     const pick = filled[Math.floor(Math.random() * filled.length)];
     if (!pick) return;
@@ -184,17 +219,17 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
         <UndoButton className="button button-ghost b-undo" removal={undoable} disabled={busy} onUndo={undo} />
         <button className="button button-ghost" disabled={busy || !current} onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>
       </>} />
-    {error && !confirming && <div className="b-error" role="alert">{error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
+    {(loadError || (error && !confirming)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
     {groups && current && <>
-      <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup} canCreate={groups.length < groupLimit} disabled={busy} />
+      {manage && groups.length > 1 && <p className="b-group-sort-hint"><GripHorizontal size={16} aria-hidden="true" />长按分组名，拖动排序</p>}
+      <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup}
+        onMove={manage ? moveGroup : undefined} onDelete={manage ? () => setConfirming('delete') : undefined}
+        canCreate={groups.length < groupLimit} disabled={busy} />
       <div className="b-group-panel" role="region" aria-label={`${current.name}的菜`}>
         {manage && <form className="b-group-manage" onSubmit={e => { e.preventDefault(); rename(); }}>
-          <label><span>分组名称</span><input value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} onChange={e => setNameDraft(e.target.value)} /></label>
+          <label><span>分组名称</span><input value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} onChange={e => { dismiss(); setError(''); setNameDraft(e.target.value); }} /></label>
           <button type="submit" className="button button-ghost" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
-          <div className="b-group-manage-actions">
-            <button type="button" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
-            <button type="button" disabled={busy} onClick={() => setConfirming('delete')}>删除本组</button>
-          </div>
+          <button type="button" className="b-group-clear" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
         </form>}
         {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>本组暂无菜品</h2><p>点击菜品旁的“+”即可添加</p><button className="b-primary button button-primary" onClick={onHome}>前往首页</button></div>
           : <>
@@ -202,21 +237,21 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
               <div className="b-filter"><span aria-hidden="true">平台</span><SegmentedControl label="平台" value={platform} options={platformOptions} onChange={setPlatform} /></div>
               <div className="b-filter"><span aria-hidden="true">排序</span><SegmentedControl label="排序" value={sort} options={sortOptions} onChange={setSort} /></div>
             </div>
-            {offers.length ? <ol className="b-offer-list" aria-label="可选的店">{offers.map(offer => {
+            {offers.length ? <ol className="b-offer-list" aria-label="可选店铺">{offers.map(offer => {
               const label = platformLabels[offer.listing.platformCode], done = picked.has(pickKey(offer));
               return <li key={offer.key}><article className={`b-offer${done ? ' b-offer--picked' : ''}`} aria-label={`${offer.shop.name}（${label}）`}>
                 <div className="b-offer-main">
                   <h3><span>{offer.shop.name}</span><span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span>
                     {marks.get(offer.key)?.map(mark => <span key={mark} className="b-mark">{mark}</span>)}</h3>
-                  <p>{offer.etaMinutes == null ? '送达时间未知' : `${offer.etaMinutes}分钟`} · {dishSummary(offer)}</p>
+                  <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`} · {dishSummary(offer)}</p>
                 </div>
                 <div className="b-offer-side">
-                  <strong>{offer.selectable ? yuan(offer.totalCents) : '有菜点不了'}</strong>
-                  <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选' : '选这家'}</button>
+                  <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
+                  <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>
                 </div>
               </article></li>;
-            })}</ol> : <p className="b-muted">{platform === 'ALL' ? '这组的店暂时都点不了' : `${platformLabels[platform as PlatformCode]}上没有这组的店`}</p>}
-            <section className="b-dishes" aria-label="这组的菜">
+            })}</ol> : <p className="b-muted">{platform === 'ALL' ? '本组暂无可选店铺' : `${platformLabels[platform as PlatformCode]}暂无符合条件的店铺`}</p>}
+            <section className="b-dishes" aria-label="本组菜品">
               {shops.map(({ shop, items: shopItems }) => <div className="b-dish-shop" key={shop.id}>
                 <h3>{shop.name}</h3>
                 {shopItems.map(item => <SwipeToDelete key={item.dishId} className="b-swipe" label={`移除${item.dish.name}`} disabled={busy} onDelete={() => remove(item)}>
@@ -233,21 +268,18 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
             </section>
           </>}
       </div>
-      <footer className="b-footer">
-        {settings?.settings.showRandom && filled.length > 1 && <button disabled={busy} onClick={randomGroup}><Dices size={21} />随机选一组</button>}
-        <button onClick={onHome}>返回首页</button>
-      </footer>
+      {(groupItems.length > 0 || showRandom) && <footer className="b-footer">
+        {showRandom && <button disabled={busy} onClick={randomGroup}><Dices size={21} />随机选一组</button>}
+        {groupItems.length > 0 && <button onClick={onHome}>返回首页</button>}
+      </footer>}
     </>}
-    {confirming && current && <CandidateDialog title={confirming === 'clear' ? `清空「${current.name}」？` : `删除「${current.name}」？`} onClose={() => { if (!busy) setConfirming(null); }}>
-      <p>{confirming === 'clear' ? '这组里的菜会全部移出，分组保留。' : '这组和组里的菜会一起删掉。'}</p>
-      {error && <p className="field-error" role="alert">{error}</p>}
-      <div className="app-dialog-actions"><button className="button button-ghost" disabled={busy} onClick={() => setConfirming(null)}>取消</button>
-        <button className="b-danger button button-danger" disabled={busy} onClick={() => void action(async () => {
-          if (confirming === 'clear') await clearCandidateGroup(current.id);
-          else { await deleteCandidateGroup(current.id); setManage(false); }
-          forgetGroupRemovals(current.id);
-          await refresh(); setConfirming(null);
-        })}>{confirming === 'clear' ? '确认清空' : '确认删除'}</button></div>
-    </CandidateDialog>}
+    {confirming && current && <GroupActionDialog action={confirming} name={current.name} busy={busy} error={error}
+      onCancel={() => setConfirming(null)} onConfirm={() => void action(async () => {
+        if (confirming === 'clear') await clearCandidateGroup(current.id);
+        else await deleteCandidateGroup(current.id);
+        forgetGroupRemovals(current.id);
+        await refresh(); setConfirming(null);
+      })} />}
+    <Toast toast={toast} onDismiss={dismiss} />
   </section>;
 }

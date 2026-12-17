@@ -103,6 +103,25 @@ export class CandidatesService {
       return this.groupDto(await tx.candidateGroup.create({ data: { userId, name, position, createdAt: now, updatedAt: now }, include: { shops: true } }));
     });
   }
+  async reorderGroups(userId: string, groupIds: string[]): Promise<{ items: CandidateGroupDTO[] }> {
+    return this.write(userId, async (tx, now) => {
+      const rows = await this.groups(tx, userId, now);
+      const positions = new Map(groupIds.map((id, index) => [id, index]));
+      // 必须恰好覆盖当前用户的全部分组，避免覆盖另一端的新增或删除。
+      if (positions.size !== rows.length || rows.some(row => !positions.has(row.id))) {
+        throw new AppError('CANDIDATE_STATE_CONFLICT');
+      }
+      const items: CandidateGroupDTO[] = [];
+      for (const row of rows) {
+        const position = positions.get(row.id)!;
+        if (position !== row.position) {
+          await tx.candidateGroup.update({ where: { id: row.id }, data: { position, updatedAt: now } });
+        }
+        items[position] = this.groupDto(position === row.position ? row : { ...row, position, updatedAt: now });
+      }
+      return { items };
+    });
+  }
   async renameGroup(userId: string, groupId: string, name: string): Promise<CandidateGroupDTO> {
     return this.write(userId, async (tx, now) => {
       const group = await this.group(tx, userId, groupId, now);

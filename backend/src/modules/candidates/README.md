@@ -2,7 +2,7 @@
 
 本模块只负责菜品候选的查询、增删、上限、原子替换、清空、过期归一、平台选择与随机建议。
 
-2026-12-16 起候选按分组存放：`/candidate-groups` 管分组的增删改名和组内每家店的下单平台，单菜接口可带 `?groupId=`（不带则落在用户第一个分组），份数与上限都按组计算；整组选定见 selections 的 `POST /selections/batch`。字段与错误码见 [接口契约](../../../../docs/正式材料/接口契约.md) 2026-12-16 说明。店铺确认位于同级 [selections](../selections/README.md)，两个模块均归 B。HTTP 路径与 v2 契约保持一致。
+2026-12-16 起候选按分组存放：`/candidate-groups` 管分组的增删、改名、排序和组内每家店的下单平台，单菜接口可带 `?groupId=`（不带则落在用户第一个分组），份数与上限都按组计算；整组选定见 selections 的 `POST /selections/batch`。字段与错误码见 [接口契约](../../../../docs/正式材料/接口契约.md) 2026-12-16 说明。店铺确认位于同级 [selections](../selections/README.md)，两个模块均归 B。HTTP 路径与 v2 契约保持一致。
 
 ## 目录与出口
 

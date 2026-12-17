@@ -44,7 +44,7 @@ export function HelpLauncher({ button, open, hint, setHint, onOpen }: {
   return <div className={`help-anchor${open ? ' help-anchor--hidden' : ''}`}>
     {showHint && <div className="help-hint" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
-      <button type="button" aria-controls="recommend-drawer" onClick={() => expand()}>已经逛很久啦！点我试试</button>
+      <button type="button" aria-controls="recommend-drawer" onClick={() => expand()}>还没想好吃什么？点我试试！</button>
       <button type="button" aria-label="关闭提醒" onClick={() => { setHint(false); button.current?.focus({ preventScroll: true }); }}><X size={15} /></button>
     </div>}
     <button ref={button} type="button" className="help-fab"

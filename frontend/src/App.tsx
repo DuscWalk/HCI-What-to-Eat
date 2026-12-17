@@ -58,7 +58,7 @@ function ConnectedApp() {
             <div className="page-content">
               <div className="state-card" data-tone="error">
                 <span className="state-icon" aria-hidden="true"><WifiOff size={22} /></span>
-                <h1>连不上服务</h1>
+                <h1>服务连接失败</h1>
                 <p role="alert">{session.message}</p>
                 <button className="button button-primary" type="button" onClick={() => {
                   setSession({ kind: 'loading' });
