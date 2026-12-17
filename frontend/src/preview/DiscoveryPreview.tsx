@@ -44,13 +44,12 @@ function Price({ value }: { value: number | null }) {
   return <span className={value === null ? 'price-unknown' : undefined}>{value === null ? '金额未知' : <>¥<b>{money(value)}</b></>}</span>;
 }
 
-function previewDishes(shop: PreviewShop, query: string) {
-  if (shop.dishes.length <= 3 && !shop.matchedDishIds?.length) return shop.dishes;
-  const term = query.trim();
-  const matched = new Set(shop.matchedDishIds);
+function previewDishes(shop: PreviewShop, query: string, categorySelected: boolean) {
+  if (!categorySelected && !query.trim() && shop.dishes.length <= 3 && !shop.matchedDishIds?.length) return shop.dishes;
+  const matchOrder = new Map(shop.matchedDishIds?.map((id, index) => [id, index]));
+  const priority = (id: string) => matchOrder.get(id) ?? matchOrder.size;
   return [...shop.dishes].sort((a, b) =>
-    Number(matched.has(b.id)) - Number(matched.has(a.id))
-    || Number(b.name.includes(term)) - Number(a.name.includes(term))
+    priority(a.id) - priority(b.id)
     || (b.sales ?? 0) - (a.sales ?? 0)
   ).slice(0, 3);
 }
@@ -557,7 +556,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
               </div>
             </button>
           </div>
-          <div className="merchant-dishes">{previewDishes(shop, query).map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
+          <div className="merchant-dishes">{previewDishes(shop, query, category !== '全部美食').map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><FoodImage src={dish.image} name={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
         </article>)}</div>
         {homeData.status === 'loading' && <div className="discovery-empty" role="status">正在加载商家…</div>}
         {homeData.status === 'error' && <div className="discovery-empty"><h3>商家暂时加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重试加载</button></div>}

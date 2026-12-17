@@ -214,13 +214,32 @@ it('prioritizes a server-matched dish on the home card even when its name uses a
   expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(4);
 });
 
-it('previews the category match first and fills the remaining slots by sales', async () => {
+it('uses the server search order for matched dishes and fills card slots by sales', async () => {
+  const [popular, side] = shops[0].dishes;
+  const exact = { ...popular, id: 'duck-blood-soup', name: '鸭血粉丝汤', sales: 1 };
+  const spicy = { ...popular, id: 'spicy-duck-blood-soup', name: '麻辣鸭血粉丝汤', sales: 500 };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce(shops).mockResolvedValueOnce([
+    { ...shops[0], dishes: [spicy, side, popular, exact], matchedDishIds: [exact.id, spicy.id] },
+  ]);
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: exact.name } });
+  const match = await screen.findByRole('button', { name: `查看${exact.name}` });
+  expect(screen.getAllByRole('button', { name: /^查看/ })).toEqual([
+    match,
+    screen.getByRole('button', { name: `查看${spicy.name}` }),
+    screen.getByRole('button', { name: `查看${popular.name}` }),
+  ]);
+});
+
+it('previews category matches first and fills open slots by sales without repeating dishes', async () => {
   const restaurant = shops[0];
   const popular = { ...restaurant.dishes[0], name: '宫保鸡丁' };
   const side = { ...restaurant.dishes[1], name: '清炒时蔬' };
   const riceBowl = { ...restaurant.dishes[2], sales: 1 };
+  const tea = { ...side, id: 'tea', name: '红茶', sales: 12 };
   vi.mocked(fetchDiscovery).mockResolvedValueOnce(shops).mockResolvedValueOnce([
-    { ...restaurant, dishes: [side, popular, riceBowl], matchedDishIds: [riceBowl.id] },
+    { ...restaurant, dishes: [tea, side, popular, riceBowl], matchedDishIds: [riceBowl.id] },
   ]);
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });
@@ -233,7 +252,7 @@ it('previews the category match first and fills the remaining slots by sales', a
     screen.getByRole('button', { name: '查看清炒时蔬' }),
   ]);
   fireEvent.click(bowl);
-  expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(3);
+  expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(4);
 });
 
 it('undoes the latest removal from the panel corner and puts the dish back where it was', async () => {

@@ -22,6 +22,8 @@ const synonyms = [
   ['拿铁', 'latte'],
 ];
 
+const genericPrefixes = new Set(['招牌', '特色', '经典', '手工', '现做', '麻辣', '酸辣', '香辣', '微辣', '清汤']);
+
 function normalize(value: string) {
   return value.normalize('NFKC').trim().toLowerCase();
 }
@@ -36,18 +38,61 @@ export function matchesBrowseCategory(category: string, ...fields: (string | nul
   });
 }
 
+function strongCategoryMatch(category: string, field: string | null) {
+  if (normalize(category) === '轻食沙拉' && field !== null) {
+    // 三明治 describes a dish format and is only weak evidence of a light meal.
+    return /轻食|沙拉|色拉|蔬菜碗|能量碗/u.test(normalize(field));
+  }
+  return matchesBrowseCategory(category, field);
+}
+
+export function browseDishCategoryRelevance(category: string, name: string, section: string | null, shopCategory: string | null) {
+  const nameMatches = strongCategoryMatch(category, name);
+  const inheritedLabel = section !== null && shopCategory !== null && normalize(section) === normalize(shopCategory);
+  const namePointsElsewhere = inheritedLabel && !nameMatches
+    && [...browseCategories.keys()].some(other => other !== normalize(category) && strongCategoryMatch(other, name));
+  if (!namePointsElsewhere && strongCategoryMatch(category, section)) return 3;
+  if (nameMatches) return 2;
+  return Number(matchesBrowseCategory(category, name, namePointsElsewhere ? null : section));
+}
+
 export function discoverySearch(query: string) {
   const keyword = normalize(query);
+  if (!keyword) return undefined;
   const terms = new Set([keyword]);
   for (const group of synonyms) {
     const alias = group.find((word) => keyword.includes(word));
     if (alias) for (const word of group) terms.add(keyword.replaceAll(alias, word));
   }
-  const nameTerms = [...terms];
-  return (name: string, category: string | null, tasteTags: string[] = []) => {
-    const fields = [name, category].filter((value) => value !== null).map(normalize);
-    return fields.some((field) => nameTerms.some((term) => field.includes(term)))
+  const aliases = [...terms].filter((term) => term !== keyword);
+  const characters = [...keyword];
+  const prefixes: string[] = [];
+  // Require a substantial leading part of a Chinese search term, such as 鸭血 in 鸭血粉丝汤.
+  if (/^\p{Script=Han}+$/u.test(keyword)) {
+    const minimum = Math.max(2, Math.ceil(characters.length * 0.4));
+    for (let length = minimum; length < characters.length; length++) {
+      const prefix = characters.slice(0, length).join('');
+      if (!genericPrefixes.has(prefix)) prefixes.push(prefix);
+    }
+  }
+
+  const relevance = (name: string, category: string | null, tasteTags: string[] = []) => {
+    const text = normalize(name);
+    if (text === keyword) return 4;
+    if (text.includes(keyword)) return 3;
+    if (aliases.some((alias) => text.includes(alias))) return 2;
+    const label = category === null ? '' : normalize(category);
+    return Number([...terms].some((term) => label.includes(term))
       || tasteTags.some((tag) => terms.has(normalize(tag)))
-      || (browseCategories.has(keyword) && matchesBrowseCategory(keyword, name, category));
+      || (browseCategories.has(keyword) && matchesBrowseCategory(keyword, name, category)));
+  };
+  return {
+    relevance,
+    shopNameTier(name: string) {
+      const text = normalize(name);
+      if (text === keyword) return 3;
+      if (text.includes(keyword)) return 2;
+      return Number(prefixes.some((prefix) => text.includes(prefix)));
+    },
   };
 }

@@ -5,7 +5,7 @@ import { matchesBrowseCategory } from './discovery-match.js';
 import type { DishDTO, ShopDTO } from './catalog.types.js';
 import type { DiscoveryQuery } from './discovery.js';
 
-type DiscoveryShop = { shop: ShopDTO; dishes: DishDTO[] };
+type DiscoveryShop = { shop: ShopDTO; dishes: DishDTO[]; matchedDishIds?: string[] };
 const DRINK_CATEGORIES = ['奶茶咖啡', '甜品饮品'];
 const FOOD_CATEGORIES = ['家常炒菜', '米饭快餐', '粉面饺子', '轻食沙拉', '汉堡披萨', '麻辣烫冒菜', '烧烤炸串', '日韩料理'];
 const DAY_MS = 86_400_000;
@@ -14,17 +14,32 @@ const REPEATED_TASTE_PENALTY = 0.12;
 const TASTE_EXPOSURE_DECAY = 0.75;
 const REFRESH_SCORE_RANGE = 0.045;
 
-function tasteAffinity({ shop, dishes }: DiscoveryShop, tag: string, category?: string): number {
+function tasteAffinity({ shop, dishes, matchedDishIds }: DiscoveryShop, tag: string, category?: string): number {
   if (DRINK_CATEGORIES.includes(shop.category ?? '')) return 0;
   const available = dishes.filter(dish => dish.offers.some(offer => offer.availability === 'AVAILABLE')
     && !DRINK_CATEGORIES.some(drink => matchesBrowseCategory(drink, dish.name, dish.category)));
-  const matches = available.filter(dish => !category || matchesBrowseCategory(category, dish.name, dish.category));
+  const matches = available.filter(dish => !category || (matchedDishIds
+    ? matchedDishIds.includes(dish.id) : matchesBrowseCategory(category, dish.name, dish.category)));
   const menu = matches.length ? matches : available;
   const count = menu.filter(dish => dish.tasteTags?.includes(tag)).length;
   if (count) return 0.35 + 0.65 * count / menu.length;
   // An explicit cuisine label is a weaker signal than actual menu tags.
   if (tag === '香辣' && menu.some(dish => !dish.tasteTags?.length) && /川菜|湘菜/u.test(`${shop.category} ${shop.name}`)) return 0.2;
   return 0;
+}
+
+export const categoryShopTier = { PRIMARY: 3, SECTION: 2, DISH: 1, WEAK: 0 } as const;
+
+export function mixCategoryShops<T extends { categoryTier: number }>(ordered: T[]): T[] {
+  const primary = ordered.filter(item => item.categoryTier === categoryShopTier.PRIMARY);
+  const sections = ordered.filter(item => item.categoryTier === categoryShopTier.SECTION);
+  const mixed: T[] = [];
+  const rounds = Math.max(Math.ceil(primary.length / 2), sections.length);
+  for (let index = 0; index < rounds; index++) {
+    mixed.push(...primary.slice(index * 2, index * 2 + 2), ...sections.slice(index, index + 1));
+  }
+  return mixed.concat(ordered.filter(item => item.categoryTier < categoryShopTier.SECTION)
+    .sort((a, b) => b.categoryTier - a.categoryTier));
 }
 
 export function rankDiscovery<T extends DiscoveryShop>(
