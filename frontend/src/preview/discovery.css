@@ -197,7 +197,6 @@
 }
 .limit-custom input:not(:focus) { opacity: 0; }
 .limit-custom:focus-within span { visibility: hidden; }
-.limit-custom input::placeholder { color: inherit; font-size: 12px; opacity: 1; }
 .condition-options :is(button[aria-pressed="true"], .limit-custom[data-selected="true"]) { background: var(--surface); color: var(--brand-deep); box-shadow: 0 1px 4px #1d1d1f14; font-weight: 600; }
 .recommend-conditions .recommend-submit { width: 100%; min-height: 38px; margin-top: 2px; }
 .recommend-results { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 10px 12px 0; }
