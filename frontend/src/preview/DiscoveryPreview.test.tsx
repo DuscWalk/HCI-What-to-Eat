@@ -462,23 +462,55 @@ it('restarts the countdown and re-reads the setting after leaving the home tab',
   expect(helpDrawer()).toBeNull();
 });
 
-it('closes the recommendation drawer with a left swipe and springs back after a short one', async () => {
+async function openSwipeDrawer() {
   render(<DiscoveryPreview />);
   fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
   const drawer = screen.getByRole('dialog', { name: '帮我选' });
-  // 以每 100ms 一个采样的正常速度横向拖动。
-  const swipe = (dx: number) => {
-    const at = (step: number) => ({ pointerId: 1, pointerType: 'touch', button: 0, clientX: 300 + dx * step / 2, clientY: 200, timeStamp: 1000 + step * 100 });
-    fireEvent.pointerDown(drawer, at(0));
-    fireEvent.pointerMove(drawer, at(1));
-    fireEvent.pointerMove(drawer, at(2));
-    fireEvent.pointerUp(drawer, at(2));
-  };
-  swipe(-40);
-  expect(helpDrawer()).toBeInTheDocument();
-  swipe(-140);
-  expect(helpDrawer()).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '打开帮我选' })).toBeVisible();
+  Object.defineProperties(drawer, { offsetWidth: { value: 343 }, offsetHeight: { value: 758 } });
+  return drawer;
+}
+
+it('dismisses on a short diagonal swipe starting on a control, without waiting for release or activating the control', async () => {
+  const drawer = await openSwipeDrawer();
+  const bag = within(drawer).getByRole('button', { name: /查看候选/ });
+  fireEvent.pointerDown(bag, touch(280, 30));
+  fireEvent.pointerMove(bag, touch(274, 39));
+  fireEvent.pointerMove(bag, touch(270, 43));
+  expect(helpDrawer()).toBeNull();
+  fireEvent.pointerUp(bag, touch(270, 43));
+  expect(fireEvent.touchEnd(bag)).toBe(false);
+  fireEvent.click(bag, { detail: 1 });
+  expect(screen.queryByRole('complementary', { name: '候选购物车' })).toBeNull();
+});
+
+it('accepts a quick left flick starting just outside the drawer but not from the bottom navigation or far across the page', async () => {
+  await openSwipeDrawer();
+  const home = screen.getByRole('main', { name: '美食首页' });
+  for (const point of [touch(300, 800), touch(800, 300)]) {
+    fireEvent.pointerDown(home, point);
+    fireEvent.pointerUp(home, { ...point, clientX: point.clientX - 100 });
+    expect(helpDrawer()).toBeVisible();
+  }
+  fireEvent.pointerDown(home, touch(370, 300));
+  fireEvent.pointerUp(home, touch(348, 295));
+  expect(helpDrawer()).toBeNull();
+});
+
+it('preserves vertical scrolling, tap jitter, cancelled gestures and right swipes, then accepts a slow short left swipe', async () => {
+  const drawer = await openSwipeDrawer();
+  for (const point of [touch(195, 255), touch(196, 200), touch(246, 202)]) {
+    fireEvent.pointerDown(drawer, touch(200, 200));
+    fireEvent.pointerMove(drawer, point);
+    fireEvent.pointerUp(drawer, point);
+    expect(helpDrawer()).toBeVisible();
+  }
+  fireEvent.pointerDown(drawer, touch(200, 200));
+  fireEvent.pointerCancel(drawer, touch(200, 200));
+  fireEvent.pointerUp(drawer, touch(120, 200));
+  expect(helpDrawer()).toBeVisible();
+  fireEvent.pointerDown(drawer, { ...touch(42, 660), timeStamp: 1000 });
+  fireEvent.pointerMove(drawer, { ...touch(24, 652), timeStamp: 1400 });
+  expect(helpDrawer()).toBeNull();
 });
 
 it('adds to the current group, counts every group holding a dish the same way from any group, and keeps counts per group', async () => {

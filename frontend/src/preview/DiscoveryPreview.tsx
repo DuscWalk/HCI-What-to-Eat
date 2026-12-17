@@ -1,13 +1,14 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Search, ShoppingBag, Soup, Sparkles, Star, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { distanceLabel, money } from './format';
 import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions } from '../api/discovery';
 import { MainNavigation, type TabId } from '../components/MainNavigation';
-import { SwipeToDelete, useHorizontalSwipe } from '../components/SwipeToDelete';
+import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
+import { useDrawerDismiss } from './useDrawerDismiss';
 import { ApiError, ensureSession } from '../api/http';
 import { addCandidate, CANDIDATE_MAX_QUANTITY, clearCandidateGroup, createCandidateGroup, createQuantityQueue, fetchCandidateGroups, fetchCandidates, removeCandidate, replaceCandidate, setCandidateQuantity, type Candidate } from '../api/candidates';
 import { fetchMySettings } from '../api/profile';
@@ -214,13 +215,6 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  // “帮你选”抽屉跟手左划：拖过 80px 或快速左甩即收起，否则弹回。
-  const [drawerDrag, setDrawerDrag] = useState<number | null>(null);
-  const drawerSwipe = useHorizontalSwipe({
-    enabled: helpOpen,
-    onMove: (dx) => setDrawerDrag(Math.min(0, dx)),
-    onEnd: (dx, velocity) => { setDrawerDrag(null); if (velocity < -0.4 || dx < -80) setHelpOpen(false); },
-  });
   const [autoPopupSeconds, setAutoPopupSeconds] = useState<number | null>(null);
   const [autoPopupDue, setAutoPopupDue] = useState(false);
   const autoPopupUsed = useRef(false);
@@ -231,6 +225,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     batchIndex: 0,
   });
   const drawer = useRef<HTMLElement>(null);
+  const drawerSwipe = useDrawerDismiss(drawer, helpOpen, () => setHelpOpen(false));
+  const cartPanel = useRef<HTMLElement>(null);
+  const cartOrigin = useRef<DOMRect | null>(null);
   const helperButton = useRef<HTMLButtonElement>(null);
   const cartButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!detail) initialDish.current = undefined; }, [detail]);
@@ -256,6 +253,21 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     document.body.classList.add('discovery-body');
     return () => { document.body.classList.remove('discovery-body'); };
   }, []);
+  useLayoutEffect(() => {
+    const panel = cartPanel.current, origin = cartOrigin.current;
+    if (!cartOpen || !panel?.animate || !origin || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    // 从实际点击的袋子展开；浮窗的最终位置由响应式布局与当前分组的菜品数量决定。
+    const box = panel.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const dx = origin.left + origin.width / 2 - (box.left + box.width / 2);
+    const dy = origin.top + origin.height / 2 - (box.top + box.height / 2);
+    const unfold = panel.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${36 / box.width}, ${36 / box.height})`, borderRadius: '50%', opacity: .25 },
+      { transform: 'translate(0, 0) scale(1.012)', borderRadius: 'var(--radius-xl)', opacity: 1, offset: .8 },
+      { transform: 'translate(0, 0) scale(1)' },
+    ], { duration: 270, easing: 'cubic-bezier(.22,.68,.3,1)' });
+    return () => unfold.cancel();
+  }, [cartOpen]);
   useLayoutEffect(() => {
     drawer.current?.toggleAttribute('inert', !helpOpen);
     if (helpOpen) {
@@ -439,7 +451,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return <small className="dish-group-note" title={homes.map(group => group.name).join('、')}>
       {homes.length === 1 ? `已在${homes[0]!.name}` : `已在${homes.length}个分组`}</small>;
   }
-  function toggleCart() {
+  function toggleCart(event: MouseEvent<HTMLButtonElement>) {
+    const trigger = event.currentTarget;
+    if (!cartOpen) cartOrigin.current = (trigger.querySelector('svg') ?? trigger).getBoundingClientRect();
     setHelpOpen(false);
     setCartOpen((open) => !open);
   }
@@ -491,7 +505,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   }
   const cartLabel = `候选购物车，${currentGroup?.name ?? '分组'}，${selected.length}道菜`;
 
-  return <div className="discovery-app">
+  return <div className="discovery-app" {...drawerSwipe}>
     <div className="preview-ribbon">演示数据 <span>· 虚构商家菜品 · 价格含打包配送</span></div>
     <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home' || Boolean(detail)}>
     <div className="discovery-top">
@@ -568,7 +582,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     {activeTab === 'home' && !detail && <HelpLauncher button={helperButton} open={helpOpen}
       hint={hint} setHint={setHint} onOpen={openHelp} />}
 
-    {cartOpen && <aside id="candidate-panel" className="candidate-panel" aria-label="候选购物车">
+    {cartOpen && <aside id="candidate-panel" ref={cartPanel} className="candidate-panel" aria-label="候选购物车">
       <header><h2>我的候选</h2><div className="candidate-panel-actions">
         <UndoButton className="discovery-icon" removal={lastRemoval(removals, currentGroup?.id, dishId => selected.some(item => item.dish.id === dishId))} disabled={candidateBusy} onUndo={undoRemoval} />
         <button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button>
@@ -581,7 +595,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={() => setConfirmClear(true)}>清空本组</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
     </aside>}
 
-    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer ${helpOpen ? 'is-open' : ''} ${drawerDrag !== null ? 'is-dragging' : ''}`} style={drawerDrag !== null ? { transform: `translateX(${drawerDrag}px)` } : undefined} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1} {...drawerSwipe}>
+    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer${helpOpen ? ' is-open' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
       <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮我选</h2></div>
         <button type="button" className="recommend-bag" onClick={toggleCart} aria-label={`查看候选：${currentGroup?.name ?? '当前分组'}`}>
           <ShoppingBag size={17} /><span>{currentGroup?.name ?? '候选'}</span>
