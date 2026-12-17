@@ -85,7 +85,6 @@ describe('SettingsPage', () => {
     expect(screen.getByText('均衡')).toBeVisible();
     expect(toggle('口味偏好')).not.toBeChecked();
     expect(toggle('历史记录')).not.toBeChecked();
-    expect(toggle('健康目标')).not.toBeChecked();
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
 
     expect(moreToggle()).toHaveAttribute('aria-expanded', 'false');
@@ -309,7 +308,7 @@ describe('SettingsPage', () => {
 
   it('PATCHes the random switch and each consent as separate Boolean leaves', async () => {
     const fetch = await openSettings(undefined, { more: true });
-    for (const name of ['显示随机挑选按钮', '历史记录', '口味偏好', '健康目标']) {
+    for (const name of ['显示随机挑选按钮', '历史记录', '口味偏好']) {
       const input = toggle(name);
       const previous = (input as HTMLInputElement).checked;
       fireEvent.click(input);
@@ -320,7 +319,7 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(toggle('历史记录')).not.toBeChecked());
     expectPatches(fetch,
       { settings: { showRandom: false } }, { consents: { history: true } }, { consents: { taste: true } },
-      { consents: { healthGoal: true } }, { consents: { history: false } },
+      { consents: { history: false } },
     );
   });
 
@@ -377,10 +376,11 @@ describe('SettingsPage', () => {
     expect(document.querySelector('.toast')).toBeNull();
   });
 
-  it('shows three consent switches without explanatory copy, and only preferences under more settings', async () => {
+  it('shows two consent switches without explanatory copy, and only preferences under more settings', async () => {
     await openSettings();
     const sources = region('数据授权');
-    expect(sources.getAllByRole('switch')).toHaveLength(3);
+    expect(sources.getAllByRole('switch')).toHaveLength(2);
+    expect(sources.queryByRole('switch', { name: '健康目标' })).not.toBeInTheDocument();
     expect(sources.queryByRole('textbox')).not.toBeInTheDocument();
     expect(sources.queryByText(/不参与推荐|暂未用于推荐|关闭不会删除数据/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);

@@ -1,6 +1,5 @@
 import {
   ChevronDown,
-  HeartPulse,
   History,
   Lock,
   ShieldCheck,
@@ -238,12 +237,6 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
             <button className="text-link" type="button" onClick={onOpenRecords}>管理历史记录</button>
           )}
           onChange={(history) => { void save({ consents: { history } }); }}
-        />
-        <SettingToggle
-          title="健康目标"
-          checked={consents.healthGoal}
-          icon={<HeartPulse size={16} />}
-          onChange={(healthGoal) => { void save({ consents: { healthGoal } }); }}
         />
       </div>
     </SettingsCard>
