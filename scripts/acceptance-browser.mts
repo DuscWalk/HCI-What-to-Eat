@@ -24,12 +24,16 @@ const candidates = [process.env.BROWSER_BIN,
 const browser = candidates.find(path => path && existsSync(path));
 if (!browser) throw new Error('Chrome/Chromium/Edge not found. Set BROWSER_BIN to its executable.');
 const output = join(root, '.local/acceptance-browser');
+const appOrigin = `http://localhost:${process.env.WTE_ACCEPTANCE_PORT ?? '5173'}`;
+const apiPort = Number(process.env.WTE_ACCEPTANCE_API_PORT ?? 3000);
 await mkdir(output, { recursive: true });
 const database = await createTestDatabase(join(root, 'backend/prisma/schema.prisma'));
 const profile = await mkdtemp(join(tmpdir(), 'wte-browser-acceptance-'));
 const db = database.prisma;
-const app = buildApp({ prisma: db });
-const vite = await createServer({ root: join(root, 'frontend'), configFile: join(root, 'frontend/vite.config.ts') });
+const app = buildApp({ prisma: db, allowedOrigins: [appOrigin] });
+const vite = await createServer({ root: join(root, 'frontend'), configFile: join(root, 'frontend/vite.config.ts'), server: {
+  port: Number(new URL(appOrigin).port), proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
+} });
 let chrome: ReturnType<typeof spawn> | undefined;
 let ws: WebSocket | undefined;
 const results: { name: string; passed: boolean; error?: string }[] = [];
@@ -38,7 +42,7 @@ function passed(name: string) { results.push({ name, passed: true }); console.lo
 
 try {
   await seedDemo(db);
-  await app.listen({ port: 3000, host: '127.0.0.1' });
+  await app.listen({ port: apiPort, host: '127.0.0.1' });
   await vite.listen();
   chrome = spawn(browser!, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const debugUrl = await new Promise<string>((resolve, reject) => {
@@ -94,6 +98,19 @@ try {
   const nav = (label: string) => click(`Array.from(document.querySelectorAll('nav[aria-label="主导航"] button')).find(b => b.textContent.trim() === ${JSON.stringify(label)})`);
   const button = (scope: string, label: string) => `Array.from(document.querySelectorAll(${JSON.stringify(scope + ' button')})).find(b => b.textContent.trim() === ${JSON.stringify(label)})`;
   const screenshot = async (name: string) => writeFile(join(output, name), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
+  async function submitAccount(action: '登录' | '注册', username: string) {
+    await waitFor(`document.querySelector('.account-page h1')?.textContent === ${JSON.stringify(action)}`);
+    await evaluate(`(() => {
+      document.querySelector('input[name=username]').value = ${JSON.stringify(username)};
+      document.querySelector('input[name=password]').value = 'demo-pass-123';
+      const confirmation = document.querySelector('input[name=passwordConfirmation]');
+      if (confirmation) confirmation.value = 'demo-pass-123';
+    })()`);
+    await click(button('.account-page form', action));
+    await waitFor("!document.querySelector('.account-page')");
+  }
+  const accountData = (path: string) => evaluate(`fetch('/api/v1' + ${JSON.stringify(path)}).then(async res => (await res.json()).data)`);
+  const homeRanking = async () => (await accountData('/discovery?sort=QUALITY&pageSize=100')).items.map((item: { shop: { id: string } }) => item.shop.id);
   const offline = (value: boolean) => cdp('Network.emulateNetworkConditions', { offline: value, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const inputReason = (text: string) => evaluate(`(() => { const t = document.querySelector('dialog textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${JSON.stringify(text)}); t.dispatchEvent(new Event('input', {bubbles:true})); })()`);
   const contrast = (foreground: string, background: string) => {
@@ -106,17 +123,31 @@ try {
 
   await cdp('Page.enable'); await cdp('Network.enable');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.navigate', { url: 'http://localhost:5173/preview' });
+  await cdp('Page.navigate', { url: `${appOrigin}/preview` });
   await waitFor("document.querySelectorAll('.merchant-card').length > 0");
-  current = 'B01 实际导航、空记录与自动会话';
-  await nav('记录'); await waitFor("document.body.innerText.includes('暂无记录')");
+  current = 'B01 游客浏览、移动端注册与空记录';
+  assert.equal(await db.user.count(), 0);
+  await click("document.querySelector('.merchant-card .qty-button--plus')");
+  await waitFor("document.querySelector('.account-page h1')?.textContent === '登录'");
+  await click(button('.account-page', '返回'));
+  await nav('记录');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate("document.querySelector('.account-prompt-card h1')?.textContent === '我的记录' && !!document.querySelector('.account-prompt-card p')?.textContent"), true);
+  await screenshot('unified-mobile-account-guest.png');
+  await click(button('.account-prompt', '注册'));
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelectorAll('.account-page input').length === 2"), true);
+  await screenshot('unified-mobile-account-register.png');
+  await submitAccount('注册', 'demo_a');
+  await waitFor("document.body.innerText.includes('暂无记录')");
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   assert.equal(await db.user.count(), 1); passed(current);
 
   current = 'B02 首页指针加入两道菜，候选页持久化显示';
   await nav('首页');
   for (let index = 0; index < 2; index++) {
-    await click(`document.querySelectorAll('.merchant-card')[0].querySelectorAll('.pick-button')[${index}]`);
-    await waitFor(`document.querySelectorAll('.merchant-card')[0].querySelectorAll('.pick-button')[${index}].getAttribute('aria-pressed') === 'true'`);
+    const dish = `document.querySelector('.merchant-card').querySelectorAll('.mini-dish')[${index}]`;
+    await click(`${dish}.querySelector('.qty-button--plus')`);
+    await waitFor(`${dish}.querySelector('.qty-count')?.textContent === '1'`);
   }
   await nav('候选'); await waitFor("document.querySelectorAll('.b-card').length === 2"); passed(current);
 
@@ -285,7 +316,7 @@ try {
 
   current = 'B15 根入口默认进入全宽首页';
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.navigate', { url: 'http://localhost:5173/' });
+  await cdp('Page.navigate', { url: appOrigin });
   await waitFor("document.querySelector('.merchant-card') !== null");
   assert.equal(await evaluate("document.querySelector('nav [aria-current=page]').textContent.trim() === '首页'"), true);
   assert.equal(await evaluate("document.querySelector('.discovery-app').getBoundingClientRect().width === innerWidth"), true);
@@ -293,7 +324,7 @@ try {
   await screenshot('unified-desktop-root-home.png'); passed(current);
 
   current = 'B16 推荐抽屉的桌面/手机布局和关闭';
-  await cdp('Page.navigate', { url: 'http://localhost:5173/preview' });
+  await cdp('Page.navigate', { url: `${appOrigin}/preview` });
   await waitFor("document.querySelector('.merchant-card') !== null");
   await click("document.querySelector('button[aria-label=打开帮我选]')");
   await waitFor("document.querySelectorAll('.recommend-item').length > 0");
@@ -301,15 +332,58 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.equal(await evaluate("document.querySelector('.recommend-drawer').scrollWidth <= document.querySelector('.recommend-drawer').clientWidth"), true);
   assert.equal(await evaluate("document.querySelector('nav[aria-label=主导航]').getBoundingClientRect().bottom <= innerHeight"), true);
+  const recommendation = await evaluate("Array.from(document.querySelectorAll('.recommend-item')).findIndex(row => row.querySelector(':scope > .qty-button--plus'))");
+  assert.ok(recommendation >= 0);
+  const row = `document.querySelectorAll('.recommend-item')[${recommendation}]`;
+  const plus = `${row}.querySelector('.qty-button--plus')`;
+  const rightEdge = await evaluate(`${plus}.getBoundingClientRect().right`);
+  await click(plus);
+  await waitFor(`${row}.querySelector('.qty-stepper') !== null`);
+  assert.ok(Math.abs(await evaluate(`${plus}.getBoundingClientRect().right`) - rightEdge) < 1);
+  await click(`${row}.querySelector('.qty-button--minus')`);
+  await waitFor(`${row}.querySelector(':scope > .qty-button--plus') !== null`);
+  assert.ok(Math.abs(await evaluate(`${plus}.getBoundingClientRect().right`) - rightEdge) < 1);
   await screenshot('unified-mobile-recommendations.png');
   await click("document.querySelector('.recommend-footer button')");
   await waitFor("!document.querySelector('.recommend-drawer').classList.contains('is-open')"); passed(current);
+
+  current = 'B17 切换账号隔离候选、记录与首页推荐';
+  const accountA = await accountData('/auth/me');
+  const candidateCount = (await accountData('/candidates')).items.length;
+  const recordCount = (await accountData('/records')).items.length;
+  assert.ok(candidateCount > 0 && recordCount > 0);
+  assert.equal(await evaluate(`fetch('/api/v1/me/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ consents: { taste: true, history: false }, preferences: { tasteWeights: { 香辣: 100 } } }) }).then(res => res.ok)`), true);
+  const rankingA = await homeRanking();
+  await nav('个性化');
+  await click("document.querySelector('.account-trigger')");
+  await click(button('.account-menu', '退出登录'));
+  await waitFor("document.querySelector('nav [aria-current=page]').textContent.trim() === '首页'");
+  assert.equal(await accountData('/auth/me'), null);
+  const publicRanking = await homeRanking();
+  await nav('个性化'); await click(button('.account-prompt', '注册'));
+  await submitAccount('注册', 'demo_b');
+  assert.notEqual((await accountData('/auth/me')).id, accountA.id);
+  assert.equal((await accountData('/candidates')).items.length, 0);
+  assert.equal((await accountData('/records')).items.length, 0);
+  assert.equal((await accountData('/me/settings')).consents.taste, false);
+  assert.deepEqual(await homeRanking(), publicRanking);
+  assert.notDeepEqual(rankingA, publicRanking);
+  await click("document.querySelector('.account-trigger')");
+  await click(button('.account-menu', '退出登录'));
+  await waitFor("!document.querySelector('.account-menu')");
+  await nav('个性化'); await click(button('.account-prompt', '登录'));
+  await submitAccount('登录', 'demo_a');
+  assert.equal((await accountData('/auth/me')).id, accountA.id);
+  assert.equal((await accountData('/candidates')).items.length, candidateCount);
+  assert.equal((await accountData('/records')).items.length, recordCount);
+  assert.deepEqual(await homeRanking(), rankingA); passed(current);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   results.push({ name: current, passed: false, error: message });
   console.error(`FAIL ${current}: ${message}`); process.exitCode = 1;
 } finally {
-  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 16, results }, null, 2));
+  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 17, results }, null, 2));
   if (ws?.readyState === WebSocket.OPEN) ws.close();
   chrome?.kill();
   await vite.close(); await app.close(); await database.close();
