@@ -12,7 +12,7 @@ export const recommendationController: FastifyPluginAsync<RecommendationControll
     const body = dishRecommendationBodySchema.parse(request.body);
     if (!request.auth) throw new AppError('SESSION_REQUIRED');
     return { data: await getDishRecommendations(options, {
-      session: request.auth, conditions: body.conditions ?? {}, now: options.now(), offset: body.offset,
+      session: request.auth, conditions: body.conditions ?? {}, now: options.now(), offset: body.offset, pageSize: body.pageSize,
     }) };
   });
   app.post('/recommendations', { preHandler: requireSession(options.prisma, options.now) }, async (request) => {

@@ -55,13 +55,13 @@ it('shares one refresh seed across home pages and sends a fresh seed on reload',
 it('creates a session then requests the next server batch with price in cents', async () => {
   const { dish } = row();
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { expiresAt: '2099-01-01' } }))
-    .mockResolvedValueOnce(Response.json({ data: { items: [{ dish, lowestMatchingOfferId: 'offer-1' }], total: 4, offset: 3, pageSize: 3 } }));
+    .mockResolvedValueOnce(Response.json({ data: { items: [{ dish, lowestMatchingOfferId: 'offer-1' }], total: 3, offset: 2, pageSize: 2 } }));
   vi.stubGlobal('fetch', fetch);
-  const result = await fetchDishRecommendations({ budget: 25, eta: 30, taste: '家常' }, 3);
+  const result = await fetchDishRecommendations({ budget: 25, eta: 30, taste: '家常' }, 2, { pageSize: 2 });
   expect(fetch.mock.calls[0]![0]).toBe('/api/v1/session');
   expect(fetch.mock.calls[1]![0]).toBe('/api/v1/recommendations/dishes');
-  expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ conditions: { maxPriceCents: 2500, maxEtaMinutes: 30, tasteTags: ['家常'] }, offset: 3 });
-  expect(result).toMatchObject({ offset: 3, total: 4, items: [{ dish: { id: 'database-dish', price: 22.9 } }] });
+  expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ conditions: { maxPriceCents: 2500, maxEtaMinutes: 30, tasteTags: ['家常'] }, offset: 2, pageSize: 2 });
+  expect(result).toMatchObject({ offset: 2, total: 3, pageSize: 2, items: [{ dish: { id: 'database-dish', price: 22.9 } }] });
 });
 
 it('omits tasteTags for unlimited taste so authorized long-term preferences remain effective', async () => {

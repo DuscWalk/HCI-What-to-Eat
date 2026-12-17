@@ -1,6 +1,8 @@
 import { apiRequest } from './http';
 
 export const GROUP_LIMIT_MAX = 10;
+export const RECOMMENDATION_COUNT_MAX = 5;
+export const DEFAULT_RECOMMENDATION_COUNT = 3;
 export type SettingsDTO = {
   /** Taste → 0 (减少推荐) … 50 (默认强度) … 100 (增加推荐); a taste not listed is 50. */
   preferences: { tasteWeights: Record<string, number> };

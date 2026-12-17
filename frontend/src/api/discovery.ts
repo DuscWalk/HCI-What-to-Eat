@@ -34,7 +34,7 @@ function displayDish(dish: DishDTO, offerId = dish.lowestComparableOfferId) {
   return { value, listing: dish.shop.platformListings.find((item) => item.id === offer?.shopListingId) };
 }
 
-export async function fetchDiscovery(input: { query: string; category: string; sort: string }, signal?: AbortSignal): Promise<DisplayShop[]> {
+export async function fetchDiscovery(input: { query: string; category: string; sort: string }, signal?: AbortSignal, anonymous = false): Promise<DisplayShop[]> {
   const params = new URLSearchParams({ pageSize: '100', sort: input.sort === '评分优先' ? 'RATING' : input.sort === '距离最近' ? 'DISTANCE' : 'QUALITY' });
   if (input.query.trim()) params.set('q', input.query.trim());
   if (input.category !== '全部美食') params.set('category', input.category);
@@ -46,7 +46,7 @@ export async function fetchDiscovery(input: { query: string; category: string; s
   for (let page = 1; page === 1 || items.length < total; page++) {
     params.set('page', String(page));
     const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[]; matchedDishIds?: string[];
-      nameMatchedDishIds?: string[]; relatedDishLabels?: Record<string, string> }>>(`/discovery?${params}`, { signal });
+      nameMatchedDishIds?: string[]; relatedDishLabels?: Record<string, string> }>>(`/discovery?${params}`, { signal, anonymous });
     total = result.total;
     for (const row of result.items) {
       const converted = row.dishes.map((dish) => displayDish(dish));
@@ -58,15 +58,17 @@ export async function fetchDiscovery(input: { query: string; category: string; s
   return items;
 }
 
-export async function fetchDishRecommendations(conditions: LiveConditions, offset: number, signal?: AbortSignal): Promise<RecommendationPage> {
-  await ensureSession();
+export async function fetchDishRecommendations(conditions: LiveConditions, offset: number, {
+  signal, hasAccount = false, pageSize,
+}: { signal?: AbortSignal; hasAccount?: boolean; pageSize?: number } = {}): Promise<RecommendationPage> {
+  if (!hasAccount) await ensureSession();
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const data = await apiRequest<{ items: { dish: DishDTO; lowestMatchingOfferId: string | null }[];
     offset: number; pageSize: number; total: number }>('/recommendations/dishes', { method: 'POST', signal, body: {
     conditions: { ...(conditions.budget ? { maxPriceCents: Math.round(conditions.budget * 100) } : {}),
       ...(conditions.eta ? { maxEtaMinutes: conditions.eta } : {}),
       // Omitted means inherit authorized saved tastes; [] would explicitly erase them for this request.
-      ...(conditions.taste === '不限' ? {} : { tasteTags: [conditions.taste] }) }, offset,
+      ...(conditions.taste === '不限' ? {} : { tasteTags: [conditions.taste] }) }, offset, pageSize,
   } });
   return { ...data, items: data.items.map(({ dish, lowestMatchingOfferId }) => {
     const converted = displayDish(dish, lowestMatchingOfferId);
