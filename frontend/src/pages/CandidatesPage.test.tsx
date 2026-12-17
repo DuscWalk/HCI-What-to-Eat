@@ -20,7 +20,7 @@ const soup = { id: 'dish-2', name: '紫菜汤', imageUrl: null, shop: guxiang, l
 const noodle = { id: 'dish-3', name: '牛肉面', imageUrl: null, shop: mian, lowestComparableOfferId: 'o3e', offers: [offer('o3e', 'shop-2-e', 'ELEME', 1800, 200)] };
 
 type Group = { id: string; name: string; position: number; shops: { shopId: string; shopListingId: string }[] };
-function server(options: { groups?: Group[]; items?: { groupId: string; dish: typeof rice; quantity?: number }[]; fail?: (method: string, url: string) => Response | undefined } = {}) {
+function server(options: { groups?: Group[]; items?: { groupId: string; dish: typeof rice; quantity?: number }[]; fail?: (method: string, url: string) => Response | Promise<Response> | undefined } = {}) {
   const groups: Group[] = options.groups ?? [{ id: 'g1', name: '分组1', position: 0, shops: [] }];
   let items = (options.items ?? []).map(item => ({ groupId: item.groupId, dishId: item.dish.id, dish: item.dish, quantity: item.quantity ?? 1, status: 'ACTIVE', chosenListingId: null, chosenListingState: 'NONE', canRestore: false }));
   const calls: { method: string; url: string; body?: unknown }[] = [];
@@ -130,6 +130,26 @@ it('records the chosen shop and platform right away without a notice, and reuses
   // 选定后这组还在，别的店、别的平台照样能选。
   expect(screen.getByRole('heading', { name: '鸡腿饭' })).toBeVisible();
   expect(within(screen.getByRole('article', { name: '谷香小馆（饿了么）' })).getByRole('button', { name: '选这家' })).toBeEnabled();
+});
+
+it('removes a zero quantity immediately and restores only the failed row without locking the rest of the group', async () => {
+  let rejectDelete!: (result: Response) => void;
+  const delayed = new Promise<Response>(resolve => { rejectDelete = resolve; });
+  const { calls } = server({ items: [{ groupId: 'g1', dish: rice }, { groupId: 'g1', dish: soup }],
+    fail: method => method === 'DELETE' ? delayed : undefined });
+  render(<CandidatesPage onHome={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: '移出候选：鸡腿饭' }));
+  expect(screen.queryByRole('heading', { name: '鸡腿饭' })).toBeNull();
+  expect(screen.getByRole('button', { name: '分组1，1道菜' })).toBeEnabled();
+  expect(within(screen.getByRole('article', { name: '谷香小馆（美团）' })).getByText('¥8.00')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '增加一份：紫菜汤' }));
+  expect(screen.getByRole('group', { name: '紫菜汤的份数' })).toHaveTextContent('2');
+  await waitFor(() => expect(calls.some(call => call.method === 'DELETE')).toBe(true));
+  rejectDelete(Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('服务正忙');
+  expect(screen.getAllByRole('heading', { level: 4 }).map(h => h.textContent)).toEqual(['鸡腿饭', '紫菜汤']);
+  expect(screen.getByRole('group', { name: '紫菜汤的份数' })).toHaveTextContent('2');
+  expect(screen.getByRole('button', { name: /^撤销/ })).toBeDisabled();
 });
 
 it('undoes removals one at a time from the corner button, newest first, back to the same place and quantity', async () => {

@@ -79,6 +79,8 @@
 .discovery-empty p, .recommend-no-result p { margin-block: 12px; }
 .discovery-app .nav-fade { position: fixed; z-index: 35; }
 .candidate-panel { position: fixed; z-index: 70; right: max(20px, calc((100vw - var(--content-max))/2)); bottom: calc(180px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 344px; max-width: calc(100vw - 32px); max-height: min(560px, calc(100dvh - 220px)); border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-float); }
+.candidate-panel[aria-hidden="true"] { pointer-events: none; }
+.candidate-panel[aria-hidden="true"] > * { opacity: 0; transition: opacity .12s ease-in; }
 /* 外框从袋子展开时稍后显出内容，避免第一帧把文字挤到图标里。 */
 .candidate-panel > * { animation: candidate-content-in .16s .05s backwards; }
 @keyframes candidate-content-in { from { opacity: 0; } }
@@ -149,9 +151,11 @@
 .detail-dish-copy > p { margin: 2px 0 5px; color: var(--ink-muted); font-size: 12px; }
 .detail-dish-copy b { font-size: 17px; }
 .detail-dish > .qty-button, .detail-dish > .qty-stepper { align-self: flex-end; margin-left: 0; }
-.recommend-drawer { position: fixed; z-index: 58; top: 0; bottom: calc(86px + env(safe-area-inset-bottom)); left: 0; width: min(88vw, 480px); border: 1px solid var(--line-strong); border-left: 0; border-radius: 0 var(--radius-xl) var(--radius-xl) 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); overflow: hidden; outline: none; transform: translateX(-105%); visibility: hidden; pointer-events: none; transition: transform .24s var(--ease), visibility 0s linear .24s; }
+.recommend-drawer { position: fixed; z-index: 58; top: 0; bottom: calc(86px + env(safe-area-inset-bottom)); left: 0; width: min(88vw, 480px); border: 1px solid var(--line-strong); border-left: 0; border-radius: 0 var(--radius-xl) var(--radius-xl) 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); overflow: hidden; outline: none; visibility: hidden; pointer-events: none; }
 .recommend-drawer:focus-visible { outline: none; }
-.recommend-drawer.is-open { transform: translateX(0); visibility: visible; pointer-events: auto; transition-delay: 0s; }
+.recommend-drawer.is-open { visibility: visible; pointer-events: auto; }
+.recommend-drawer.is-closing { visibility: visible; }
+.recommend-drawer.is-closing .recommend-shell { opacity: 0; transition: opacity .13s ease-in; }
 /* 列表保留原生竖向滚动，左划由抽屉手势处理。 */
 .recommend-drawer, .recommend-scroll { touch-action: pan-y pinch-zoom; }
 .recommend-drawer img { -webkit-user-drag: none; }
@@ -266,7 +270,4 @@
   .discovery-search { padding-inline: 8px; }
   .discovery-search input { font-size: 12px; }
   .merchant-metrics { font-size: 11px; gap: 4px 8px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .recommend-drawer { transition: none; }
 }

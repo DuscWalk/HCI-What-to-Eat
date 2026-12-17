@@ -8,6 +8,7 @@ import { PlaceholderTab } from '../components/PlaceholderTab';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
+import { bagFrames, helpFrames, usePanelMotion } from './usePanelMotion';
 import { useDrawerDismiss } from './useDrawerDismiss';
 import { ApiError, ensureSession } from '../api/http';
 import { addCandidate, CANDIDATE_MAX_QUANTITY, clearCandidateGroup, createCandidateGroup, createQuantityQueue, fetchCandidateGroups, fetchCandidates, removeCandidate, replaceCandidate, setCandidateQuantity, type Candidate } from '../api/candidates';
@@ -21,7 +22,7 @@ import { RecordsPage } from '../features/records/RecordsPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { Toast, useToast } from '../components/Toast';
 import { UndoButton } from '../components/UndoButton';
-import { forgetGroupRemovals, forgetRemoval, lastRemoval, recordRemoval, restoreRemoval, useRemovals, type Removal } from '../candidateUndo';
+import { forgetGroupRemovals, forgetRemoval, lastRemoval, recordRemoval, restoreRemoval, settleRemovals, useDishRemoval, useRemovals, type Removal } from '../candidateUndo';
 
 type DishPick = { shop: PreviewShop; dish: PreviewDish };
 type Selection = DishPick & { groupId: string; quantity: number };
@@ -162,7 +163,9 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const initialDish = useRef<string>();
   const [detail, setDetail] = useState<PreviewShop | null>(null);
   // 候选按分组放：picks 是所有分组的菜，首页的加减只作用于当前分组。
-  const [picks, setPicks] = useState<Selection[]>([]);
+  const [storedPicks, setPicks] = useState<Selection[]>([]);
+  const { pending, removeNow } = useDishRemoval();
+  const picks = useMemo(() => storedPicks.filter(row => !pending.some(item => item.groupId === row.groupId && item.dishId === row.dish.id)), [storedPicks, pending]);
   const [groups, setGroups] = useState<GroupRef[]>(connectedCandidates ? [] : [LOCAL_GROUP]);
   const [groupLimit, setGroupLimit] = useState(10);
   const [groupId, setGroupId] = useState(() => { try { return localStorage.getItem(GROUP_KEY) ?? ''; } catch { return ''; } });
@@ -204,12 +207,12 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     }));
   }
   useEffect(() => {
-    if (connectedCandidates && (activeTab === 'home' || activeTab === 'records')) void ensureSession().then(syncCandidates).catch(e => notify('error', requestMessage(e)));
+    if (connectedCandidates && (activeTab === 'home' || activeTab === 'records')) void ensureSession().then(settleRemovals).then(syncCandidates).catch(e => notify('error', requestMessage(e)));
   }, [connectedCandidates, activeTab]);
   async function mutateCandidates(work: () => Promise<unknown>) {
     if (candidateLock.current) return;
     candidateLock.current = true; setCandidateBusy(true);
-    try { await ensureSession(); await work(); await syncCandidates(); }
+    try { await ensureSession(); await settleRemovals(); await work(); await syncCandidates(); }
     catch (e) { notify('error', requestMessage(e)); }
     finally { candidateLock.current = false; setCandidateBusy(false); }
   }
@@ -225,7 +228,12 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     batchIndex: 0,
   });
   const drawer = useRef<HTMLElement>(null);
-  const drawerSwipe = useDrawerDismiss(drawer, helpOpen, () => setHelpOpen(false));
+  const drawerSwipe = useDrawerDismiss(drawer, helpOpen, () => {
+    // 触摸划回时不把抽屉的键盘焦点环传给入口。键盘收起仍恢复焦点。
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && drawer.current?.contains(focused)) focused.blur();
+    setHelpOpen(false);
+  });
   const cartPanel = useRef<HTMLElement>(null);
   const cartOrigin = useRef<DOMRect | null>(null);
   const helperButton = useRef<HTMLButtonElement>(null);
@@ -254,45 +262,20 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     return () => { document.body.classList.remove('discovery-body'); };
   }, []);
   useLayoutEffect(() => {
-    const panel = cartPanel.current, origin = cartOrigin.current;
-    if (!cartOpen || !panel?.animate || !origin || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    // 从实际点击的袋子展开；浮窗的最终位置由响应式布局与当前分组的菜品数量决定。
-    const box = panel.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    const dx = origin.left + origin.width / 2 - (box.left + box.width / 2);
-    const dy = origin.top + origin.height / 2 - (box.top + box.height / 2);
-    const unfold = panel.animate([
-      { transform: `translate(${dx}px, ${dy}px) scale(${36 / box.width}, ${36 / box.height})`, borderRadius: '50%', opacity: .25 },
-      { transform: 'translate(0, 0) scale(1.012)', borderRadius: 'var(--radius-xl)', opacity: 1, offset: .8 },
-      { transform: 'translate(0, 0) scale(1)' },
-    ], { duration: 270, easing: 'cubic-bezier(.22,.68,.3,1)' });
-    return () => unfold.cancel();
-  }, [cartOpen]);
+    if (!helpOpen && drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
+  }, [helpOpen]);
+  const cartVisible = usePanelMotion(cartOpen, cartPanel, panel => {
+    // 推荐里的袋子会随抽屉消失，收回时以当前页面上可见的袋子为准。
+    const target = cartButton.current;
+    const bounds = cartOpen ? cartOrigin.current : (target?.querySelector('svg') ?? target)?.getBoundingClientRect();
+    return bagFrames(panel, bounds);
+  }, 270, 'cubic-bezier(.22,.68,.3,1)');
+  const helpVisible = usePanelMotion(helpOpen, drawer, panel => {
+    const bounds = helpOpen ? helpOrigin.current?.bounds : helperButton.current?.getBoundingClientRect();
+    return helpFrames(panel, bounds, helpOrigin.current?.direction);
+  }, 260, 'ease-out');
   useLayoutEffect(() => {
-    drawer.current?.toggleAttribute('inert', !helpOpen);
-    if (helpOpen) {
-      const panel = drawer.current;
-      panel?.focus({ preventScroll: true });
-      const origin = helpOrigin.current;
-      if (!origin || !panel?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-      // 抽屉关闭时有横向位移，用布局坐标定位按钮，不把关闭态的 transform 算进去。
-      const { bounds, direction } = origin;
-      const left = bounds.left - panel.offsetLeft, top = bounds.top - panel.offsetTop;
-      const right = Math.max(0, panel.offsetWidth - left - bounds.width);
-      const bottom = Math.max(0, panel.offsetHeight - top - bounds.height);
-      const reach = Math.min(200, panel.offsetWidth * .55, panel.offsetHeight * .32);
-      // 左下角留在原处，先让顺着手势的那条边长出来，再铺满面板。
-      const up = direction ? Math.min(top, 32 + reach * direction.y) : top * .38;
-      const across = direction ? Math.min(right, 32 + reach * direction.x) : right * .38;
-      panel.style.transformOrigin = `${left + bounds.width / 2}px ${top + bounds.height / 2}px`;
-      const bloom = panel.animate([
-        { clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round 24px)`, transform: 'scale(1)', backgroundColor: 'var(--ink)' },
-        { clipPath: `inset(${top - up}px ${right - across}px 0px 0px round 32px)`, backgroundColor: 'var(--brand-soft)', offset: .36 },
-        { clipPath: 'inset(0px round 0px)', transform: 'scale(1.009)', backgroundColor: 'var(--surface)', offset: .88 },
-        { clipPath: 'inset(0px round 0px)', transform: 'scale(1)' },
-      ], { duration: 260, easing: 'ease-out' });
-      return () => bloom.cancel();
-    } else if (drawer.current?.contains(document.activeElement)) helperButton.current?.focus({ preventScroll: true });
+    if (helpOpen) drawer.current?.focus({ preventScroll: true });
   }, [helpOpen]);
   useEffect(() => {
     homeSurface.current?.toggleAttribute('inert', Boolean(detail));
@@ -413,11 +396,14 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     const index = picks.findIndex(item => item.groupId === group.id && item.dish.id === dishId);
     const removal = { groupId: group.id, dishId, name: picks[index]?.dish.name ?? '' };
     if (connectedCandidates) {
-      void mutateCandidates(async () => {
+      if (candidateLock.current || index < 0) return;
+      void removeNow(removal, async () => {
+        await ensureSession();
         await quantities.settle(pickKey(group.id, dishId));
         await removeCandidate(dishId, group.id);
-        recordRemoval(removal);
-      });
+        setPicks(previous => previous.filter(item => item.groupId !== group.id || item.dish.id !== dishId));
+        setCandidateRows(previous => previous.filter(item => item.groupId !== group.id || item.dishId !== dishId));
+      }).catch(e => notify('error', requestMessage(e)));
       return;
     }
     if (index >= 0) localRemoved.current.set(pickKey(group.id, dishId), { item: picks[index]!, index });
@@ -582,7 +568,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
     {activeTab === 'home' && !detail && <HelpLauncher button={helperButton} open={helpOpen}
       hint={hint} setHint={setHint} onOpen={openHelp} />}
 
-    {cartOpen && <aside id="candidate-panel" ref={cartPanel} className="candidate-panel" aria-label="候选购物车">
+    {cartVisible && <aside id="candidate-panel" aria-hidden={!cartOpen} ref={cartPanel} className="candidate-panel" aria-label="候选购物车">
       <header><h2>我的候选</h2><div className="candidate-panel-actions">
         <UndoButton className="discovery-icon" removal={lastRemoval(removals, currentGroup?.id, dishId => selected.some(item => item.dish.id === dishId))} disabled={candidateBusy} onUndo={undoRemoval} />
         <button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button>
@@ -595,7 +581,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
       <footer><div className="candidate-summary"><p>已选 <b>{selected.length}</b> 道菜 · <b>{new Set(selected.map((item) => item.shop.id)).size}</b> 家店</p><button className="clear-candidates" disabled={candidateBusy || !selected.length} onClick={() => setConfirmClear(true)}>清空本组</button></div><button className="discovery-primary" disabled={candidateBusy || !selected.length} onClick={() => selectTab('candidates')}>去下单</button></footer>
     </aside>}
 
-    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer${helpOpen ? ' is-open' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
+    <aside id="recommend-drawer" ref={drawer} className={`recommend-drawer${helpOpen ? ' is-open' : helpVisible ? ' is-closing' : ''}`} role="dialog" aria-modal="false" aria-hidden={!helpOpen} aria-labelledby="recommend-heading" tabIndex={-1}>
       <div className="recommend-shell"><header className="recommend-header"><div><span className="recommend-symbol"><Sparkles size={21} /></span><h2 id="recommend-heading">帮我选</h2></div>
         <button type="button" className="recommend-bag" onClick={toggleCart} aria-label={`查看候选：${currentGroup?.name ?? '当前分组'}`}>
           <ShoppingBag size={17} /><span>{currentGroup?.name ?? '候选'}</span>

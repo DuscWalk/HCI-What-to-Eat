@@ -470,6 +470,29 @@ async function openSwipeDrawer() {
   return drawer;
 }
 
+it('folds back along the opening path, drops pointer focus and keeps the drawer inert while closing', async () => {
+  render(<DiscoveryPreview />);
+  const launcher = await screen.findByRole('button', { name: '打开帮我选' });
+  const drawer = document.getElementById('recommend-drawer')!;
+  const motion = { playState: 'finished', cancel: vi.fn(), onfinish: () => {} };
+  const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => motion);
+  Object.defineProperties(drawer, { animate: { value: animate }, offsetWidth: { value: 343 }, offsetHeight: { value: 758 } });
+  fireEvent.click(launcher);
+  expect(drawer).toHaveFocus();
+  fireEvent.pointerDown(drawer, touch(150, 300));
+  fireEvent.pointerMove(drawer, touch(137, 304));
+  expect(launcher).not.toHaveFocus();
+  expect(drawer).toHaveAttribute('inert');
+  expect(drawer).toHaveAttribute('aria-hidden', 'true');
+  expect(drawer).toHaveClass('is-closing');
+  expect(animate).toHaveBeenNthCalledWith(2, animate.mock.calls[0]![0], expect.objectContaining({ direction: 'reverse' }));
+  act(() => motion.onfinish());
+  expect(drawer).not.toHaveClass('is-closing');
+  fireEvent.click(launcher);
+  fireEvent.keyDown(drawer, { key: 'Escape' });
+  expect(launcher).toHaveFocus();
+});
+
 it('dismisses on a short diagonal swipe starting on a control, without waiting for release or activating the control', async () => {
   const drawer = await openSwipeDrawer();
   const bag = within(drawer).getByRole('button', { name: /查看候选/ });

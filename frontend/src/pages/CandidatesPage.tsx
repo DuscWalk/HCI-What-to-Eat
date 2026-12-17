@@ -14,7 +14,7 @@ import { candidateFlight } from '../components/candidateFlight';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
 import { UndoButton } from '../components/UndoButton';
-import { forgetGroupRemovals, lastRemoval, recordRemoval, restoreRemoval, useRemovals, type Removal } from '../candidateUndo';
+import { forgetGroupRemovals, lastRemoval, restoreRemoval, settleRemovals, useDishRemoval, useRemovals, type Removal } from '../candidateUndo';
 import { SegmentedControl } from '../components/controls';
 import { groupByShop, offerMarks, rankOffers, shopOffers, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
@@ -58,7 +58,9 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
 }) {
   const [groups, setGroups] = useState<CandidateGroup[] | null>(null);
   const [groupLimit, setGroupLimit] = useState(10);
-  const [items, setItems] = useState<Candidate[]>([]);
+  const [rows, setItems] = useState<Candidate[]>([]);
+  const { pending, removeNow } = useDishRemoval();
+  const items = useMemo(() => rows.filter(row => !pending.some(item => itemKey(item) === itemKey(row))), [rows, pending]);
   const [settings, setSettings] = useState<SettingsDTO | null>(null);
   const [chosen, setChosen] = useState(groupId);
   useEffect(() => setChosen(groupId), [groupId]);
@@ -100,7 +102,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   useEffect(() => {
     let ignore = false;
     setError('');
-    void Promise.all([fetchCandidateGroups(), fetchCandidates(), fetchMySettings()]).then(([list, page, config]) => {
+    void settleRemovals().then(() => Promise.all([fetchCandidateGroups(), fetchCandidates(), fetchMySettings()])).then(([list, page, config]) => {
       if (!ignore) { apply(list, page); setSettings(config); }
     }).catch(e => { if (!ignore) setError(requestMessage(e)); });
     return () => { ignore = true; };
@@ -112,7 +114,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   async function action(work: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
-    try { await work(); } catch (e) { setError(requestMessage(e)); }
+    try { await settleRemovals(); await work(); } catch (e) { setError(requestMessage(e)); }
     finally { lock.current = false; setBusy(false); }
   }
   function selectGroup(id: string) {
@@ -129,12 +131,14 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     quantities.set(itemKey(item), next);
   }
   function remove(item: Candidate) {
-    void action(async () => {
-      await quantities.settle(itemKey(item));
+    if (lock.current) return;
+    setError('');
+    const key = itemKey(item);
+    void removeNow({ groupId: item.groupId, dishId: item.dishId, name: item.dish.name }, async () => {
+      await quantities.settle(key);
       await removeCandidate(item.dishId, item.groupId);
-      recordRemoval({ groupId: item.groupId, dishId: item.dishId, name: item.dish.name });
-      await refresh();
-    });
+      setItems(previous => previous.filter(row => itemKey(row) !== key));
+    }).catch(e => setError(requestMessage(e)));
   }
   function undo(removal: Removal) {
     void action(async () => {
