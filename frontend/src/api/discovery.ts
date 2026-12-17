@@ -13,7 +13,7 @@ export type DisplayDish = { category?: string; id: string; name: string; image: 
   sales: number | null; offerId?: string | null; tag?: string };
 export type DisplayShop = { id: string; name: string; category: string; image: string; tags: string[];
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
-  negativeReviewRatePermille: number | null; dishes: DisplayDish[] };
+  negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[] };
 export type LiveConditions = { budget: number; eta: number; taste: string };
 export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish }[]; offset: number; pageSize: number; total: number };
 
@@ -36,15 +36,19 @@ export async function fetchDiscovery(input: { query: string; category: string; s
   const params = new URLSearchParams({ pageSize: '100', sort: input.sort === '评分优先' ? 'RATING' : input.sort === '距离最近' ? 'DISTANCE' : 'QUALITY' });
   if (input.query.trim()) params.set('q', input.query.trim());
   if (input.category !== '全部美食') params.set('category', input.category);
+  if (params.get('sort') === 'QUALITY' && !params.has('q') && !params.has('category')) {
+    params.set('refreshSeed', Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0'));
+  }
   const items: DisplayShop[] = [];
   let total = 0;
   for (let page = 1; page === 1 || items.length < total; page++) {
     params.set('page', String(page));
-    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[] }>>(`/discovery?${params}`, { signal });
+    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[]; matchedDishIds?: string[] }>>(`/discovery?${params}`, { signal });
     total = result.total;
     for (const row of result.items) {
       const converted = row.dishes.map((dish) => displayDish(dish));
-      items.push({ ...displayShop(row.shop, converted[0]?.listing), dishes: converted.map((dish) => dish.value) });
+      items.push({ ...displayShop(row.shop, converted[0]?.listing), dishes: converted.map((dish) => dish.value),
+        matchedDishIds: row.matchedDishIds });
     }
     if (!result.items.length) break;
   }

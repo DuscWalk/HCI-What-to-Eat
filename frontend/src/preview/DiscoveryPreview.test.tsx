@@ -199,6 +199,43 @@ it('limits the home preview while keeping every dish accessible by menu category
   expect(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' })).toBeVisible();
 });
 
+it('prioritizes a server-matched dish on the home card even when its name uses a synonym', async () => {
+  const pizza = { ...shops[0].dishes[0], id: 'pizza', name: '芝士比萨', sales: 1 };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce(shops).mockResolvedValueOnce([
+    { ...shops[0], dishes: [...shops[0].dishes, pizza], matchedDishIds: [pizza.id] },
+  ]);
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: '芝士披萨' } });
+  const match = await screen.findByRole('button', { name: '查看芝士比萨' });
+  expect(match).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^查看/ })[0]).toBe(match);
+  fireEvent.click(match);
+  expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(4);
+});
+
+it('previews the category match first and fills the remaining slots by sales', async () => {
+  const restaurant = shops[0];
+  const popular = { ...restaurant.dishes[0], name: '宫保鸡丁' };
+  const side = { ...restaurant.dishes[1], name: '清炒时蔬' };
+  const riceBowl = { ...restaurant.dishes[2], sales: 1 };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce(shops).mockResolvedValueOnce([
+    { ...restaurant, dishes: [side, popular, riceBowl], matchedDishIds: [riceBowl.id] },
+  ]);
+  render(<DiscoveryPreview />);
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  fireEvent.click(screen.getByRole('button', { name: '米饭快餐' }));
+  const bowl = await screen.findByRole('button', { name: `查看${riceBowl.name}` });
+  expect(bowl).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /^查看/ })).toEqual([
+    bowl,
+    screen.getByRole('button', { name: '查看宫保鸡丁' }),
+    screen.getByRole('button', { name: '查看清炒时蔬' }),
+  ]);
+  fireEvent.click(bowl);
+  expect(within(screen.getByRole('region', { name: '店内菜单' })).getAllByRole('article')).toHaveLength(3);
+});
+
 it('undoes the latest removal from the panel corner and puts the dish back where it was', async () => {
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });

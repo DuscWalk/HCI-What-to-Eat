@@ -32,6 +32,22 @@ it('keeps unknown metrics and unusable prices null instead of inventing values',
   const shops = await fetchDiscovery({ query: '', category: '全部美食', sort: '综合推荐' });
   expect(shops[0]).toMatchObject({ rating: null, sales: null, eta: null, distance: null, dishes: [{ price: null, offerId: null, sales: null }] });
 });
+
+it('shares one refresh seed across home pages and sends a fresh seed on reload', async () => {
+  const { shop, dish } = row();
+  const fetch = vi.fn().mockImplementation(async () => Response.json({ data: { items: [{ shop, dishes: [dish] }], total: 2 } }));
+  vi.stubGlobal('fetch', fetch);
+  const random = vi.spyOn(Math, 'random').mockReturnValueOnce(0.25).mockReturnValueOnce(0.75);
+  try {
+    const browse = { query: '', category: '全部美食', sort: '综合推荐' };
+    await fetchDiscovery(browse);
+    await fetchDiscovery(browse);
+    const seeds = fetch.mock.calls.map(([url]) => new URL(url, 'http://local').searchParams.get('refreshSeed'));
+    expect(seeds).toEqual(['40000000', '40000000', 'c0000000', 'c0000000']);
+  } finally {
+    random.mockRestore();
+  }
+});
 it('creates a session then requests the next server batch with price in cents', async () => {
   const { dish } = row();
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { expiresAt: '2099-01-01' } }))

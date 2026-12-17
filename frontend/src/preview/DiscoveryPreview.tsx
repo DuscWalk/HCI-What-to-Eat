@@ -45,10 +45,13 @@ function Price({ value }: { value: number | null }) {
 }
 
 function previewDishes(shop: PreviewShop, query: string) {
-  if (shop.dishes.length <= 3) return shop.dishes;
+  if (shop.dishes.length <= 3 && !shop.matchedDishIds?.length) return shop.dishes;
   const term = query.trim();
+  const matched = new Set(shop.matchedDishIds);
   return [...shop.dishes].sort((a, b) =>
-    Number(b.name.includes(term)) - Number(a.name.includes(term)) || (b.sales ?? 0) - (a.sales ?? 0)
+    Number(matched.has(b.id)) - Number(matched.has(a.id))
+    || Number(b.name.includes(term)) - Number(a.name.includes(term))
+    || (b.sales ?? 0) - (a.sales ?? 0)
   ).slice(0, 3);
 }
 
@@ -156,6 +159,8 @@ function ShopMenu({ dishes, initialDish, renderAction, renderNote }: {
 
 export function DiscoveryPreview({ connectedCandidates = false }: { connectedCandidates?: boolean }) {
   const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [homeRevision, setHomeRevision] = useState(0);
+  const discoverySessionReady = useRef(false);
   const [category, setCategory] = useState('全部美食');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('综合推荐');
@@ -357,6 +362,7 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   function selectTab(tab: TabId) {
     dismiss();
     if (activeTab === 'home' && !detail) homeScroll.current = document.documentElement.scrollTop;
+    if (connectedCandidates && tab === 'home' && activeTab !== 'home') setHomeRevision(previous => previous + 1);
     setCartOpen(false); setHelpOpen(false); setSortOpen(false); setDetail(null); setActiveTab(tab);
   }
   function add(shop: PreviewShop, dish: PreviewDish, fly?: () => void) {
@@ -460,7 +466,13 @@ export function DiscoveryPreview({ connectedCandidates = false }: { connectedCan
   const { conditions, batchIndex } = recommendation;
   const { budget, eta, taste } = conditions;
   const browse = activeTab === 'records' ? { query: '', category: '全部美食', sort } : { query: query.trim(), category, sort };
-  const homeData = useRemoteData(JSON.stringify(browse), true, signal => fetchDiscovery(browse, signal));
+  const homeData = useRemoteData(JSON.stringify([browse, homeRevision]), true, async signal => {
+    if (connectedCandidates && !discoverySessionReady.current) {
+      await ensureSession().then(() => { discoverySessionReady.current = true; }).catch(() => undefined);
+    }
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    return fetchDiscovery(browse, signal);
+  });
   const visible = homeData.status === 'ready' ? homeData.data ?? [] : [];
   function openRecordedShop(shopId: string) {
     const shop = visible.find(item => item.id === shopId);
