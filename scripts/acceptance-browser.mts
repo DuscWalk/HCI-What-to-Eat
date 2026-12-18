@@ -135,55 +135,61 @@ try {
   assert.equal(await evaluate("document.querySelector('.account-prompt-card h1')?.textContent === '我的记录' && !!document.querySelector('.account-prompt-card p')?.textContent"), true);
   await screenshot('unified-mobile-account-guest.png');
   await click(button('.account-prompt', '注册'));
-  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelectorAll('.account-page input').length === 2"), true);
+  assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelectorAll('.account-page input').length === 3 && !!document.querySelector('.account-page input[name=passwordConfirmation]')"), true);
   await screenshot('unified-mobile-account-register.png');
   await submitAccount('注册', 'demo_a');
   await waitFor("document.body.innerText.includes('暂无记录')");
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   assert.equal(await db.user.count(), 1); passed(current);
 
-  current = 'B02 首页指针加入两道菜，候选页持久化显示';
+  current = 'B02 首页指针跨店加入三道菜，候选页持久化显示';
   await nav('首页');
+  await waitFor("document.querySelectorAll('.merchant-card .mini-dish').length >= 2");
   for (let index = 0; index < 2; index++) {
     const dish = `document.querySelector('.merchant-card').querySelectorAll('.mini-dish')[${index}]`;
     await click(`${dish}.querySelector('.qty-button--plus')`);
     await waitFor(`${dish}.querySelector('.qty-count')?.textContent === '1'`);
   }
-  await nav('候选'); await waitFor("document.querySelectorAll('.b-card').length === 2"); passed(current);
+  // The random pool is one option per group × shop, not per dish.
+  await click("document.querySelectorAll('.merchant-card')[1]?.querySelector('.mini-dish .qty-button--plus')");
+  await waitFor("document.querySelectorAll('.merchant-card')[1]?.querySelector('.mini-dish .qty-count')?.textContent === '1'");
+  await nav('候选'); await waitFor("document.querySelectorAll('.b-group-panel .b-shop-dish').length === 3");
+  assert.equal(await evaluate("document.querySelectorAll('.b-group-panel .b-shop-card').length"), 2); passed(current);
 
   current = 'B03 随机弹窗只建议、不生成记录';
-  await click(button('.b-footer', '帮我随机选一个'));
-  await waitFor("document.querySelector('.b-suggestion') !== null");
+  await click("document.querySelector('.b-random-fab')");
+  await waitFor("document.querySelector('.b-random-card') !== null");
   assert.equal(await db.record.count(), 0);
   await click("document.querySelector('.b-dialog button[aria-label=关闭]')"); passed(current);
 
-  current = 'B04 多菜勾选、空选择禁用、确认一次只写一条记忆';
-  await click("document.querySelector('.b-pick')");
-  await waitFor("document.querySelectorAll('.b-dialog input[type=checkbox]').length === 2");
-  assert.equal(await evaluate("document.querySelectorAll('.b-dialog input[type=checkbox]:checked').length"), 1);
-  await click("document.querySelector('.b-dialog input[type=checkbox]:checked')");
-  assert.equal(await evaluate(`(${button('.b-dialog', '确认选定')}).disabled`), true);
-  for (let i = 0; i < 2; i++) await click(`document.querySelectorAll('.b-dialog input[type=checkbox]')[${i}]`);
-  await screenshot('unified-desktop-selection-dialog.png');
-  await click(button('.b-dialog', '确认选定'));
-  await waitFor("!document.querySelector('.b-dialog') && document.body.innerText.includes('已记录本次选择')");
+  current = 'B04 同店多菜按平台选定，一次只写一条记忆';
+  const bundle = `Array.from(document.querySelectorAll('.b-group-panel .b-shop-card')).find(c => c.querySelectorAll('.b-shop-dish').length === 2)`;
+  const shopName = await evaluate(`${bundle}.querySelector('h3').textContent`);
+  const sameShop = `Array.from(document.querySelectorAll('.b-group-panel .b-shop-card')).find(c => c.querySelector('h3').textContent === ${JSON.stringify(shopName)})`;
+  const choose = `${sameShop}?.querySelector('.b-offer-action button:not(:disabled)')`;
+  await screenshot('unified-desktop-selection.png');
+  await click(choose);
+  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked button')?.textContent === '已选定'`);
   assert.equal(await db.record.count(), 1); assert.equal(await db.recordDish.count(), 2); passed(current);
 
-  current = 'B05 同店再次确认，记录按店铺/次数分层';
-  await click("document.querySelector('.b-pick')"); await click(button('.b-dialog', '确认选定'));
-  await waitFor("!document.querySelector('.b-dialog') && document.body.innerText.includes('已记录本次选择')");
-  await click(button('.b-notice', '查看记录'));
+  current = 'B05 同店再次选定，记录按店铺/次数分层';
+  await click(`${sameShop}.querySelector('.qty-button--minus')`);
+  await waitFor(`${sameShop}?.querySelectorAll('.b-shop-dish').length === 1`);
+  await click(choose);
+  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked button')?.textContent === '已选定'`);
+  assert.equal(await db.record.count(), 2);
+  await nav('记录');
   await waitFor("document.querySelector('.shop-summary') !== null");
   await click("document.querySelector('.shop-summary')");
   await waitFor("document.querySelectorAll('.memory').length === 2");
-  assert.equal(await evaluate("document.querySelectorAll('.memory .dishes li').length"), 3); passed(current);
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('.memory h3')).flatMap(h => h.textContent.split('、')).length"), 3); passed(current);
   const record = (await db.record.findMany({ include: { dishes: true } })).find(row => row.dishes.length === 2)!;
 
   current = 'B06 手机宽度布局、编辑弹窗与取消不写入';
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   await waitFor("!document.querySelector('.discovery-toast')"); await screenshot('mobile-records.png');
-  const edit = "Array.from(document.querySelectorAll('.memory')).find(m => m.querySelectorAll('.dishes li').length === 2).querySelector('.edit-button')";
+  const edit = "Array.from(document.querySelectorAll('.memory')).find(m => m.querySelector('.dish-thumb small')?.textContent === '2 道').querySelector('.edit-button')";
   await click(edit); await waitFor("document.querySelector('dialog[open]') !== null");
   await inputReason('取消后不能保存');
   await screenshot('unified-mobile-edit-dialog.png');
@@ -202,13 +208,14 @@ try {
   current = 'B08 原因/推荐开关保存，刷新后仍保持';
   await inputReason('赶时间'); await click("document.querySelector('dialog input[type=checkbox]')");
   await click("document.querySelector('dialog button[type=submit]')");
-  await waitFor("!document.querySelector('dialog') && document.body.innerText.includes('已更新')");
+  await waitFor("!document.querySelector('dialog') && document.body.innerText.includes('保存成功')");
+  await waitFor("document.body.innerText.includes('赶时间') && document.body.innerText.includes('不参与推荐')");
   const edited = await db.record.findUniqueOrThrow({ where: { id: record.id } });
   assert.equal(edited.reason, '赶时间'); assert.equal(edited.useForRecommendation, false);
   await cdp('Page.reload'); await waitFor("document.querySelector('.merchant-card') !== null");
   await nav('记录'); await waitFor("document.querySelector('.shop-summary') !== null");
   await click("document.querySelector('.shop-summary')"); await waitFor("document.querySelectorAll('.memory').length === 2");
-  assert.equal(await evaluate("document.body.innerText.includes('赶时间') && document.body.innerText.includes('不用于推荐')"), true); passed(current);
+  assert.equal(await evaluate("document.body.innerText.includes('赶时间') && document.body.innerText.includes('不参与推荐')"), true); passed(current);
 
   current = 'B09 整次删除只移除本次多菜，其他次和候选保留';
   await click(edit); await waitFor("document.querySelector('dialog[open]') !== null");
@@ -224,13 +231,14 @@ try {
   await click(button('.filters', '候选未选')); await waitFor("document.body.innerText.includes('暂无此类记录')");
   await click(button('.filters', '全部记录')); await waitFor("document.querySelector('.shop-summary') !== null");
   await click("document.querySelector('.shop-summary')");
-  await click(button('.shop-details', '重新选择这家店'));
+  await click(button('.shop-row', '重新选择这家店'));
   await waitFor("document.querySelector('.shop-detail-page') !== null");
   assert.equal(await evaluate("document.querySelector('.detail-shop-header h1').textContent"), record.shopNameSnapshot); passed(current);
 
   current = 'B11 设置隐藏/显示随机工具，返回候选立即生效';
-  await nav('个性化'); await waitFor("Array.from(document.querySelectorAll('label')).some(l => l.textContent === '显示随机挑选按钮')");
-  await click("Array.from(document.querySelectorAll('label')).find(l => l.textContent === '显示随机挑选按钮')");
+  await nav('个性化'); await click(button('.settings-form', '更多设置'));
+  await waitFor("Array.from(document.querySelectorAll('label')).some(l => l.textContent.includes('显示“随机选一组”按钮'))");
+  await click("Array.from(document.querySelectorAll('label')).find(l => l.textContent.includes('显示“随机选一组”按钮'))");
   const user = await db.user.findFirstOrThrow();
   for (let n = 0; n < 100; n++) {
     const row = await db.userSetting.findUniqueOrThrow({ where: { userId: user.id } });
@@ -238,12 +246,13 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   assert.equal(JSON.parse((await db.userSetting.findUniqueOrThrow({ where: { userId: user.id } })).settingsJson).showRandom, false);
-  await nav('候选'); await waitFor("document.querySelectorAll('.b-card').length === 2");
-  assert.equal(await evaluate("Array.from(document.querySelectorAll('.b-footer button')).some(b => b.textContent.includes('帮我随机选一个'))"), false);
-  await nav('个性化'); await waitFor("Array.from(document.querySelectorAll('label')).some(l => l.textContent === '显示随机挑选按钮')");
-  await click("Array.from(document.querySelectorAll('label')).find(l => l.textContent === '显示随机挑选按钮')");
+  await nav('候选'); await waitFor("document.querySelectorAll('.b-shop-card').length === 2");
+  assert.equal(await evaluate("!!document.querySelector('.b-random-fab')"), false);
+  await nav('个性化'); await click(button('.settings-form', '更多设置'));
+  await waitFor("Array.from(document.querySelectorAll('label')).some(l => l.textContent.includes('显示“随机选一组”按钮'))");
+  await click("Array.from(document.querySelectorAll('label')).find(l => l.textContent.includes('显示“随机选一组”按钮'))");
   await waitFor("document.querySelector('.toast') === null");
-  await nav('候选'); await waitFor("Array.from(document.querySelectorAll('.b-footer button')).some(b => b.textContent.includes('帮我随机选一个'))"); passed(current);
+  await nav('候选'); await waitFor("!!document.querySelector('.b-random-fab')"); passed(current);
 
   current = 'B12 桌面布局与最终截图';
   await nav('记录'); await waitFor("document.querySelector('.shop-summary') !== null");
@@ -260,7 +269,7 @@ try {
       await nav(tab);
       await waitFor(`document.querySelector(${JSON.stringify(selector)}) !== null`);
       if (tab === '首页') await waitFor("document.querySelector('.merchant-card') !== null");
-      if (tab === '候选') await waitFor("document.querySelector('.b-card') !== null");
+      if (tab === '候选') await waitFor("document.querySelector('.b-shop-card') !== null");
       if (tab === '记录') await waitFor("document.querySelector('.shop-summary') !== null");
       if (tab === '个性化') await waitFor("document.querySelector('input[role=switch]') !== null");
       const state = await evaluate(`(() => {
@@ -275,9 +284,9 @@ try {
       })()`);
       assert.equal(state.noOverflow, true, `${size}/${name} overflows horizontally`);
       assert.ok(state.fonts.every((font: string) => font === state.font), `${size}/${name} has mixed font stacks`);
-      assert.equal(state.canvas, '#f7f4ee');
-      assert.equal(state.color, 'rgb(44, 36, 29)');
-      assert.equal(state.background, 'rgb(247, 244, 238)');
+      assert.equal(state.canvas, '#f5f5f7');
+      assert.equal(state.color, 'rgb(29, 29, 31)');
+      assert.equal(state.background, 'rgb(245, 245, 247)');
       assert.ok(contrast(state.brand, '#ffffff') >= 4.5, 'primary button text needs sufficient contrast');
       assert.ok(contrast(state.muted, state.canvas) >= 4.5, 'secondary text needs sufficient contrast');
       assert.ok(contrast(state.controlLine, '#ffffff') >= 3, 'input outlines need sufficient contrast');
@@ -298,15 +307,15 @@ try {
     await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code, modifiers });
   };
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await nav('候选'); await waitFor("document.querySelector('.b-pick') !== null");
-  await click("document.querySelector('.b-pick')"); await waitFor("document.querySelector('.b-dialog') !== null");
+  await nav('候选'); await waitFor("document.querySelector('.b-random-fab') !== null");
+  await click("document.querySelector('.b-random-fab')"); await waitFor("document.querySelector('.b-dialog') !== null");
   await evaluate("Array.from(document.querySelectorAll('.b-dialog button:not(:disabled), .b-dialog input:not(:disabled)')).at(-1).focus()");
   await key('Tab', 9);
   assert.equal(await evaluate("document.activeElement === document.querySelector('.b-dialog button')"), true);
   await key('Tab', 9, 8);
   assert.equal(await evaluate("document.querySelector('.b-dialog').contains(document.activeElement)"), true);
   await key('Escape', 27); await waitFor("!document.querySelector('.b-dialog')");
-  assert.equal(await evaluate("document.activeElement.classList.contains('b-pick')"), true);
+  assert.equal(await evaluate("document.activeElement.classList.contains('b-random-fab')"), true);
   await nav('记录'); await waitFor("document.querySelector('.shop-summary') !== null");
   await click("document.querySelector('.shop-summary')"); await waitFor("document.querySelector('.edit-button') !== null");
   await click("document.querySelector('.edit-button')"); await waitFor("document.querySelector('dialog[open]') !== null");
@@ -318,8 +327,8 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp('Page.navigate', { url: appOrigin });
   await waitFor("document.querySelector('.merchant-card') !== null");
-  assert.equal(await evaluate("document.querySelector('nav [aria-current=page]').textContent.trim() === '首页'"), true);
-  assert.equal(await evaluate("document.querySelector('.discovery-app').getBoundingClientRect().width === innerWidth"), true);
+  assert.equal(await evaluate("document.querySelector('nav [aria-current=page]')?.textContent.trim()"), '首页');
+  assert.equal(await evaluate("document.querySelector('.discovery-app').getBoundingClientRect().width"), await evaluate('document.documentElement.clientWidth'));
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
   await screenshot('unified-desktop-root-home.png'); passed(current);
 
@@ -378,12 +387,39 @@ try {
   assert.equal((await accountData('/candidates')).items.length, candidateCount);
   assert.equal((await accountData('/records')).items.length, recordCount);
   assert.deepEqual(await homeRanking(), rankingA); passed(current);
+
+  current = 'B18 饮食偏好：手动值、点餐来源和撤回授权';
+  await nav('个性化');
+  await waitFor("document.querySelector('.settings-form') !== null");
+  const dishName = (await accountData('/records')).items[0].dishes[0].dishNameSnapshot;
+  const preference = `document.querySelector('input[aria-label="添加偏好"]')`;
+  await evaluate(`(() => {
+    const input = ${preference};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(dishName)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await click("document.querySelector('button[aria-label=添加偏好]')");
+  const slider = `Array.from(document.querySelectorAll('.taste-slider input')).find(e => e.getAttribute('aria-label') === ${JSON.stringify(dishName + '的推荐强度')})`;
+  const historySwitch = `Array.from(document.querySelectorAll('.setting-title')).find(e => e.textContent === '历史记录')`;
+  await waitFor(`${slider}?.value === '80' && !document.querySelector('.settings-form').disabled`);
+  await click(historySwitch);
+  await waitFor("document.body.innerText.includes('已结合 1 次点餐记录')");
+  await click(`Array.from(document.querySelectorAll('.taste-key')).find(e => e.textContent.includes(${JSON.stringify(dishName)}))`);
+  await waitFor(`document.querySelector('.taste-detail')?.textContent.includes(${JSON.stringify('近期点过：' + dishName)})`);
+  assert.equal(await evaluate(`${slider}.value`), '80');
+  await click(historySwitch);
+  await waitFor("!document.body.innerText.includes('近期点过：') && !document.querySelector('.settings-form').disabled");
+  const withdrawn = await accountData('/me/settings');
+  assert.equal(withdrawn.consents.history, false);
+  assert.equal(withdrawn.preferences.tasteWeights[dishName], 80);
+  assert.equal(withdrawn.derived?.sources?.[dishName], undefined);
+  passed(current);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   results.push({ name: current, passed: false, error: message });
   console.error(`FAIL ${current}: ${message}`); process.exitCode = 1;
 } finally {
-  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 17, results }, null, 2));
+  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 18, results }, null, 2));
   if (ws?.readyState === WebSocket.OPEN) ws.close();
   chrome?.kill();
   await vite.close(); await app.close(); await database.close();
