@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { CatalogEntry, DishDTO, InvalidOfferDiagnostic, ShopDTO } from '../catalog/index.js';
 import type { TrustedProfileContext } from '../profile/index.js';
 import type { Conditions, historyRecordSchema } from './recommendation.schemas.js';
+import type { TasteMapping } from './taste.js';
 
 export type RecommendationHistoryRecord = z.infer<typeof historyRecordSchema>;
 /** C owns loading/filtering its records. The transaction and identity come from the server. */
@@ -31,5 +32,9 @@ export type RecommendInput = {
   requestedShopCount: number;
   now: Date;
   policy?: RecommendationPolicy;
+  /** 可选的自定义口味语义映射（由线 A / LLM 分类层注入）。 */
+  tasteMappings?: ReadonlyMap<string, TasteMapping>;
+  /** 可选的动态口味微调参数（为后续 L2 预留，引擎内部限制上下限）。 */
+  dynamicTasteBoosts?: Readonly<Record<string, number>>;
 };
 export type RecommendationComputation = { data: RecommendationDTO; diagnostics: InvalidOfferDiagnostic[] };

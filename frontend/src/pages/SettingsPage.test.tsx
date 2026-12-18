@@ -560,4 +560,23 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('口味偏好暂未用于推荐')).toBeVisible();
     expectPatches(fetch, { consents: { taste: false } });
   });
+
+  it('displays derived history record count and delta badges without overwriting manual slider values', async () => {
+    await openSettings({
+      ...defaultSettings,
+      consents: { ...defaultSettings.consents, history: true },
+      derived: {
+        historyRecordCount: 4,
+        historyDeltas: { 香辣: 15, 清淡: -6 },
+        effectiveWeights: { 家常: 50, 清淡: 44, 香辣: 65, 酸辣: 50, 甜口: 50 },
+      },
+    });
+    expect(screen.getByText('已结合 4 次点餐记录')).toBeVisible();
+    expect(slider('香辣')).toHaveValue('50');
+    expect(slider('香辣')).toHaveAttribute('aria-valuetext', '默认强度，50，记录 +15');
+    expect(screen.getByText('记录 +15')).toBeVisible();
+    expect(screen.getByText('记录 -6')).toBeVisible();
+    // 圆环图使用合并后的权重，香辣（65）排第一。
+    expect(screen.getByRole('img', { name: /口味偏好分布：香辣/ })).toBeVisible();
+  });
 });

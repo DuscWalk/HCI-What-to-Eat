@@ -1,5 +1,5 @@
-export type { SessionResponseDTO, SettingsDTO, SettingsPatchInput } from './profile.schemas.js';
-export { DEFAULT_TASTE_WEIGHT } from './profile.schemas.js';
+export type { DerivedTastePreferences, SessionResponseDTO, SettingsDTO, SettingsPatchInput, SettingsResponseDTO } from './profile.schemas.js';
+export { DEFAULT_TASTE_WEIGHT, TASTE_PRESETS } from './profile.schemas.js';
 export { createOrReuseSession, getTrustedProfileContext, getUserSettings, patchUserSettings } from './profile.service.js';
 export type {
   BeforeCandidateLimitChange,

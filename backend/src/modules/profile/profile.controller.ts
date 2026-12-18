@@ -3,15 +3,20 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireSession, SESSION_COOKIE_NAME } from '../../common/auth.js';
 import { AppError } from '../../common/errors.js';
-import { accountCredentialsSchema, sessionBodySchema, settingsPatchSchema, type SessionResponseDTO } from './profile.schemas.js';
+import { accountCredentialsSchema, sessionBodySchema, settingsPatchSchema, type DerivedTastePreferences, type SessionResponseDTO, type SettingsDTO, type SettingsResponseDTO } from './profile.schemas.js';
 import { currentAccount, loginAccount, registerAccount, revokeAccountSession } from './account.service.js';
 import { createOrReuseSession, getUserSettings, patchUserSettings, type BeforeCandidateLimitChange } from './profile.service.js';
+
+export type DerivedTasteLoader = (input: {
+  prisma: PrismaClient; userId: string; now: Date; settings: SettingsDTO;
+}) => Promise<DerivedTastePreferences | undefined>;
 
 type ProfileControllerOptions = {
   prisma: PrismaClient;
   cookieSecure: boolean;
   now: () => Date;
   onBeforeCandidateLimitChange?: BeforeCandidateLimitChange;
+  loadDerivedTaste?: DerivedTasteLoader;
 };
 
 const emptyQuerySchema = z.object({}).strict();
@@ -21,8 +26,13 @@ function sessionUserId(request: FastifyRequest): string {
 }
 
 export const profileController: FastifyPluginAsync<ProfileControllerOptions> = async (app, options) => {
-  const { prisma, cookieSecure, now, onBeforeCandidateLimitChange } = options;
+  const { prisma, cookieSecure, now, onBeforeCandidateLimitChange, loadDerivedTaste } = options;
   const preHandler = requireSession(prisma, now);
+  const attachDerived = async (userId: string, settings: SettingsDTO, at: Date): Promise<SettingsResponseDTO> => {
+    if (!settings.consents.history || !loadDerivedTaste) return settings;
+    const derived = await loadDerivedTaste({ prisma, userId, now: at, settings });
+    return derived && derived.historyRecordCount > 0 ? { ...settings, derived } : settings;
+  };
   const cookieOptions = { httpOnly: true, sameSite: 'lax' as const, path: '/api/v1', secure: cookieSecure };
   const replyWithSession = (reply: FastifyReply, session: { token: string; expiresAt: Date }, data: unknown) =>
     reply.header('Cache-Control', 'no-store').setCookie(SESSION_COOKIE_NAME, session.token, {
@@ -61,12 +71,17 @@ export const profileController: FastifyPluginAsync<ProfileControllerOptions> = a
 
   app.get('/me/settings', { preHandler }, async (request) => {
     emptyQuerySchema.parse(request.query);
-    return { data: await getUserSettings(prisma, sessionUserId(request)) };
+    const userId = sessionUserId(request);
+    const at = now();
+    return { data: await attachDerived(userId, await getUserSettings(prisma, userId), at) };
   });
 
   app.patch('/me/settings', { preHandler }, async (request) => {
     emptyQuerySchema.parse(request.query);
     const patch = settingsPatchSchema.parse(request.body);
-    return { data: await patchUserSettings(prisma, sessionUserId(request), patch, { now: now(), onBeforeCandidateLimitChange }) };
+    const userId = sessionUserId(request);
+    const at = now();
+    const updated = await patchUserSettings(prisma, userId, patch, { now: at, onBeforeCandidateLimitChange });
+    return { data: await attachDerived(userId, updated, at) };
   });
 };

@@ -1,5 +1,6 @@
-/* 候选页：顶上是分组标签（文件夹样式），组里先筛选、排序“店 × 平台”，下面按店列出菜。 */
+/* 候选页：顶上是分组标签（文件夹样式），组里按“一店一卡”展示：菜品在上，双平台报价对比在下。 */
 .b-page { width: 100%; max-width: var(--page-max); min-height: 0; margin-inline: auto; padding: 24px var(--page-gutter) var(--nav-clearance); color: var(--ink); background: var(--canvas); }
+.b-page--with-random { padding-bottom: calc(148px + env(safe-area-inset-bottom)); }
 
 /* 分组标签：当前分组和下面的白色面板连成一体，其余标签是灰的。 */
 .group-tabs { position: relative; display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
@@ -62,40 +63,67 @@
 .b-platform--ELEME { background: #ddf6ff; color: #00688c; }
 .b-platform--NONE { background: var(--surface-soft); color: var(--ink-soft); }
 .b-mark { flex-shrink: 0; padding: 2px 6px; border: 1px solid #f2c94c; border-radius: var(--radius-sm); color: var(--brand-deep); font-size: 12px; font-weight: 600; }
+.b-saving { flex-shrink: 0; padding: 2px 6px; border-radius: var(--radius-sm); background: var(--ok-soft); color: var(--ok); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* 一项 = 一家店在一个平台上的一单。 */
-.b-offer-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
-.b-offer { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface-soft); }
-.b-offer--picked { border-color: #f2c94c; background: var(--brand-soft); }
-.b-offer-main { flex: 1; min-width: 0; }
-.b-offer h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 15px; font-weight: 700; }
-.b-offer h3 > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.b-offer p { display: -webkit-box; margin-top: 4px; overflow: hidden; color: var(--ink-muted); font-size: 12px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.b-offer-side { display: grid; flex-shrink: 0; justify-items: end; gap: 6px; }
-.b-offer-side strong { color: var(--price); font-size: 15px; font-variant-numeric: tabular-nums; }
-.b-offer-side button { min-height: 36px; padding: 4px 14px; border-radius: 999px; font-size: 13px; }
-.b-offer-side button:disabled { opacity: .55; }
-.b-offer--picked .b-offer-side button:disabled { opacity: 1; background: transparent; box-shadow: none; color: var(--brand-deep); }
-.b-muted { padding: 16px 4px 4px; color: var(--ink-muted); font-size: 13px; }
+/* 一店一卡：店名、菜品列表、底部双平台报价对比。 */
+.b-shop-list { display: grid; gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.b-shop-card { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.b-shop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 6px; }
+.b-shop-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.b-shop-head h3 { min-width: 0; color: var(--ink-strong); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.b-shop-count { flex-shrink: 0; color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
-.b-dishes { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
-.b-dish-shop { margin-top: 10px; }
-.b-dish-shop > h3 { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
-.b-dish-shop .b-swipe { margin-top: 6px; border-radius: var(--radius-md); }
-.b-shop-dish { display: flex; align-items: center; gap: 10px; padding-block: 2px; }
-.b-shop-dish img { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--radius-sm); object-fit: cover; background: var(--surface); }
+.b-shop-dishes { display: grid; padding: 0 14px 8px; }
+.b-shop-dishes .b-swipe { border-radius: var(--radius-md); }
+.b-shop-dishes .b-swipe + .b-swipe { border-top: 1px dashed var(--line-soft); }
+.b-shop-dish { display: flex; align-items: center; gap: 12px; padding-block: 8px; }
+.b-shop-dish img { width: 56px; height: 56px; flex-shrink: 0; border-radius: var(--radius-md); object-fit: cover; background: var(--surface-soft); }
 .b-shop-dish-copy { flex: 1; min-width: 0; }
-.b-shop-dish h4 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.b-shop-dish small { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.b-shop-dish h4 { margin: 0; color: var(--ink-strong); font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.b-shop-dish small { display: block; margin-top: 3px; color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.b-shop-offers { display: grid; border-top: 1px solid var(--line-soft); background: var(--surface-soft); }
+.b-offer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; transition: background-color 140ms var(--ease); }
+.b-offer-row + .b-offer-row { border-top: 1px dashed var(--line); }
+.b-offer-row--picked { background: var(--brand-soft); }
+.b-offer-info { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.b-offer-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.b-offer-info p { color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.b-offer-action { display: flex; align-items: center; flex-shrink: 0; gap: 10px; }
+.b-offer-action strong { color: var(--price); font-size: 16px; font-variant-numeric: tabular-nums; }
+.b-offer-action button { min-height: 34px; padding: 4px 14px; border-radius: 999px; font-size: 13px; }
+.b-offer-action button:disabled { opacity: .55; }
+.b-offer-row--picked .b-offer-action button:disabled { opacity: 1; background: transparent; box-shadow: none; color: var(--brand-deep); }
+.b-offer-empty { padding: 10px 14px; color: var(--ink-muted); font-size: 12px; }
+.b-muted { padding: 16px 4px 4px; color: var(--ink-muted); font-size: 13px; }
 
 .b-empty { padding: 32px 12px 16px; color: var(--ink-muted); text-align: center; }
 .b-empty svg { color: var(--ink-muted); }
 .b-empty h2 { margin: 10px 0 4px; color: var(--ink-soft); font-size: 17px; font-weight: 600; }
 .b-empty p { margin-bottom: 16px; font-size: 13px; }
 
-.b-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
-.b-footer button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--control-height); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-soft); }
-.b-footer button:only-child { margin-left: auto; }
+/* 悬浮骰子：与首页“帮我选”浮标保持一致的位置和黑底，配白色骰子图标。 */
+.b-random-fab {
+  position: fixed; z-index: 40; left: 12px; bottom: calc(84px + env(safe-area-inset-bottom));
+  display: grid; place-items: center; width: 48px; height: 48px;
+  border-radius: 50%; background: var(--ink); color: #ffffff;
+  box-shadow: 0 4px 8px rgb(0 0 0 / 17%);
+  touch-action: manipulation; user-select: none; -webkit-touch-callout: none;
+  transition: background-color 140ms var(--ease), transform 140ms var(--ease);
+}
+.b-random-fab:hover:not(:disabled) { background: var(--brand-strong); }
+.b-random-fab:focus-visible { outline-color: var(--brand); }
+.b-random-fab:active:not(:disabled) { transform: scale(.94); }
+.b-random-fab > svg { pointer-events: none; }
+
+.b-random-card { animation: b-random-pop 180ms var(--ease); }
+@keyframes b-random-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) {
+  .b-random-card { animation: none; }
+}
+.b-shop-dish--static + .b-shop-dish--static { border-top: 1px dashed var(--line-soft); }
+.b-dish-qty { flex-shrink: 0; color: var(--ink-soft); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.b-random-reroll { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .b-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; padding: 16px; border: 1px solid var(--danger-line); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger-strong); }
 .b-error button { min-height: 40px; padding: 6px 12px; border: 1px solid var(--danger-line); border-radius: var(--radius-sm); background: var(--surface); }
 
@@ -110,7 +138,10 @@
 @media (max-width: 600px) {
   .b-page { padding-top: 16px; }
   .b-group-panel { padding-inline: 12px; }
-  .b-offer { padding: 10px; }
+  .b-shop-head { padding: 10px 12px 4px; }
+  .b-shop-dishes { padding: 0 12px 6px; }
+  .b-offer-row { padding: 10px 12px; gap: 8px; }
+  .b-offer-action { gap: 8px; }
   .group-tab { padding-inline: 12px; font-size: 13px; }
 }
 

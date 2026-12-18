@@ -1,6 +1,5 @@
 import { resolveDishOffers, type CatalogEntry } from '../catalog/index.js';
 import { compareText } from '../catalog/offers.js';
-import { DEFAULT_TASTE_WEIGHT, type TrustedProfileContext } from '../profile/index.js';
 import type { Conditions } from './recommendation.schemas.js';
 import { DEFAULT_RECOMMENDATION_POLICY, validatePolicy } from './recommendation.policy.js';
 import type {
@@ -8,22 +7,8 @@ import type {
   RecommendationDTO, RecommendationDish, RecommendationHistoryRecord,
 } from './recommendation.types.js';
 import { qualityScore } from './quality.js';
+import { computeHistoryTasteDeltas, createTasteScorer } from './taste.js';
 export { qualityScore } from './quality.js';
-
-/**
- * An explicit taste choice for this request counts one point per matching taste and replaces saved weights.
- * Otherwise each saved weight adds (weight − 50) / 50: 100 → +1, 50 → 0, 0 → −1.
- */
-function tasteScorer(conditions: Conditions, context: TrustedProfileContext) {
-  const requested = conditions.tasteTags;
-  if (requested !== undefined) {
-    return (dish: CatalogEntry['dish']) => requested.filter((tag) => dish.tasteTags?.includes(tag)).length;
-  }
-  if (!context.consents.taste) return () => 0;
-  const weights = context.authorizedPreferences.tasteWeights;
-  return (dish: CatalogEntry['dish']) => [...new Set(dish.tasteTags ?? [])].reduce((score, tag) =>
-    score + (Object.hasOwn(weights, tag) ? weights[tag]! - DEFAULT_TASTE_WEIGHT : 0) / DEFAULT_TASTE_WEIGHT, 0);
-}
 
 function usableHistory(context: RecommendationContext, now: Date): RecommendationHistoryRecord[] {
   // The disabled branch does not inspect context.records at all.
@@ -49,12 +34,13 @@ function passesLogicalConditions(entry: CatalogEntry, conditions: Conditions): b
 }
 
 type Candidate = {
-  entry: CatalogEntry; value: RecommendationDish; tasteMatches: number; reliable: boolean;
+  entry: CatalogEntry; value: RecommendationDish; tasteMatches: number; preferenceTie: number; reliable: boolean;
   canTryNewDish: boolean; isNewShop: boolean; quality: number | null;
 };
 function compareCandidates(a: Candidate, b: Candidate): number {
   return Number(b.reliable) - Number(a.reliable)
     || b.tasteMatches - a.tasteMatches
+    || b.preferenceTie - a.preferenceTie
     || (b.quality ?? -1) - (a.quality ?? -1)
     || compareText(a.entry.shop.id, b.entry.shop.id) || compareText(a.entry.dish.id, b.entry.dish.id);
 }
@@ -68,7 +54,20 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
   if (context.consents.history && context.records === undefined) throw new Error('Authorized history was not loaded.');
   const diagnostics: RecommendationComputation['diagnostics'] = [];
   const history = usableHistory(context, now);
-  const tasteScore = tasteScorer(conditions, context);
+  const dishTagsById = history.length
+    ? new Map(catalog.map((entry) => [entry.dish.id, entry.dish.tasteTags]))
+    : new Map<string, readonly string[] | null>();
+  const { historyDeltas } = history.length
+    ? computeHistoryTasteDeltas(history, dishTagsById)
+    : { historyDeltas: {} };
+  // 严格遵守授权：未开启口味授权时不读取 authorizedPreferences。
+  const longTermTaste = createTasteScorer({
+    manualWeights: context.consents.taste ? context.authorizedPreferences.tasteWeights : undefined,
+    historyDeltas: context.consents.history ? historyDeltas : undefined,
+    mappings: input.tasteMappings,
+    dynamicBoosts: input.dynamicTasteBoosts,
+  });
+  const requestedTastes = conditions.tasteTags;
   const candidates: Candidate[] = [];
   const seenDishes = new Set<string>();
   for (const entry of catalog) {
@@ -94,9 +93,16 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
       && !ordered.some((record) => dishesOf(record).includes(entry.dish.id));
     const dish = { ...entry.dish, shop: entry.shop, offers: resolved.offers,
       lowestComparableOfferId: resolved.lowestComparableOfferId };
+    const subject = { tasteTags: entry.dish.tasteTags, name: entry.dish.name,
+      category: entry.dish.category, shopCategory: entry.shop.category };
+    const tasteMatches = requestedTastes === undefined
+      ? longTermTaste(subject)
+      : requestedTastes.filter((tag) => entry.dish.tasteTags?.includes(tag)).length;
+    // 本次显式指定口味时，主排序按本次匹配数；非空时仍保留长期偏好作为次级排序，空数组则显式覆盖为 0。
+    const preferenceTie = requestedTastes !== undefined && requestedTastes.length > 0 ? longTermTaste(subject) : 0;
     candidates.push({ entry, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
       lowestMatchingOfferId: resolved.lowestMatchingOfferId },
-      tasteMatches: tasteScore(entry.dish),
+      tasteMatches, preferenceTie,
       reliable, canTryNewDish, isNewShop: context.consents.history && context.records !== undefined && !shopHistory.length,
       quality: null });
   }

@@ -6,6 +6,8 @@ const tagLengthSchema = z.string().min(1).max(32);
 const storedTagsSchema = z.array(tagLengthSchema.refine((tag) => tag === tag.trim())).max(20)
   .refine((tags) => new Set(tags).size === tags.length);
 
+/** 与首页“帮我选”和菜品目录一致的 5 个标准口味。 */
+export const TASTE_PRESETS = ['家常', '清淡', '香辣', '酸辣', '甜口'] as const;
 /** Taste → how strongly to favour it, 0 (减少推荐) … 50 (默认强度) … 100 (增加推荐). Unlisted tastes count as 50. */
 export const DEFAULT_TASTE_WEIGHT = 50;
 const tasteWeightsSchema = z.record(
@@ -56,6 +58,15 @@ const settingsDtoSchema = z.object({
 }).strict();
 
 export type SettingsDTO = z.infer<typeof settingsDtoSchema>;
+export type DerivedTastePreferences = {
+  /** 参与计算的有效点餐记录条数。 */
+  historyRecordCount: number;
+  /** 各口味的历史偏移量（±15 封顶）。 */
+  historyDeltas: Record<string, number>;
+  /** 合并手动滑块与历史偏移后的最终权重（0~100）。 */
+  effectiveWeights: Record<string, number>;
+};
+export type SettingsResponseDTO = SettingsDTO & { derived?: DerivedTastePreferences };
 export type SessionResponseDTO = { expiresAt: string };
 export type SettingsPatchInput = { [K in keyof SettingsDTO]?: Partial<SettingsDTO[K]> };
 
