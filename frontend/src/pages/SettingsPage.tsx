@@ -90,6 +90,9 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   const view = draft ?? preferences.tasteWeights;
   const tastes = [...tastePresets, ...Object.keys(view).filter((tag) => !tastePresets.includes(tag))];
   const weightOf = (tag: string) => view[tag] ?? DEFAULT_WEIGHT;
+  const derived = consents.history && data.derived && data.derived.historyRecordCount > 0 ? data.derived : undefined;
+  const deltaOf = (tag: string) => derived?.historyDeltas[tag] ?? 0;
+  const clampWeight = (value: number) => Math.min(100, Math.max(0, value));
 
   useEffect(() => {
     const node = list.current!;
@@ -212,11 +215,18 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
       <div className="pref-section" role="group" aria-labelledby={distributionHeading}>
         <div className="pref-head">
           <h3 id={distributionHeading}>口味偏好分布</h3>
+          {derived && <p>已结合 {derived.historyRecordCount} 次点餐记录</p>}
         </div>
         <TasteDonut
           presets={tastePresets}
-          tastes={tastes.map((name) => ({ name, weight: weightOf(name),
-            saved: preferences.tasteWeights[name] ?? DEFAULT_WEIGHT }))}
+          tastes={tastes.map((name) => {
+            const delta = deltaOf(name);
+            return {
+              name,
+              weight: clampWeight(weightOf(name) + delta),
+              saved: clampWeight((preferences.tasteWeights[name] ?? DEFAULT_WEIGHT) + delta),
+            };
+          })}
         />
       </div>
 
@@ -227,6 +237,8 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
         <ul ref={list} className="taste-sliders">
           {tastes.map((tag) => {
             const weight = weightOf(tag);
+            const delta = deltaOf(tag);
+            const deltaText = delta !== 0 ? `记录 ${delta > 0 ? `+${delta}` : delta}` : null;
             const label = strengthLabel(weight);
             const custom = !tastePresets.includes(tag);
             return (
@@ -238,6 +250,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
               >
                 <span className="taste-slider-fill" aria-hidden="true" />
                 <span className="taste-slider-name" aria-hidden="true">{tag}</span>
+                {deltaText && <span className="taste-slider-delta" aria-hidden="true">{deltaText}</span>}
                 <span className="taste-slider-level" aria-hidden="true">{label}</span>
                 <input
                   ref={(node) => {
@@ -250,7 +263,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
                   step={1}
                   value={weight}
                   aria-label={`${tag}的推荐强度`}
-                  aria-valuetext={`${label}，${weight}`}
+                  aria-valuetext={deltaText ? `${label}，${weight}，${deltaText}` : `${label}，${weight}`}
                   onChange={(event) => { if (!touch.current) change(tag, Number(event.target.value)); }}
                   onKeyDown={(event) => {
                     // One step of 1 is too fine for the keyboard; arrows move by 5, Home/End stay native.

@@ -18,7 +18,7 @@ import { GroupTabs } from '../components/GroupTabs';
 import { UndoButton } from '../components/UndoButton';
 import { forgetGroupRemovals, lastRemoval, restoreRemoval, settleRemovals, useDishRemoval, useRemovals, type Removal } from '../candidateUndo';
 import { SegmentedControl } from '../components/controls';
-import { groupByShop, offerMarks, rankOffers, shopOffers, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
+import { dishUnitPrice, fastestShopIds, platformSavings, randomOptions, rankShopCards, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
 function Photo({ dish }: { dish: CandidateDish }) {
   return <img src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/food/fallback.svg'; }} />;
@@ -60,12 +60,18 @@ const platformOptions = [{ value: 'ALL', label: '不限' }, { value: 'MEITUAN', 
 const sortOptions = [{ value: 'ETA', label: '送达时间' }, { value: 'PRICE', label: '价格' }] as const;
 const dishIdsOf = (offer: ShopOffer) => offer.items.map(item => item.dishId).sort();
 const pickKey = (offer: ShopOffer) => `${offer.key}|${dishIdsOf(offer).join(',')}`;
-const dishSummary = (offer: ShopOffer) => offer.items.map(item => item.quantity > 1 ? `${item.dish.name}×${item.quantity}` : item.dish.name).join('、');
+const offerFeeNote = (offer: ShopOffer) => {
+  if (!offer.selectable) return null;
+  const parts: string[] = [];
+  if (offer.deliveryCents !== null) parts.push(offer.deliveryCents > 0 ? `配送${yuan(offer.deliveryCents)}` : '免配送');
+  if (offer.packagingCents != null && offer.packagingCents > 0) parts.push(`打包${yuan(offer.packagingCents)}`);
+  return parts.length ? parts.join(' / ') : null;
+};
 
 /**
- * 候选页：按分组看。组里每家店在每个平台上各算一项（不能跨店下单，一项就是一单），
- * 可按平台筛选、按送达时间或价格排序；选定某一项即记一条“最终选定”，不弹提示。
- * 跳转到平台商家页由其他成员负责，这里先不做。
+ * 候选页：按分组、一店一卡展示。每张卡先列该店的菜品（图、名、份数、左划删除），
+ * 底部直接对比这家店在美团/饿了么的报价（不能跨店下单，一行就是一单）；
+ * 选定某一行即记一条“最终选定”，不弹提示。跳转到平台商家页由其他成员负责，这里先不做。
  */
 export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   onHome: () => void; groupId?: string; onGroupChange?: (id: string) => void;
@@ -90,6 +96,8 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   const [platform, setPlatform] = useState<PlatformFilter>('ALL');
   const [sort, setSort] = useState<OfferSort>('ETA');
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [drawnKey, setDrawnKey] = useState<string | null>(null);
+  const lastDrawn = useRef<string | null>(null);
   // 同一项选定失败后重试沿用原来的 requestId，服务器据此不重复记。
   const requestIds = useRef(new Map<string, string>());
   const [quantities] = useState(() => createQuantityQueue(
@@ -99,9 +107,8 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
 
   const current = groups?.find(group => group.id === chosen) ?? groups?.[0];
   const groupItems = useMemo(() => items.filter(item => item.groupId === current?.id), [items, current?.id]);
-  const offers = useMemo(() => rankOffers(shopOffers(groupItems), platform, sort), [groupItems, platform, sort]);
-  const marks = useMemo(() => offerMarks(offers), [offers]);
-  const shops = useMemo(() => groupByShop(groupItems), [groupItems]);
+  const shopCards = useMemo(() => rankShopCards(groupItems, platform, sort), [groupItems, platform, sort]);
+  const fastestShops = useMemo(() => fastestShopIds(shopCards), [shopCards]);
   const removals = useRemovals();
   const undoable = lastRemoval(removals, current?.id, dishId => groupItems.some(item => item.dishId === dishId));
   const counts = useMemo(() => {
@@ -205,21 +212,52 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
       setPicked(previous => new Set(previous).add(key));
     });
   }
-  const filled = groups?.filter(group => counts.get(group.id)) ?? [];
-  const showRandom = settings?.settings.showRandom && filled.length > 1;
-  function randomGroup() {
-    const pick = filled[Math.floor(Math.random() * filled.length)];
-    if (!pick) return;
-    selectGroup(pick.id); setManage(false);
+  const pool = useMemo(() => groups ? randomOptions(groups, items, platform, sort) : [], [groups, items, platform, sort]);
+  const showRandom = Boolean(settings?.settings.showRandom && pool.length > 1);
+  const drawn = drawnKey ? pool.find(option => option.key === drawnKey) ?? null : null;
+  function rollRandom() {
+    if (!pool.length) return;
+    const candidates = pool.length > 1 && lastDrawn.current ? pool.filter(option => option.key !== lastDrawn.current) : pool;
+    const pick = candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0]!;
+    lastDrawn.current = pick.key;
+    setError('');
+    setManage(false);
+    setDrawnKey(pick.key);
+  }
+  function renderOffers(shopName: string, offers: ShopOffer[]) {
+    const savings = platformSavings(offers);
+    return <div className="b-shop-offers">
+      {offers.length ? offers.map(offer => {
+        const label = platformLabels[offer.listing.platformCode], done = picked.has(pickKey(offer));
+        const saving = savings.get(offer.key);
+        const feeNote = offerFeeNote(offer);
+        return <div key={offer.key} role="group" className={`b-offer-row${done ? ' b-offer-row--picked' : ''}`} aria-label={`${shopName}（${label}）`}>
+          <div className="b-offer-info">
+            <div className="b-offer-tags">
+              <span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span>
+              {saving != null && <span className="b-saving">省{yuan(saving)}</span>}
+            </div>
+            <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`}</p>
+          </div>
+          <div className="b-offer-action">
+            <div className="b-offer-price">
+              <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
+              {feeNote && <small>{feeNote}</small>}
+            </div>
+            <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>
+          </div>
+        </div>;
+      }) : <p className="b-offer-empty">暂无可选平台</p>}
+    </div>;
   }
 
-  return <section className="b-page" aria-label="候选页面" aria-busy={busy}>
+  return <section className={`b-page${showRandom ? ' b-page--with-random' : ''}`} aria-label="候选页面" aria-busy={busy}>
     <PageHeader title="我的候选" summary={current ? `${current.name} · ${groupItems.length} / ${settings?.settings.candidateLimit ?? '—'} 道菜` : '正在加载候选…'}
       actions={<>
         <UndoButton className="button button-ghost b-undo" removal={undoable} disabled={busy} onUndo={undo} />
         <button className="button button-ghost" disabled={busy || !current} onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>
       </>} />
-    {(loadError || (error && !confirming)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
+    {(loadError || (error && !confirming && !drawn)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
     {groups && current && <>
       {manage && groups.length > 1 && <p className="b-group-sort-hint"><GripHorizontal size={16} aria-hidden="true" />长按分组名，拖动排序</p>}
       <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup}
@@ -237,42 +275,78 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
               <div className="b-filter"><span aria-hidden="true">平台</span><SegmentedControl label="平台" value={platform} options={platformOptions} onChange={setPlatform} /></div>
               <div className="b-filter"><span aria-hidden="true">排序</span><SegmentedControl label="排序" value={sort} options={sortOptions} onChange={setSort} /></div>
             </div>
-            {offers.length ? <ol className="b-offer-list" aria-label="可选店铺">{offers.map(offer => {
-              const label = platformLabels[offer.listing.platformCode], done = picked.has(pickKey(offer));
-              return <li key={offer.key}><article className={`b-offer${done ? ' b-offer--picked' : ''}`} aria-label={`${offer.shop.name}（${label}）`}>
-                <div className="b-offer-main">
-                  <h3><span>{offer.shop.name}</span><span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span>
-                    {marks.get(offer.key)?.map(mark => <span key={mark} className="b-mark">{mark}</span>)}</h3>
-                  <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`} · {dishSummary(offer)}</p>
+            {shopCards.length ? <ol className="b-shop-list" aria-label="可选店铺">{shopCards.map(card => {
+              const totalCount = card.items.reduce((sum, item) => sum + item.quantity, 0);
+              return <li key={card.shop.id}><article className="b-shop-card" aria-label={card.shop.name}>
+                <header className="b-shop-head">
+                  <div className="b-shop-title">
+                    <h3>{card.shop.name}</h3>
+                    {fastestShops.has(card.shop.id) && <span className="b-mark">最快</span>}
+                  </div>
+                  {totalCount > 1 && <span className="b-shop-count">共{totalCount}份</span>}
+                </header>
+                <div className="b-shop-dishes">
+                  {card.items.map(item => {
+                    const unit = dishUnitPrice(item, card.offers);
+                    return <SwipeToDelete key={item.dishId} className="b-swipe" label={`移除${item.dish.name}`} disabled={busy} onDelete={() => remove(item)}>
+                      <div className="b-shop-dish">
+                        <Photo dish={item.dish} />
+                        <div className="b-shop-dish-copy">
+                          <h4>{item.dish.name}</h4>
+                          {unit && <small>{unit}</small>}
+                        </div>
+                        <QuantityStepper name={item.dish.name} quantity={item.quantity} disabled={busy} onChange={(next, button) => {
+                          if (next > item.quantity) candidateFlight(button)?.();
+                          changeQuantity(item, next);
+                        }} />
+                      </div>
+                    </SwipeToDelete>;
+                  })}
                 </div>
-                <div className="b-offer-side">
-                  <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
-                  <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>
-                </div>
+                {renderOffers(card.shop.name, card.offers)}
               </article></li>;
             })}</ol> : <p className="b-muted">{platform === 'ALL' ? '本组暂无可选店铺' : `${platformLabels[platform as PlatformCode]}暂无符合条件的店铺`}</p>}
-            <section className="b-dishes" aria-label="本组菜品">
-              {shops.map(({ shop, items: shopItems }) => <div className="b-dish-shop" key={shop.id}>
-                <h3>{shop.name}</h3>
-                {shopItems.map(item => <SwipeToDelete key={item.dishId} className="b-swipe" label={`移除${item.dish.name}`} disabled={busy} onDelete={() => remove(item)}>
-                  <div className="b-shop-dish">
-                    <Photo dish={item.dish} />
-                    <div className="b-shop-dish-copy"><h4>{item.dish.name}</h4></div>
-                    <QuantityStepper name={item.dish.name} quantity={item.quantity} disabled={busy} onChange={(next, button) => {
-                      if (next > item.quantity) candidateFlight(button)?.();
-                      changeQuantity(item, next);
-                    }} />
-                  </div>
-                </SwipeToDelete>)}
-              </div>)}
-            </section>
           </>}
       </div>
-      {(groupItems.length > 0 || showRandom) && <footer className="b-footer">
-        {showRandom && <button disabled={busy} onClick={randomGroup}><Dices size={21} />随机选一组</button>}
-        {groupItems.length > 0 && <button onClick={onHome}>返回首页</button>}
-      </footer>}
+      {showRandom && <button type="button" className="b-random-fab" aria-label="随机选一个" aria-haspopup="dialog" aria-expanded={Boolean(drawn)}
+        disabled={busy} onClick={rollRandom}><Dices size={22} aria-hidden="true" /></button>}
     </>}
+    {drawn && current && <CandidateDialog title={groups && groups.length > 1 ? `随机结果 · ${drawn.group.name}` : '随机结果'}
+      onClose={() => { if (!busy) { setError(''); setDrawnKey(null); } }}>
+      <article key={drawn.key} className="b-shop-card b-random-card" aria-label={drawn.card.shop.name}>
+        <header className="b-shop-head">
+          <div className="b-shop-title">
+            <h3>{drawn.card.shop.name}</h3>
+          </div>
+          {(() => {
+            const totalCount = drawn.card.items.reduce((sum, item) => sum + item.quantity, 0);
+            return totalCount > 1 ? <span className="b-shop-count">共{totalCount}份</span> : null;
+          })()}
+        </header>
+        <div className="b-shop-dishes">
+          {drawn.card.items.map(item => {
+            const unit = dishUnitPrice(item, drawn.card.offers);
+            return <div key={item.dishId} className="b-shop-dish b-shop-dish--static">
+              <Photo dish={item.dish} />
+              <div className="b-shop-dish-copy">
+                <h4>{item.dish.name}</h4>
+                {unit && <small>{unit}</small>}
+              </div>
+              {item.quantity > 1 && <span className="b-dish-qty">×{item.quantity}</span>}
+            </div>;
+          })}
+        </div>
+        {renderOffers(drawn.card.shop.name, drawn.card.offers)}
+      </article>
+      {error && <p className="field-error" role="alert">{error}</p>}
+      <div className="app-dialog-actions">
+        {drawn.group.id !== current.id && <button type="button" className="button button-ghost" disabled={busy}
+          onClick={() => { selectGroup(drawn.group.id); setError(''); setDrawnKey(null); }}>查看该分组</button>}
+        <button type="button" className="button button-ghost b-random-reroll" disabled={busy || pool.length < 2} onClick={rollRandom}>
+          <Dices size={17} aria-hidden="true" />换一个
+        </button>
+      </div>
+    </CandidateDialog>}
     {confirming && current && <GroupActionDialog action={confirming} name={current.name} busy={busy} error={error}
       onCancel={() => setConfirming(null)} onConfirm={() => void action(async () => {
         if (confirming === 'clear') await clearCandidateGroup(current.id);
