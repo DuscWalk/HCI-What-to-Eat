@@ -7,8 +7,11 @@ import type {
   RecommendationDTO, RecommendationDish, RecommendationHistoryRecord,
 } from './recommendation.types.js';
 import { qualityScore } from './quality.js';
-import { computeHistoryTasteDeltas, createTasteScorer } from './taste.js';
+import { computeHistoryTasteDeltas, createTasteScorer, recentCooldownPenalty } from './taste.js';
 export { qualityScore } from './quality.js';
+
+/** 综合排序权重：口味优先（0.50），熟店（0.25）与质量（0.25）均衡。 */
+const RANK_WEIGHTS = { taste: 0.5, familiar: 0.25, quality: 0.25 } as const;
 
 function usableHistory(context: RecommendationContext, now: Date): RecommendationHistoryRecord[] {
   // The disabled branch does not inspect context.records at all.
@@ -34,15 +37,33 @@ function passesLogicalConditions(entry: CatalogEntry, conditions: Conditions): b
 }
 
 type Candidate = {
-  entry: CatalogEntry; value: RecommendationDish; tasteMatches: number; preferenceTie: number; reliable: boolean;
+  entry: CatalogEntry; value: RecommendationDish; requestedMatches: number; tasteScore: number;
+  familiarScore: number; cooldown: number; reliable: boolean; compositeScore: number;
   canTryNewDish: boolean; isNewShop: boolean; quality: number | null;
 };
 function compareCandidates(a: Candidate, b: Candidate): number {
-  return Number(b.reliable) - Number(a.reliable)
-    || b.tasteMatches - a.tasteMatches
-    || b.preferenceTie - a.preferenceTie
-    || (b.quality ?? -1) - (a.quality ?? -1)
+  return b.requestedMatches - a.requestedMatches
+    || b.compositeScore - a.compositeScore
     || compareText(a.entry.shop.id, b.entry.shop.id) || compareText(a.entry.dish.id, b.entry.dish.id);
+}
+
+/** 确定性按店轮询打散：先取各店第 1 名，再取第 2 名……避免“帮我选”连续出现同一家店。 */
+function diversifyByShop(candidates: readonly Candidate[]): Candidate[] {
+  const buckets = new Map<string, Candidate[]>();
+  for (const candidate of candidates) {
+    const id = candidate.entry.shop.id;
+    const list = buckets.get(id);
+    if (list) list.push(candidate);
+    else buckets.set(id, [candidate]);
+  }
+  const groups = [...buckets.values()];
+  const result: Candidate[] = [];
+  for (let round = 0; result.length < candidates.length; round += 1) {
+    for (const group of groups) {
+      if (round < group.length) result.push(group[round]!);
+    }
+  }
+  return result;
 }
 
 /** Pure algorithm. Diagnostics are returned as data, not emitted as side effects. */
@@ -58,7 +79,7 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
     ? new Map(catalog.map((entry) => [entry.dish.id, entry.dish.tasteTags]))
     : new Map<string, readonly string[] | null>();
   const { historyDeltas } = history.length
-    ? computeHistoryTasteDeltas(history, dishTagsById)
+    ? computeHistoryTasteDeltas(history, dishTagsById, now)
     : { historyDeltas: {} };
   // 严格遵守授权：未开启口味授权时不读取 authorizedPreferences。
   const longTermTaste = createTasteScorer({
@@ -86,8 +107,11 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
     }
     if (!resolved.matchingOfferIds.length) continue;
     const shopHistory = history.filter((record) => record.shopId === entry.shop.id);
-    const ordered = shopHistory.filter((record) => record.kind === 'PREVIOUSLY_ORDERED' && record.source === 'MOCK_HISTORY');
+    // 真实记录（已选定）与曾点过都计入熟店度，不再写死只认 MOCK_HISTORY。
+    const ordered = shopHistory.filter((record) => record.kind === 'PREVIOUSLY_ORDERED' || record.kind === 'SELECTED');
     const reliable = ordered.length >= 2;
+    const familiarScore = ordered.length >= 2 ? 1 : ordered.length === 1 ? 0.5 : 0;
+    const cooldown = history.length ? recentCooldownPenalty(shopHistory, entry.shop.id, entry.dish.id, now) : 0;
     const dishesOf = (record: RecommendationHistoryRecord) => record.dishIds ?? (record.dishId ? [record.dishId] : []);
     const canTryNewDish = reliable && ordered.every((record) => dishesOf(record).length > 0)
       && !ordered.some((record) => dishesOf(record).includes(entry.dish.id));
@@ -95,15 +119,15 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
       lowestComparableOfferId: resolved.lowestComparableOfferId };
     const subject = { tasteTags: entry.dish.tasteTags, name: entry.dish.name,
       category: entry.dish.category, shopCategory: entry.shop.category };
-    const tasteMatches = requestedTastes === undefined
-      ? longTermTaste(subject)
+    const requestedMatches = requestedTastes === undefined
+      ? 0
       : requestedTastes.filter((tag) => entry.dish.tasteTags?.includes(tag)).length;
-    // 本次显式指定口味时，主排序按本次匹配数；非空时仍保留长期偏好作为次级排序，空数组则显式覆盖为 0。
-    const preferenceTie = requestedTastes !== undefined && requestedTastes.length > 0 ? longTermTaste(subject) : 0;
+    // 传入空数组 [] 时显式覆盖长期口味为 0；未传或传具体口味时均参与加权综合分。
+    const tasteScore = requestedTastes !== undefined && requestedTastes.length === 0 ? 0 : longTermTaste(subject);
     candidates.push({ entry, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
       lowestMatchingOfferId: resolved.lowestMatchingOfferId },
-      tasteMatches, preferenceTie,
-      reliable, canTryNewDish, isNewShop: context.consents.history && context.records !== undefined && !shopHistory.length,
+      requestedMatches, tasteScore, familiarScore, cooldown, reliable, compositeScore: 0,
+      canTryNewDish, isNewShop: context.consents.history && context.records !== undefined && !shopHistory.length,
       quality: null });
   }
 
@@ -125,6 +149,10 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
     const scores = matchingListings(candidate).map((listing) => qualityScore(listing, maxSales, policy.qualityWeights))
       .filter((score): score is number => score !== null);
     candidate.quality = scores.length ? Math.max(...scores) : null;
+    candidate.compositeScore = RANK_WEIGHTS.taste * candidate.tasteScore
+      + RANK_WEIGHTS.familiar * candidate.familiarScore
+      + RANK_WEIGHTS.quality * (candidate.quality ?? 0)
+      - candidate.cooldown;
   }
   candidates.sort(compareCandidates);
   return { candidates, diagnostics };
@@ -169,12 +197,13 @@ export function recommend(input: RecommendInput): RecommendationDTO {
   return computeRecommendation(input).data;
 }
 
-/** Drawer contract: hard-filter explicit taste choices, then page the same stable dish ranking. */
+/** Drawer contract: hard-filter explicit taste choices, diversify by shop deterministically, then page. */
 export function computeDishRecommendations(input: Omit<RecommendInput, 'requestedShopCount'>,
   offset: number, requiredTasteTags: readonly string[], pageSize: number) {
   const catalog = input.catalog.filter((entry) => requiredTasteTags.every((tag) => entry.dish.tasteTags?.includes(tag)));
   const { candidates, diagnostics } = collectCandidates({ ...input, catalog });
-  return { data: { items: candidates.slice(offset, offset + pageSize).map((candidate) => ({
+  const diversified = diversifyByShop(candidates);
+  return { data: { items: diversified.slice(offset, offset + pageSize).map((candidate) => ({
     ...candidate.value, qualityScore: candidate.quality,
-  })), offset, pageSize, total: candidates.length }, diagnostics };
+  })), offset, pageSize, total: diversified.length }, diagnostics };
 }

@@ -86,11 +86,13 @@ it('groups dishes and platform quotes inside one card per shop, filters by platf
   expect(guxiangCard.getByRole('heading', { name: '紫菜汤' })).toBeVisible();
   expect(guxiangCard.getByText('¥20.00起')).toBeVisible();
   expect(guxiangCard.getByText('共3份')).toBeVisible();
-  // 谷香小馆：美团 (2300-300)×2 + (800-300) + 300 = 4800；饿了么 (2500-300)×2 + (700-300) + 300 = 5100。配送费一家店只算一次。
+  // 谷香小馆：美团小计 4500（触发满35减10）+ 配送 300 - 1000 = 3800；饿了么小计 4800 + 300 - 1000 = 4100。配送费一家店只算一次。
   const meituan = within(offerRow('谷香小馆（美团）'));
-  expect(meituan.getByText('¥48.00')).toBeVisible();
-  expect(meituan.getByText('30分钟 · 含配送¥3.00')).toBeVisible();
-  expect(within(offerRow('谷香小馆（饿了么）')).getByText('¥51.00')).toBeVisible();
+  expect(meituan.getByText('¥38.00')).toBeVisible();
+  expect(meituan.queryByText('满35减10')).not.toBeInTheDocument();
+  expect(meituan.getByText('30分钟')).toBeVisible();
+  expect(meituan.getByText('配送¥3.00')).toBeVisible();
+  expect(within(offerRow('谷香小馆（饿了么）')).getByText('¥41.00')).toBeVisible();
   expect(within(offerRow('面面俱到（饿了么）')).getByText('¥18.00')).toBeVisible();
   // “最快”跨店标在店头，“省¥X.XX”同店跨平台标在平台行。
   expect(shopBadges('面面俱到')).toEqual(['最快']);
@@ -127,7 +129,8 @@ it('shows only per-shop savings without a fastest badge when there is a single s
 it('marks tied fastest shops and exact platform savings, omitting badges when equal', () => {
   const base = { shop: guxiang, items: [], selectable: true } as unknown as ShopOffer;
   const makeOffer = (key: string, etaMinutes: number | null, totalCents: number | null, selectable = true) =>
-    ({ ...base, key, etaMinutes, totalCents, deliveryCents: 0, selectable, listing: guxiang.platformListings[0] }) as ShopOffer;
+    ({ ...base, key, etaMinutes, totalCents, dishSubtotalCents: totalCents, packagingCents: 0, deliveryCents: 0,
+      discountCents: 0, coupon: null, selectable, listing: guxiang.platformListings[0] }) as ShopOffer;
   const makeCard = (id: string, offers: ShopOffer[]) => ({ shop: { ...guxiang, id }, items: [], offers, best: offers[0] ?? null }) as ShopCard;
 
   expect([...fastestShopIds([makeCard('a', [makeOffer('a1', 20, 1000)]), makeCard('b', [makeOffer('b1', 20, 1200)]), makeCard('c', [makeOffer('c1', 30, 1000)]), makeCard('d', [makeOffer('d1', 10, 100, false)])])]).toEqual(['a', 'b']);
@@ -137,6 +140,32 @@ it('marks tied fastest shops and exact platform savings, omitting badges when eq
   expect(Object.fromEntries(platformSavings([makeOffer('m', 30, 2000), makeOffer('e', 30, 2350)]))).toEqual({ m: 350 });
   expect(platformSavings([makeOffer('m', 30, 2000), makeOffer('e', 30, 2000)]).size).toBe(0);
   expect(platformSavings([makeOffer('m', 30, 2000), makeOffer('e', 30, 1500, false)]).size).toBe(0);
+});
+
+it('sums packaging fee per portion, shows breakdown, and applies the better of coupon or item discount without double counting', async () => {
+  const boxed = {
+    id: 'dish-pack', name: '盖浇饭', imageUrl: null, shop: mian, lowestComparableOfferId: 'op',
+    offers: [{
+      id: 'op', shopListingId: 'shop-2-e', platformCode: 'ELEME' as const, availability: 'AVAILABLE', priceStatus: 'COMPLETE', etaMinutes: 20,
+      price: { totalCents: 1800, components: { dishCents: 1400, packagingCents: 200, deliveryCents: 200, discountCents: 300 } },
+    }],
+  };
+  server({ items: [{ groupId: 'g1', dish: boxed, quantity: 2 }] });
+  render(<CandidatesPage onHome={() => {}} />);
+  const card = within(await screen.findByRole('article', { name: '面面俱到' }));
+  // 单菜参考价只显示菜价本身（不含打包费和配送费）。
+  expect(card.getByText('¥14.00')).toBeVisible();
+  // 2 份：菜价 2800 + 打包 400 = 3200；单品折扣 600 > 通用神券满20减5（500），取 600 不叠加；3200 + 配送 200 - 600 = 2800。
+  const row = within(offerRow('面面俱到（饿了么）'));
+  expect(row.getByText('¥28.00')).toBeVisible();
+  expect(row.queryByText(/满20减5|已减/)).not.toBeInTheDocument();
+  expect(row.getByText('20分钟')).toBeVisible();
+  expect(row.getByText('配送¥2.00 / 打包¥4.00')).toBeVisible();
+  // 加到 3 份：菜价 4200 + 打包 600 = 4800；通用神券满35减10（1000）> 单品折扣 900，切换为满35减10；4800 + 200 - 1000 = 4000。
+  fireEvent.click(card.getByRole('button', { name: '增加一份：盖浇饭' }));
+  expect(row.getByText('¥40.00')).toBeVisible();
+  expect(row.queryByText(/满35减10|已减/)).not.toBeInTheDocument();
+  expect(row.getByText('配送¥2.00 / 打包¥6.00')).toBeVisible();
 });
 
 it('records the chosen shop and platform right away without a notice, and reuses the request ID on retry', async () => {

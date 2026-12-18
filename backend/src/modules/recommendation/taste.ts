@@ -15,6 +15,15 @@ export type TasteMapping = {
 export const HISTORY_DELTA_MAX = 15;
 /** 累计命中 3 次菜品口味后达到满额偏移强度，避免单次点餐立刻拉满。 */
 const HISTORY_FULL_CONFIDENCE_HITS = 3;
+/** 历史口味时间衰减半衰期（天）：30 天前的记录权重减半。 */
+export const HISTORY_HALF_LIFE_DAYS = 30;
+/** 刚吃过冷却周期（天）及最大扣分。 */
+export const COOLDOWN_DAYS = 3;
+export const DISH_COOLDOWN_MAX = 0.25;
+export const SHOP_COOLDOWN_MAX = 0.1;
+const MS_PER_DAY = 86_400_000;
+/** 文本兜底匹配时视为否定的紧邻前缀字（如“不辣”“无糖”“免葱”）。 */
+const NEGATION_PREFIX = new Set(['不', '无', '免', '少', '非', '去']);
 /** 为后续 L2 动态调参预留的安全上下限。 */
 export const DYNAMIC_BOOST_MAX = 30;
 
@@ -31,13 +40,29 @@ export type DishTasteSubject = {
   shopCategory?: string | null;
 };
 
+/** 检查 haystack 中是否存在未被否定前缀（如“不辣”“无糖”）修饰的 term；若 term 自身以否定字开头则直接匹配。 */
+export function containsPositiveTerm(haystack: string, term: string): boolean {
+  if (!term) return false;
+  const startsWithNegation = NEGATION_PREFIX.has(term[0]!);
+  let from = 0;
+  while (from <= haystack.length - term.length) {
+    const index = haystack.indexOf(term, from);
+    if (index === -1) return false;
+    if (startsWithNegation || index === 0 || !NEGATION_PREFIX.has(haystack[index - 1]!)) return true;
+    from = index + 1;
+  }
+  return false;
+}
+
 /**
  * 从有效记录（已选定 / 曾点过）中汇总各标准口味的历史偏移量。
  * 候选未选（CANDIDATE_NOT_SELECTED）、已删除或关闭“用于推荐”的记录不计入。
+ * 传入 now 时按 30 天半衰期做时间衰减，近期点餐权重更高。
  */
 export function computeHistoryTasteDeltas(
   records: readonly RecommendationHistoryRecord[],
   dishTagsById: ReadonlyMap<string, readonly string[] | null>,
+  now?: Date,
 ): { historyRecordCount: number; historyDeltas: Record<string, number> } {
   const counts = new Map<string, number>();
   let totalTagHits = 0;
@@ -46,6 +71,8 @@ export function computeHistoryTasteDeltas(
   for (const record of records) {
     if (record.deletedAt !== null || !record.useForRecommendation) continue;
     if (record.kind !== 'SELECTED' && record.kind !== 'PREVIOUSLY_ORDERED') continue;
+    const ageDays = now ? Math.max(0, (now.getTime() - record.occurredAt.getTime()) / MS_PER_DAY) : 0;
+    const decay = now ? Math.pow(0.5, ageDays / HISTORY_HALF_LIFE_DAYS) : 1;
     const dishIds = record.dishIds ?? (record.dishId ? [record.dishId] : []);
     let recordMatched = false;
     for (const dishId of new Set(dishIds)) {
@@ -53,8 +80,8 @@ export function computeHistoryTasteDeltas(
       if (!tags?.length) continue;
       for (const tag of new Set(tags)) {
         if (!presetSet.has(tag)) continue;
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-        totalTagHits += 1;
+        counts.set(tag, (counts.get(tag) ?? 0) + decay);
+        totalTagHits += decay;
         recordMatched = true;
       }
     }
@@ -73,6 +100,29 @@ export function computeHistoryTasteDeltas(
     if (delta !== 0) historyDeltas[preset] = delta;
   }
   return { historyRecordCount, historyDeltas };
+}
+
+/** 计算“刚吃过冷却”扣分：3 天内同道菜最多扣 0.25、同家店最多扣 0.10，线性衰减至 0，取较大值避免重复扣分。 */
+export function recentCooldownPenalty(
+  records: readonly RecommendationHistoryRecord[],
+  shopId: string,
+  dishId: string,
+  now: Date,
+): number {
+  let dishPenalty = 0;
+  let shopPenalty = 0;
+  for (const record of records) {
+    if (record.deletedAt !== null || !record.useForRecommendation) continue;
+    if (record.kind !== 'SELECTED' && record.kind !== 'PREVIOUSLY_ORDERED') continue;
+    if (record.shopId !== shopId) continue;
+    const ageDays = (now.getTime() - record.occurredAt.getTime()) / MS_PER_DAY;
+    if (ageDays < 0 || ageDays >= COOLDOWN_DAYS) continue;
+    const remaining = 1 - ageDays / COOLDOWN_DAYS;
+    shopPenalty = Math.max(shopPenalty, SHOP_COOLDOWN_MAX * remaining);
+    const dishIds = record.dishIds ?? (record.dishId ? [record.dishId] : []);
+    if (dishIds.includes(dishId)) dishPenalty = Math.max(dishPenalty, DISH_COOLDOWN_MAX * remaining);
+  }
+  return Math.max(dishPenalty, shopPenalty);
 }
 
 export function buildDerivedTastePreferences(
@@ -137,10 +187,12 @@ export function createTasteScorer(options: {
       return haystack;
     };
 
-    let score = 0;
+    let scoreSum = 0;
+    let matchedCount = 0;
     for (const [tag, factor] of factors) {
       if (dishTagSet.has(tag)) {
-        score += factor;
+        scoreSum += factor;
+        matchedCount += 1;
         continue;
       }
       const normalized = normalizeTasteTag(tag);
@@ -151,17 +203,22 @@ export function createTasteScorer(options: {
           if (dishTagSet.has(preset) && weight > 0) strength += weight;
         }
         strength = Math.min(1, strength);
-        if (strength < 0.6 && mapping.keywords.some((kw) => kw && textOf().includes(normalizeTasteTag(kw)))) {
+        if (strength < 0.6 && mapping.keywords.some((kw) => containsPositiveTerm(textOf(), normalizeTasteTag(kw)))) {
           strength = 0.6;
         }
-        score += factor * strength;
+        if (strength > 0) {
+          scoreSum += factor * strength;
+          matchedCount += 1;
+        }
         continue;
       }
-      // 线 A 尚未提供映射时，对非预设自定义词做温和的菜名/分类文本兜底。
-      if (!presetSet.has(tag) && normalized && textOf().includes(normalized)) {
-        score += factor * 0.5;
+      // 线 A 尚未提供映射时，对非预设自定义词做带否定前缀过滤的菜名/分类文本兜底。
+      if (!presetSet.has(tag) && containsPositiveTerm(textOf(), normalized)) {
+        scoreSum += factor * 0.5;
+        matchedCount += 1;
       }
     }
-    return score;
+    // 对命中标签取均值并封顶在 [-1, 1]，避免多标签菜分数膨胀。
+    return matchedCount === 0 ? 0 : clamp(scoreSum / matchedCount, -1, 1);
   };
 }

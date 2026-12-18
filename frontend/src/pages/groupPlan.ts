@@ -1,13 +1,32 @@
 import type { Candidate, CandidateGroup, PlatformCode, ShopListing } from '../api/candidates';
 
-/** 一家店在一个平台上点这组里它的那几道菜：估价、配送费、送达时间、能不能点。不能跨店下单，所以一项就是一单。 */
+/** 预设通用满减/神券档位（门槛按菜品小计 + 打包费计算，不含配送费）。 */
+export type CouponTier = { thresholdCents: number; discountCents: number };
+export const DEFAULT_PLATFORM_COUPONS: Readonly<Record<PlatformCode, readonly CouponTier[]>> = {
+  MEITUAN: [
+    { thresholdCents: 2000, discountCents: 500 },
+    { thresholdCents: 3500, discountCents: 1000 },
+    { thresholdCents: 5000, discountCents: 1500 },
+  ],
+  ELEME: [
+    { thresholdCents: 2000, discountCents: 500 },
+    { thresholdCents: 3500, discountCents: 1000 },
+    { thresholdCents: 5000, discountCents: 1500 },
+  ],
+};
+
+/** 一家店在一个平台上点这组里它的那几道菜：估价明细、神券、送达时间、能不能点。不能跨店下单，所以一项就是一单。 */
 export type ShopOffer = {
   key: string;
   shop: Candidate['dish']['shop'];
   listing: ShopListing;
   items: Candidate[];
   totalCents: number | null;
+  dishSubtotalCents: number | null;
+  packagingCents: number | null;
   deliveryCents: number | null;
+  discountCents: number | null;
+  coupon: CouponTier | null;
   etaMinutes: number | null;
   selectable: boolean;
 };
@@ -24,33 +43,87 @@ export type OfferSort = 'ETA' | 'PRICE';
 const platformOrder: PlatformCode[] = ['MEITUAN', 'ELEME'];
 const sum = (values: (number | null)[]) => values.some(value => value === null) ? null : values.reduce<number>((total, value) => total + value!, 0);
 
-// 单菜报价已含一份配送费；同一家店点几道菜，配送费只算一次。
-function estimate(shop: ShopOffer['shop'], items: Candidate[], listing: ShopListing): ShopOffer {
+/** 从预设档位中选出当前小计能触发的最大满减券。 */
+export function bestCoupon(subtotalCents: number, tiers: readonly CouponTier[]): CouponTier | null {
+  let picked: CouponTier | null = null;
+  for (const tier of tiers) {
+    if (subtotalCents >= tier.thresholdCents && (!picked || tier.discountCents > picked.discountCents)) picked = tier;
+  }
+  return picked;
+}
+
+const shortYuan = (cents: number) => cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace(/0$/, '');
+export const couponLabel = (tier: CouponTier) => `满${shortYuan(tier.thresholdCents)}减${shortYuan(tier.discountCents)}`;
+
+// 打包费与菜价按份累计，配送费一家店只算一次；单品折扣与整单通用神券取较优者，避免重复扣券。
+function estimate(
+  shop: ShopOffer['shop'],
+  items: Candidate[],
+  listing: ShopListing,
+  coupons: Readonly<Record<PlatformCode, readonly CouponTier[]>>,
+): ShopOffer {
   let selectable = listing.availability === 'AVAILABLE';
   let delivery: number | null = null;
   const etas: number[] = [];
-  const parts = items.map(item => {
+  const dishParts: (number | null)[] = [];
+  const packParts: (number | null)[] = [];
+  const discParts: (number | null)[] = [];
+
+  for (const item of items) {
     const offer = item.dish.offers.find(o => o.shopListingId === listing.id);
     if (!offer || offer.availability !== 'AVAILABLE' || offer.priceStatus === 'INVALID') selectable = false;
     if (offer?.etaMinutes != null) etas.push(offer.etaMinutes);
     const total = offer?.price?.totalCents ?? null;
-    const fee = offer?.price?.components?.deliveryCents ?? 0;
-    if (total === null || fee === null) return null;
+    const components = offer?.price?.components;
+    const fee = components?.deliveryCents === undefined ? 0 : components.deliveryCents;
+    if (total === null || fee === null) {
+      dishParts.push(null); packParts.push(null); discParts.push(null);
+      continue;
+    }
+    const pack = components?.packagingCents ?? 0;
+    const disc = components?.discountCents ?? 0;
+    const unitDish = components?.dishCents != null ? components.dishCents : Math.max(0, total - fee - pack + disc);
     delivery = Math.max(delivery ?? 0, fee);
-    return (total - fee) * item.quantity;
-  });
-  const dishes = sum(parts);
-  return { key: `${shop.id}|${listing.id}`, shop, listing, items, selectable,
-    totalCents: dishes === null ? null : dishes + (delivery ?? 0),
-    deliveryCents: dishes === null ? null : delivery,
-    etaMinutes: listing.etaMinutes ?? (etas.length ? Math.max(...etas) : null) };
+    dishParts.push(unitDish * item.quantity);
+    packParts.push(pack * item.quantity);
+    discParts.push(disc * item.quantity);
+  }
+
+  const dishSubtotalCents = sum(dishParts);
+  const packagingCents = sum(packParts);
+  const itemDiscountCents = sum(discParts);
+  if (dishSubtotalCents === null || packagingCents === null || itemDiscountCents === null) {
+    return {
+      key: `${shop.id}|${listing.id}`, shop, listing, items, selectable,
+      totalCents: null, dishSubtotalCents: null, packagingCents: null, deliveryCents: null,
+      discountCents: null, coupon: null,
+      etaMinutes: listing.etaMinutes ?? (etas.length ? Math.max(...etas) : null),
+    };
+  }
+
+  const deliveryCents = delivery ?? 0;
+  const rawSubtotal = dishSubtotalCents + packagingCents;
+  const matched = bestCoupon(rawSubtotal, coupons[listing.platformCode] ?? []);
+  const couponDiscount = matched?.discountCents ?? 0;
+  const useCoupon = matched !== null && couponDiscount > itemDiscountCents;
+  const discountCents = useCoupon ? couponDiscount : itemDiscountCents;
+  return {
+    key: `${shop.id}|${listing.id}`, shop, listing, items, selectable,
+    totalCents: Math.max(0, rawSubtotal + deliveryCents - discountCents),
+    dishSubtotalCents, packagingCents, deliveryCents, discountCents,
+    coupon: useCoupon ? matched : null,
+    etaMinutes: listing.etaMinutes ?? (etas.length ? Math.max(...etas) : null),
+  };
 }
 
 /** 组里的菜按店分开，每家店在每个能点的平台上各算一项。 */
-export function shopOffers(items: Candidate[]): ShopOffer[] {
+export function shopOffers(
+  items: Candidate[],
+  coupons: Readonly<Record<PlatformCode, readonly CouponTier[]>> = DEFAULT_PLATFORM_COUPONS,
+): ShopOffer[] {
   return groupByShop(items).flatMap(({ shop, items: shopItems }) => shop.platformListings
     .filter(listing => listing.availability === 'AVAILABLE')
-    .map(listing => estimate(shop, shopItems, listing)));
+    .map(listing => estimate(shop, shopItems, listing, coupons)));
 }
 
 export function groupByShop(items: Candidate[]) {
@@ -79,9 +152,14 @@ export function rankOffers(offers: ShopOffer[], platform: PlatformFilter, sort: 
 }
 
 /** 按店合并为卡片，每张卡内报价按当前排序排列，店铺卡之间按各自最优报价排序。 */
-export function rankShopCards(items: Candidate[], platform: PlatformFilter, sort: OfferSort): ShopCard[] {
+export function rankShopCards(
+  items: Candidate[],
+  platform: PlatformFilter,
+  sort: OfferSort,
+  coupons: Readonly<Record<PlatformCode, readonly CouponTier[]>> = DEFAULT_PLATFORM_COUPONS,
+): ShopCard[] {
   const byShop = new Map<string, ShopOffer[]>();
-  for (const offer of rankOffers(shopOffers(items), platform, sort)) {
+  for (const offer of rankOffers(shopOffers(items, coupons), platform, sort)) {
     const list = byShop.get(offer.shop.id) ?? [];
     list.push(offer);
     byShop.set(offer.shop.id, list);
@@ -99,16 +177,25 @@ export function rankShopCards(items: Candidate[], platform: PlatformFilter, sort
   });
 }
 
-/** 单菜参考价（不含配送费）：跨平台一致时显示单价，不同时显示最低价“起”。 */
+/** 单菜参考价（不含打包费与配送费）：跨平台一致时显示单价，不同时显示最低价“起”。 */
 export function dishUnitPrice(item: Candidate, offers: ShopOffer[]): string | null {
   const listingIds = new Set(offers.map(offer => offer.listing.id));
   const prices: number[] = [];
   for (const offer of item.dish.offers) {
     if (listingIds.size && !listingIds.has(offer.shopListingId)) continue;
     if (offer.availability !== 'AVAILABLE' || offer.priceStatus === 'INVALID') continue;
+    const components = offer.price?.components;
+    if (components?.dishCents != null) {
+      prices.push(components.dishCents);
+      continue;
+    }
     const total = offer.price?.totalCents ?? null;
-    const fee = offer.price?.components?.deliveryCents ?? null;
-    if (total !== null && fee !== null) prices.push(Math.max(0, total - fee));
+    const fee = components?.deliveryCents ?? null;
+    if (total !== null && fee !== null) {
+      const pack = components?.packagingCents ?? 0;
+      const disc = components?.discountCents ?? 0;
+      prices.push(Math.max(0, total - fee - pack + disc));
+    }
   }
   if (!prices.length) return null;
   const min = Math.min(...prices), max = Math.max(...prices);

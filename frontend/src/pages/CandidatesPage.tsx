@@ -60,12 +60,12 @@ const platformOptions = [{ value: 'ALL', label: '不限' }, { value: 'MEITUAN', 
 const sortOptions = [{ value: 'ETA', label: '送达时间' }, { value: 'PRICE', label: '价格' }] as const;
 const dishIdsOf = (offer: ShopOffer) => offer.items.map(item => item.dishId).sort();
 const pickKey = (offer: ShopOffer) => `${offer.key}|${dishIdsOf(offer).join(',')}`;
-const offerMeta = (offer: ShopOffer) => {
-  const parts = [offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`];
-  if (offer.selectable && offer.deliveryCents !== null) {
-    parts.push(offer.deliveryCents > 0 ? `含配送${yuan(offer.deliveryCents)}` : '免配送费');
-  }
-  return parts.join(' · ');
+const offerFeeNote = (offer: ShopOffer) => {
+  if (!offer.selectable) return null;
+  const parts: string[] = [];
+  if (offer.deliveryCents !== null) parts.push(offer.deliveryCents > 0 ? `配送${yuan(offer.deliveryCents)}` : '免配送');
+  if (offer.packagingCents != null && offer.packagingCents > 0) parts.push(`打包${yuan(offer.packagingCents)}`);
+  return parts.length ? parts.join(' / ') : null;
 };
 
 /**
@@ -230,16 +230,20 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
       {offers.length ? offers.map(offer => {
         const label = platformLabels[offer.listing.platformCode], done = picked.has(pickKey(offer));
         const saving = savings.get(offer.key);
+        const feeNote = offerFeeNote(offer);
         return <div key={offer.key} role="group" className={`b-offer-row${done ? ' b-offer-row--picked' : ''}`} aria-label={`${shopName}（${label}）`}>
           <div className="b-offer-info">
             <div className="b-offer-tags">
               <span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span>
               {saving != null && <span className="b-saving">省{yuan(saving)}</span>}
             </div>
-            <p>{offerMeta(offer)}</p>
+            <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`}</p>
           </div>
           <div className="b-offer-action">
-            <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
+            <div className="b-offer-price">
+              <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
+              {feeNote && <small>{feeNote}</small>}
+            </div>
             <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>
           </div>
         </div>;

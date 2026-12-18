@@ -90,7 +90,9 @@
 .b-offer-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
 .b-offer-info p { color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .b-offer-action { display: flex; align-items: center; flex-shrink: 0; gap: 10px; }
-.b-offer-action strong { color: var(--price); font-size: 16px; font-variant-numeric: tabular-nums; }
+.b-offer-price { display: grid; justify-items: end; gap: 1px; line-height: 1.2; }
+.b-offer-price strong { color: var(--price); font-size: 16px; font-variant-numeric: tabular-nums; }
+.b-offer-price small { color: var(--ink-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .b-offer-action button { min-height: 34px; padding: 4px 14px; border-radius: 999px; font-size: 13px; }
 .b-offer-action button:disabled { opacity: .55; }
 .b-offer-row--picked .b-offer-action button:disabled { opacity: 1; background: transparent; box-shadow: none; color: var(--brand-deep); }

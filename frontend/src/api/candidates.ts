@@ -1,7 +1,17 @@
 import { apiRequest } from './http';
 export type PlatformCode = 'MEITUAN' | 'ELEME';
-export type Offer = { id: string; shopListingId: string; platformCode: PlatformCode; availability: string; etaMinutes: number | null; priceStatus: string;
-  price: { totalCents: number | null; components?: { deliveryCents: number | null } } | null };
+export type Offer = {
+  id: string; shopListingId: string; platformCode: PlatformCode; availability: string; etaMinutes: number | null; priceStatus: string;
+  price: {
+    totalCents: number | null;
+    components?: {
+      dishCents?: number | null;
+      packagingCents?: number | null;
+      deliveryCents?: number | null;
+      discountCents?: number | null;
+    };
+  } | null;
+};
 export type ShopListing = { id: string; platformCode: PlatformCode; availability: string; etaMinutes?: number | null; deliveryFeeCents?: number | null };
 export type CandidateDish = { id: string; name: string; imageUrl: string | null; shop: { id: string; name: string; platformListings: ShopListing[] }; offers: Offer[]; lowestComparableOfferId: string | null };
 export type Candidate = { groupId: string; dishId: string; dish: CandidateDish; chosenListingId: string | null; chosenListingState: string; status: 'ACTIVE' | 'DELETED' | 'EXPIRED'; canRestore: boolean; restoreBlockedReason: string | null; expiresAt: string | null; quantity: number };

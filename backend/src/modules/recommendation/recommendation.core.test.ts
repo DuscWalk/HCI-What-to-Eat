@@ -135,9 +135,13 @@ describe('history evidence and familiar/new distinctions', () => {
     expect(recommend(input({ context: withHistory(records) })).items[0]?.category).toBe('FAMILIAR');
     expect(recommend(input({ context: withHistory(records.slice(0, 1)) })).items[0]?.category).toBe('GENERAL');
   });
-  test.each(['SELECTED', 'CANDIDATE_NOT_SELECTED'] as const)('%s records do not count as prior orders', (kind) => {
-    const records = [makeHistory({ kind, source: 'USER_ACTION' }), makeHistory({ id: fixtureId(8002), kind, source: 'USER_ACTION' })];
-    expect(recommend(input({ context: withHistory(records) })).items[0]?.category).toBe('GENERAL');
+  test('two valid SELECTED records also qualify the logical shop, while CANDIDATE_NOT_SELECTED does not', () => {
+    const selected = [makeHistory({ kind: 'SELECTED', source: 'USER_ACTION' }),
+      makeHistory({ id: fixtureId(8002), kind: 'SELECTED', source: 'USER_ACTION' })];
+    expect(recommend(input({ context: withHistory(selected) })).items[0]?.category).toBe('FAMILIAR');
+    const ignored = [makeHistory({ kind: 'CANDIDATE_NOT_SELECTED', source: 'USER_ACTION' }),
+      makeHistory({ id: fixtureId(8003), kind: 'CANDIDATE_NOT_SELECTED', source: 'USER_ACTION' })];
+    expect(recommend(input({ context: withHistory(ignored) })).items[0]?.category).toBe('GENERAL');
   });
   test('ignores other users, removed/disabled/future records and duplicate record ids', () => {
     const first = makeHistory();
@@ -170,11 +174,13 @@ describe('history evidence and familiar/new distinctions', () => {
 });
 
 describe('quality weights and a configurable novelty slot', () => {
-  test('each normalized field contributes exactly one third, with negative reviews reversed', () => {
+  test('each normalized field contributes exactly one third, with log sales and negative reviews reversed', () => {
     const listing = makeEntry().shop.platformListings[0]!;
     const base = { ...listing, salesCount: 0, ratingTenths: 0, negativeReviewRatePermille: 1000 };
     expect(qualityScore(base, 100, DEFAULT_QUALITY_WEIGHTS)).toBe(0);
     expect(qualityScore({ ...base, salesCount: 100 }, 100, DEFAULT_QUALITY_WEIGHTS)).toBeCloseTo(1 / 3);
+    expect(qualityScore({ ...base, salesCount: 10 }, 1000, DEFAULT_QUALITY_WEIGHTS))
+      .toBeCloseTo((Math.log1p(10) / Math.log1p(1000)) / 3);
     expect(qualityScore({ ...base, ratingTenths: 50 }, 100, DEFAULT_QUALITY_WEIGHTS)).toBeCloseTo(1 / 3);
     expect(qualityScore({ ...base, negativeReviewRatePermille: 0 }, 100, DEFAULT_QUALITY_WEIGHTS)).toBeCloseTo(1 / 3);
     expect(qualityScore({ ...base, salesCount: null }, 100, DEFAULT_QUALITY_WEIGHTS)).toBeNull();

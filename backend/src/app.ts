@@ -79,7 +79,7 @@ export function buildApp(options: BuildAppOptions = {}) {
         dishTagsById.set(dish.id, null);
       }
     }
-    const { historyRecordCount, historyDeltas } = computeHistoryTasteDeltas(eligible, dishTagsById);
+    const { historyRecordCount, historyDeltas } = computeHistoryTasteDeltas(eligible, dishTagsById, now);
     if (!historyRecordCount) return undefined;
     return buildDerivedTastePreferences(settings.preferences.tasteWeights, historyRecordCount, historyDeltas);
   };
