@@ -58,21 +58,44 @@ async function recommend(conditions = {}, offset = 0, pageSize?: number) {
   expect(response.statusCode).toBe(200);
   return response.json().data;
 }
-test.each([undefined, 5])('dish recommendation pages (requested size %s) cover all matches once in descending quality order', async (requestedSize) => {
+test.each([undefined, 5])('dish recommendation pages (requested size %s) cover all matches once in deterministic quality-ranked shop rounds', async (requestedSize) => {
   const seen = new Set<string>();
   const pageSize = requestedSize ?? 3;
-  let previous = Infinity;
+  const order: string[] = [];
+  const counts = new Map<string, number>();
+  let previousRound = 0;
+  let previousQuality = Infinity;
   for (let offset = 0; offset < dishCount; offset += pageSize) {
     const page = await recommend({}, offset, requestedSize);
     expect(page).toMatchObject({ total: dishCount, offset, pageSize });
     expect(page.items).toHaveLength(Math.min(pageSize, dishCount - offset));
     for (const item of page.items) {
       expect(seen.has(item.dish.id)).toBe(false); seen.add(item.dish.id);
-      expect(item.qualityScore).toBeLessThanOrEqual(previous); previous = item.qualityScore;
+      // Interleaving happens before pagination. A second dish from any shop must
+      // wait until every shop has supplied its first, regardless of page size.
+      const shop = item.dish.shopId;
+      const round = counts.get(shop) ?? 0;
+      expect(round).toBeGreaterThanOrEqual(previousRound);
+      if (!round) {
+        expect(item.qualityScore).toBeLessThanOrEqual(previousQuality);
+        previousQuality = item.qualityScore;
+      }
+      previousRound = round;
+      counts.set(shop, round + 1);
+      order.push(item.dish.id);
       expect(item.matchingOfferIds).toContain(item.lowestMatchingOfferId);
     }
   }
+  expect(counts.size).toBe(demoShops.length);
   expect(seen.size).toBe(dishCount);
+  // A different page size must reveal the same global order, not restart each round.
+  const otherSize = pageSize === 3 ? 5 : 3;
+  const replay: string[] = [];
+  for (let offset = 0; offset < dishCount; offset += otherSize) {
+    const page = await recommend({}, offset, otherSize);
+    replay.push(...page.items.map((item: { dish: { id: string } }) => item.dish.id));
+  }
+  expect(replay).toEqual(order);
   expect((await recommend({}, dishCount)).items).toEqual([]);
 });
 test('budget and ETA apply to the same offer and explicit taste is a hard filter', async () => {

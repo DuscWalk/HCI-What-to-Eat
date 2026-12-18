@@ -122,25 +122,37 @@ test('home quality feed interleaves authorized tastes and restores the public ra
   expect(await browse(cookie)).toEqual(baseline);
 });
 
+// With identical shop quality and no history, a full-strength explicit tag match
+// outranks other dishes (and inversely at zero). Cross-shop round robin is separate.
+function expectTasteOrder(items: Page['items'], taste: string, preferred: boolean) {
+  const shops = new Map<string, boolean[]>();
+  for (const item of items) {
+    const id = item.dish.shopId;
+    const matches = shops.get(id) ?? [];
+    matches.push(item.dish.tasteTags?.includes(taste) ?? false);
+    shops.set(id, matches);
+  }
+  expect(items.map(item => item.dish.id).sort()).toEqual(expectedIds);
+  const firstRound = [...shops.values()].map(matches => matches[0]!);
+  expect(firstRound[0]).toBe(preferred);
+  expect(new Set([...shops.values()].flat())).toEqual(new Set([true, false]));
+  // In this fixture the taste bonus exceeds the entire quality range.
+  for (const matches of [firstRound, ...shops.values()]) {
+    const boundary = matches.indexOf(!preferred);
+    if (boundary >= 0) expect(matches.slice(boundary)).not.toContain(preferred);
+  }
+}
+
 test.each(['清淡', '香辣', '酸辣', '重口', '健康', '甜口'])('unlimited requests inherit authorized saved taste %s as a ranking preference', async (taste) => {
   const cookie = await session();
   await settings(cookie, { preferences: { tasteWeights: { [taste]: 100 } }, consents: { taste: true } });
-  const items = await allDishes(cookie); // No tasteTags field: the frontend's fixed “不限” request.
-  expect(items.map(item => item.dish.id).sort()).toEqual(expectedIds); // Preferences change order, not eligibility.
-  expect(items[0]!.dish.tasteTags).toContain(taste);
-  const firstNonmatching = items.findIndex((item) => !item.dish.tasteTags?.includes(taste));
-  expect(firstNonmatching).toBeGreaterThan(0);
-  expect(items.slice(firstNonmatching).some((item) => item.dish.tasteTags?.includes(taste))).toBe(false);
+  expectTasteOrder(await allDishes(cookie), taste, true);
 });
 
-test.each(['香辣', '甜口', '清淡'])('unlimited requests move authorized saved low-weight taste %s to the end without excluding it', async (taste) => {
+test.each(['香辣', '甜口', '清淡'])('unlimited requests demote authorized saved taste %s without excluding it', async (taste) => {
   const cookie = await session();
   await settings(cookie, { preferences: { tasteWeights: { [taste]: 0 } }, consents: { taste: true } });
-  const items = await allDishes(cookie);
-  expect(items.map(item => item.dish.id).sort()).toEqual(expectedIds);
-  const firstMatching = items.findIndex((item) => item.dish.tasteTags?.includes(taste));
-  expect(firstMatching).toBeGreaterThan(0);
-  expect(items.slice(firstMatching).every((item) => item.dish.tasteTags?.includes(taste))).toBe(true);
+  expectTasteOrder(await allDishes(cookie), taste, false);
 });
 
 test.each(['香菜', '葱蒜', '辣椒', '海鲜', '牛羊肉', '乳制品', '鸡蛋', '花生'])('request avoid tag %s excludes matching dishes across all batches', async (avoid) => {
