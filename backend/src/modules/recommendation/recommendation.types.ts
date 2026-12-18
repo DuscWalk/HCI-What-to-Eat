@@ -26,6 +26,7 @@ export type RecommendationPolicy = {
 };
 export type RecommendInput = {
   catalog: readonly CatalogEntry[];
+  diet?: import('../semantics/profile.js').DietProfile;
   /** This request's own conditions; saved taste weights reach ranking through context, never through here. */
   conditions: Conditions;
   context: RecommendationContext;

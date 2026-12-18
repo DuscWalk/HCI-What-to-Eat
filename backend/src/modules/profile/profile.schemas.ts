@@ -65,6 +65,9 @@ export type DerivedTastePreferences = {
   historyDeltas: Record<string, number>;
   /** 合并手动滑块与历史偏移后的最终权重（0~100）。 */
   effectiveWeights: Record<string, number>;
+  sources?: Record<string, string[]>;
+  suggestions?: string[];
+  unmatched?: string[];
 };
 export type SettingsResponseDTO = SettingsDTO & { derived?: DerivedTastePreferences };
 export type SessionResponseDTO = { expiresAt: string };

@@ -17,6 +17,7 @@ model User {
   candidates Candidate[]
   candidateGroups CandidateGroup[]
   records    Record[]
+  dietSnapshot DietSnapshot?
 
   @@map("users")
 }
@@ -66,6 +67,8 @@ model Dish {
   name             String
   imageUrl         String?       @map("image_url")
   category         String?
+  description      String?
+  semantics        DishSemantic?
   tasteTagsJson    String?       @map("taste_tags_json")
   allergenTagsJson String?       @map("allergen_tags_json")
   portion          String?
@@ -218,4 +221,39 @@ model RecordDish {
   @@index([dishId, shopId])
   @@index([recordId, shopId])
   @@map("record_dishes")
+}
+
+// Only validated menu facts, never user data. A content hash guards re-imported dish IDs.
+model DishSemantic {
+  dishId       String   @id @map("dish_id")
+  fingerprint  String
+  version      String
+  featuresJson String   @map("features_json")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  dish         Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@map("dish_semantics")
+}
+
+model DietSnapshot {
+  userId      String   @id @map("user_id")
+  fingerprint String
+  summaryJson String   @map("summary_json")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@map("diet_snapshots")
+}
+
+// One task per resource. The lease is checked again before publishing a result.
+model SemanticJob {
+  key         String   @id
+  fingerprint String
+  attempts    Int      @default(0)
+  nextRunAt   DateTime @default(now()) @map("next_run_at")
+  lease       String?
+  failure     String?
+
+  @@index([nextRunAt])
+  @@map("semantic_jobs")
 }

@@ -1,3 +1,4 @@
+import { evidenceFor, type EvidenceIndex } from '../semantics/evidence.js';
 import { createHash } from 'node:crypto';
 import { DEFAULT_TASTE_WEIGHT } from '../profile/index.js';
 import type { RecommendationHistoryRecord } from '../recommendation/recommendation.types.js';
@@ -19,89 +20,7 @@ const AFFINITY_PRIOR_SIZE = 2;
 const AFFINITY_BOOST = 0.45;
 const STRONGLY_DISLIKED_RATIO = 0.25;
 
-// Map rich/secondary explicit tags to preset tastes with softer confidence unless configured directly.
-const TASTE_TAG_EXPANSIONS: Readonly<Record<string, ReadonlyArray<readonly [string, number]>>> = {
-  重口: [['香辣', 0.6]],
-  麻辣: [['香辣', 0.9]],
-  微辣: [['香辣', 0.75]],
-  中辣: [['香辣', 0.9]],
-  特辣: [['香辣', 1.0]],
-  爆辣: [['香辣', 1.0]],
-  鲜辣: [['香辣', 0.85]],
-  偏辣: [['香辣', 0.75]],
-  辣: [['香辣', 0.85]],
-  椒麻: [['香辣', 0.75]],
-  藤椒: [['香辣', 0.7]],
-  剁椒: [['香辣', 0.85]],
-  酸爽: [['酸辣', 0.65]],
-  酸甜: [['甜口', 0.7]],
-  微甜: [['甜口', 0.65]],
-  清甜: [['甜口', 0.65], ['清淡', 0.4]],
-  少糖: [['清淡', 0.4], ['甜口', 0.4]],
-  无糖: [['清淡', 0.6]],
-  健康: [['清淡', 0.55]],
-  低脂: [['清淡', 0.7]],
-  低卡: [['清淡', 0.7]],
-  少油: [['清淡', 0.7]],
-  少盐: [['清淡', 0.65]],
-  清爽: [['清淡', 0.75]],
-  原味: [['清淡', 0.55]],
-  清汤: [['清淡', 0.8]],
-  鲜美: [['清淡', 0.5], ['家常', 0.4]],
-  咸鲜: [['家常', 0.6]],
-  咸香: [['家常', 0.65]],
-  下饭: [['家常', 0.55]],
-};
-
-const DISH_TEXT_TASTES: ReadonlyArray<readonly [string, RegExp]> = [
-  ['香辣', /川菜|湘菜|麻辣|冒菜|水煮|剁椒|香辣|辣|藤椒|泡椒|宫保|毛血旺|火锅|烤鱼|口水鸡/u],
-  ['酸辣', /酸辣|酸菜鱼|螺蛳粉|酸汤|冬阴功|泡菜/u],
-  ['清淡', /清淡|清汤|清蒸|白灼|轻食|沙拉|色拉|时蔬|蔬菜碗|能量碗|白粥|菌菇|燕麦/u],
-  ['甜口', /甜品|蛋糕|糖水|布丁|冰淇淋|雪糕|焦糖|蜜汁|糖醋|照烧|红豆|双皮奶/u],
-  ['家常', /家常|番茄鸡蛋|蛋炒饭|卤肉|土豆丝|小炒/u],
-];
-
-const SHOP_CATEGORY_TASTES: ReadonlyArray<readonly [string, RegExp]> = [
-  ['香辣', /川菜|湘菜|麻辣烫|冒菜|麻辣香锅|烧烤|炸串|火锅/u],
-  ['清淡', /轻食|沙拉/u],
-  ['甜口', /甜品|蛋糕/u],
-  ['家常', /家常炒菜|家常菜/u],
-];
-
-function recordEvidence(target: Map<string, number>, tag: string, strength: number) {
-  if (strength > (target.get(tag) ?? 0)) target.set(tag, strength);
-}
-
-function dishTasteEvidence(dish: DishDTO, shopCategory: string | null, configuredTags: ReadonlySet<string>) {
-  const evidence = new Map<string, number>();
-  const explicit = dish.tasteTags ?? [];
-  if (explicit.length) {
-    for (const raw of explicit) {
-      const tag = raw.trim();
-      if (!tag) continue;
-      recordEvidence(evidence, tag, 1);
-      if (!configuredTags.has(tag)) {
-        for (const [preset, weight] of TASTE_TAG_EXPANSIONS[tag] ?? []) {
-          recordEvidence(evidence, preset, weight);
-        }
-      }
-    }
-    return evidence;
-  }
-  // When a dish lacks explicit taste tags, infer softer evidence from dish name/section, then shop cuisine.
-  const dishText = `${dish.name} ${dish.category ?? ''}`;
-  for (const [preset, pattern] of DISH_TEXT_TASTES) {
-    if (pattern.test(dishText)) recordEvidence(evidence, preset, 0.55);
-  }
-  if (shopCategory) {
-    for (const [preset, pattern] of SHOP_CATEGORY_TASTES) {
-      if (pattern.test(shopCategory)) recordEvidence(evidence, preset, 0.30);
-    }
-  }
-  return evidence;
-}
-
-function menuTastes({ shop, dishes, matchedDishIds }: DiscoveryShop, configuredTags: ReadonlySet<string>, category?: string) {
+function menuTastes({ shop, dishes, matchedDishIds }: DiscoveryShop, configuredTags: ReadonlySet<string>, category?: string, index?: EvidenceIndex) {
   const evidence = new Map<string, number>();
   let size = 0;
   for (const dish of dishes) {
@@ -112,7 +31,7 @@ function menuTastes({ shop, dishes, matchedDishIds }: DiscoveryShop, configuredT
     } else if (DRINK_CATEGORIES.includes(shop.category ?? '')
       || DRINK_CATEGORIES.some(drink => matchesBrowseCategory(drink, dish.name, dish.category))) continue;
     size++;
-    for (const [tag, strength] of dishTasteEvidence(dish, shop.category, configuredTags)) {
+    for (const [tag, strength] of index?.get(dish.id) ?? evidenceFor({ ...dish, shopCategory: shop.category }, configuredTags)) {
       evidence.set(tag, (evidence.get(tag) ?? 0) + strength);
     }
   }
@@ -148,7 +67,7 @@ export function mixCategoryShops<T extends { categoryTier: number }>(ordered: T[
 
 export function rankDiscovery<T extends DiscoveryShop>(
   shops: T[], query: Pick<DiscoveryQuery, 'sort' | 'category' | 'q' | 'refreshSeed'>, quality: (shop: T) => number,
-  weights: Readonly<Record<string, number>>, history: readonly RecommendationHistoryRecord[], now: Date,
+  weights: Readonly<Record<string, number>>, history: readonly RecommendationHistoryRecord[], now: Date, index?: EvidenceIndex,
 ): T[] {
   if (query.sort !== 'QUALITY' || query.q) return shops;
   const historyScores = new Map<string, number>();
@@ -166,7 +85,7 @@ export function rankDiscovery<T extends DiscoveryShop>(
     tag, weight: weights[tag] ?? DEFAULT_TASTE_WEIGHT, credit: 0,
   })) : [];
   const rows = shops.map(item => {
-    const menu = menuTastes(item, configuredTags, query.category);
+    const menu = menuTastes(item, configuredTags, query.category, index);
     const historyBonus = 0.06 * Math.min(1, (historyScores.get(item.shop.id) ?? 0) / 3);
     const random = createHash('sha256').update(query.refreshSeed ?? '').update(item.shop.id)
       .digest().readUInt32BE() / 2 ** 32;

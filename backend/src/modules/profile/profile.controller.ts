@@ -29,9 +29,9 @@ export const profileController: FastifyPluginAsync<ProfileControllerOptions> = a
   const { prisma, cookieSecure, now, onBeforeCandidateLimitChange, loadDerivedTaste } = options;
   const preHandler = requireSession(prisma, now);
   const attachDerived = async (userId: string, settings: SettingsDTO, at: Date): Promise<SettingsResponseDTO> => {
-    if (!settings.consents.history || !loadDerivedTaste) return settings;
+    if ((!settings.consents.history && !settings.consents.taste) || !loadDerivedTaste) return settings;
     const derived = await loadDerivedTaste({ prisma, userId, now: at, settings });
-    return derived && derived.historyRecordCount > 0 ? { ...settings, derived } : settings;
+    return derived ? { ...settings, derived } : settings;
   };
   const cookieOptions = { httpOnly: true, sameSite: 'lax' as const, path: '/api/v1', secure: cookieSecure };
   const replyWithSession = (reply: FastifyReply, session: { token: string; expiresAt: Date }, data: unknown) =>

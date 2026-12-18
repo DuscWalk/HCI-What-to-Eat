@@ -9,7 +9,10 @@ import { candidatesController, createCandidateCatalog, normalizeCandidateExpiry,
 import { selectionsController, createSelectionCatalog, type SelectionCatalog, type SelectionRecords } from './modules/selections/index.js';
 import { profileController, type DerivedTasteLoader } from './modules/profile/profile.controller.js';
 import type { BeforeCandidateLimitChange } from './modules/profile/index.js';
-import { buildDerivedTastePreferences, computeHistoryTasteDeltas, recommendationController, type RecommendationHistoryLoader, type RecommendationPolicy } from './modules/recommendation/index.js';
+import { loadDiet } from './modules/semantics/profile.js';
+import { getTrustedProfileContext } from './modules/profile/index.js';
+import { loadCatalog } from './modules/catalog/catalog.service.js';
+import { recommendationController, type RecommendationHistoryLoader, type RecommendationPolicy } from './modules/recommendation/index.js';
 import { validatePolicy } from './modules/recommendation/recommendation.policy.js';
 import { recordsController } from './modules/records/records.controller.js';
 import { selectionRecords, loadRecommendationHistory } from './modules/records/records.service.js';
@@ -60,29 +63,14 @@ export function buildApp(options: BuildAppOptions = {}) {
     }
     : options.onBeforeCandidateLimitChange;
   const recommendationHistory = options.loadRecommendationHistory ?? loadRecommendationHistory;
-  const loadDerivedTaste: DerivedTasteLoader = async ({ prisma: db, userId, now, settings }) => {
-    const records = await recommendationHistory({ tx: db, userId, now });
-    const eligible = records.filter((record) => record.userId === userId && record.deletedAt === null
-      && record.useForRecommendation && record.occurredAt <= now
-      && (record.kind === 'SELECTED' || record.kind === 'PREVIOUSLY_ORDERED'));
-    if (!eligible.length) return undefined;
-    const dishIds = [...new Set(eligible.flatMap((record) => record.dishIds ?? (record.dishId ? [record.dishId] : [])))];
-    if (!dishIds.length) return undefined;
-    const dishes = await db.dish.findMany({ where: { id: { in: dishIds } }, select: { id: true, tasteTagsJson: true } });
-    const dishTagsById = new Map<string, readonly string[] | null>();
-    for (const dish of dishes) {
-      if (!dish.tasteTagsJson) { dishTagsById.set(dish.id, null); continue; }
-      try {
-        const parsed: unknown = JSON.parse(dish.tasteTagsJson);
-        dishTagsById.set(dish.id, Array.isArray(parsed) ? parsed.filter((tag): tag is string => typeof tag === 'string') : null);
-      } catch {
-        dishTagsById.set(dish.id, null);
-      }
-    }
-    const { historyRecordCount, historyDeltas } = computeHistoryTasteDeltas(eligible, dishTagsById, now);
-    if (!historyRecordCount) return undefined;
-    return buildDerivedTastePreferences(settings.preferences.tasteWeights, historyRecordCount, historyDeltas);
-  };
+  const loadDerivedTaste: DerivedTasteLoader = async ({ prisma: db, userId, now }) => db.$transaction(async tx => {
+    const profile = await getTrustedProfileContext(tx, userId);
+    const records = profile.consents.history ? await recommendationHistory({ tx, userId, now }) : [];
+    const weights = profile.authorizedPreferences.tasteWeights;
+    if (!records.length && !Object.keys(weights).length) return undefined;
+    const { derived } = await loadDiet(tx, await loadCatalog(tx), userId, now, weights, records);
+    return derived.historyRecordCount || derived.unmatched?.length ? derived : undefined;
+  });
   app.register(profileController, { ...apiOptions, onBeforeCandidateLimitChange, loadDerivedTaste });
   if (candidateCatalog) app.register(candidatesController, { ...apiOptions, catalog: candidateCatalog });
   app.register(recordsController, apiOptions);

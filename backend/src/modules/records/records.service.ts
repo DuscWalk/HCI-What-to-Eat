@@ -99,7 +99,7 @@ export const loadRecommendationHistory: RecommendationHistoryLoader = async ({ t
   const rows = await tx.record.findMany({ where: { userId, deletedAt: null, useForRecommendation: true, occurredAt: { lte: now } }, include });
   return rows.map(row => ({
     id: row.id, userId, shopId: row.shopId, dishId: null,
-    dishIds: row.dishes.map(d => d.dishId), kind: row.kind as RecordKind,
+    dishIds: row.dishes.map(d => d.dishId), dishNames: row.dishes.map(d => d.dishNameSnapshot), kind: row.kind as RecordKind,
     source: row.source as 'USER_ACTION' | 'MOCK_HISTORY', occurredAt: row.occurredAt,
     deletedAt: null, useForRecommendation: true,
   }));

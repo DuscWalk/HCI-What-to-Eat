@@ -10,6 +10,9 @@ export type DerivedTastePreferences = {
   historyDeltas: Record<string, number>;
   /** 合并手动滑块与历史偏移后的最终权重（0~100）。 */
   effectiveWeights: Record<string, number>;
+  sources?: Record<string, string[]>;
+  suggestions?: string[];
+  unmatched?: string[];
 };
 export type SettingsDTO = {
   /** Taste → 0 (减少推荐) … 50 (默认强度) … 100 (增加推荐); a taste not listed is 50. */

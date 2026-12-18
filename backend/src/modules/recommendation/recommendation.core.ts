@@ -7,7 +7,8 @@ import type {
   RecommendationDTO, RecommendationDish, RecommendationHistoryRecord,
 } from './recommendation.types.js';
 import { qualityScore } from './quality.js';
-import { computeHistoryTasteDeltas, createTasteScorer, recentCooldownPenalty } from './taste.js';
+import { occasions, resolveDiet } from '../semantics/profile.js';
+import { createTasteScorer, recentCooldownPenalty } from './taste.js';
 export { qualityScore } from './quality.js';
 
 /** 综合排序权重：口味优先（0.50），熟店（0.25）与质量（0.25）均衡。 */
@@ -75,16 +76,10 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
   if (context.consents.history && context.records === undefined) throw new Error('Authorized history was not loaded.');
   const diagnostics: RecommendationComputation['diagnostics'] = [];
   const history = usableHistory(context, now);
-  const dishTagsById = history.length
-    ? new Map(catalog.map((entry) => [entry.dish.id, entry.dish.tasteTags]))
-    : new Map<string, readonly string[] | null>();
-  const { historyDeltas } = history.length
-    ? computeHistoryTasteDeltas(history, dishTagsById, now)
-    : { historyDeltas: {} };
-  // 严格遵守授权：未开启口味授权时不读取 authorizedPreferences。
+  const manual = context.consents.taste ? context.authorizedPreferences.tasteWeights : {};
+  const diet = input.diet ?? resolveDiet(catalog, manual, occasions(catalog, history, now, context.userId), now);
   const longTermTaste = createTasteScorer({
-    manualWeights: context.consents.taste ? context.authorizedPreferences.tasteWeights : undefined,
-    historyDeltas: context.consents.history ? historyDeltas : undefined,
+    manualWeights: diet.weights, index: diet.index,
     mappings: input.tasteMappings,
     dynamicBoosts: input.dynamicTasteBoosts,
   });
@@ -117,7 +112,7 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
       && !ordered.some((record) => dishesOf(record).includes(entry.dish.id));
     const dish = { ...entry.dish, shop: entry.shop, offers: resolved.offers,
       lowestComparableOfferId: resolved.lowestComparableOfferId };
-    const subject = { tasteTags: entry.dish.tasteTags, name: entry.dish.name,
+    const subject = { id: entry.dish.id, tasteTags: entry.dish.tasteTags, name: entry.dish.name,
       category: entry.dish.category, shopCategory: entry.shop.category };
     const requestedMatches = requestedTastes === undefined
       ? 0

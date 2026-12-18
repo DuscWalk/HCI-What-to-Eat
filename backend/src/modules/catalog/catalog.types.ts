@@ -61,6 +61,8 @@ export type OfferDishListing = Pick<DishListing,
   'id' | 'dishId' | 'shopId' | 'shopListingId' | 'availability' | 'priceCents' | 'packagingFeeCents' | 'discountCents'>
   & { salesCount?: number | null };
 export type CatalogEntry = {
+  description?: string | null;
+  semanticFeatures?: readonly import('../semantics/evidence.js').Feature[];
   dish: Omit<DishDTO, 'shop' | 'offers' | 'lowestComparableOfferId'>;
   shop: ShopDTO;
   dishListings: readonly OfferDishListing[];

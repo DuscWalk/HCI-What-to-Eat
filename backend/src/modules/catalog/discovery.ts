@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { getTrustedProfileContext } from '../profile/index.js';
 import type { RecommendationHistoryLoader } from '../recommendation/recommendation.types.js';
+import { loadDiet } from '../semantics/profile.js';
 import { loadCatalog, reportInvalidOffer } from './catalog.service.js';
 import { browseDishCategoryRelevance, discoverySearch, matchesBrowseCategory } from './discovery-match.js';
 import { categoryShopTier, mixCategoryShops, rankDiscovery } from './discovery-ranking.js';
@@ -40,13 +41,14 @@ function previewSales(dish: DishDTO) {
 
 export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery, diagnose: CatalogDiagnostics = reportInvalidOffer,
   personalization?: { userId: string; now: Date; loadHistory: RecommendationHistoryLoader }) {
-  const { catalog, profile, history } = await runSqliteWriteTransaction(prisma, async tx => {
+  const { catalog, profile, history, diet } = await runSqliteWriteTransaction(prisma, async tx => {
     const catalog = await loadCatalog(tx);
     if (!personalization) return { catalog, profile: null, history: [] };
     const { userId, now, loadHistory } = personalization;
     const profile = await getTrustedProfileContext(tx, userId);
     const history = profile.consents.history ? await loadHistory({ tx, userId, now }) : [];
-    return { catalog, profile, history };
+    const diet = await loadDiet(tx, catalog, userId, now, profile.authorizedPreferences.tasteWeights, history);
+    return { catalog, profile, history, diet };
   });
   const groups = new Map<string, DiscoveryGroup>();
   for (const entry of catalog) {
@@ -95,16 +97,16 @@ export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery,
     ? (a.shop.distanceMeters ?? Infinity) - (b.shop.distanceMeters ?? Infinity) : score(b) - score(a))
     || compareText(a.shop.id, b.shop.id));
   const now = personalization?.now ?? new Date();
-  const tasteWeights = profile?.authorizedPreferences.tasteWeights ?? {};
+  const tasteWeights = diet?.weights ?? {};
   const usableHistory = history.filter(record => record.userId === profile?.userId && record.deletedAt === null
     && record.useForRecommendation && record.occurredAt <= now);
   const ordered = category && !search && query.sort === 'QUALITY'
     ? mixCategoryShops([categoryShopTier.PRIMARY, categoryShopTier.SECTION, categoryShopTier.DISH, categoryShopTier.WEAK]
       .flatMap(tier => {
         const bucket = matched.filter(item => item.categoryTier === tier);
-        return bucket.length ? rankDiscovery(bucket, query, score, tasteWeights, usableHistory, now) : [];
+        return bucket.length ? rankDiscovery(bucket, query, score, tasteWeights, usableHistory, now, diet?.index) : [];
       }))
-    : rankDiscovery(matched, query, score, tasteWeights, usableHistory, now);
+    : rankDiscovery(matched, query, score, tasteWeights, usableHistory, now, diet?.index);
   const items = ordered.slice((query.page - 1) * query.pageSize, query.page * query.pageSize)
     .map(({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }) =>
       ({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }));
