@@ -80,7 +80,7 @@ export function rankDiscovery<T extends DiscoveryShop>(
   if (!active && !historyScores.size && !query.refreshSeed) return shops;
 
   const configuredTags = new Set(Object.keys(weights));
-  // The settings donut includes omitted preset sliders at their default value.
+  // Preserve the default exposure of preset categories while personalizing the mix.
   const tastes = active ? [...new Set([...PRESETS, ...Object.keys(weights)])].map(tag => ({
     tag, weight: weights[tag] ?? DEFAULT_TASTE_WEIGHT, credit: 0,
   })) : [];

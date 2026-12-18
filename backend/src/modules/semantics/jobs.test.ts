@@ -175,9 +175,26 @@ describe('cloud boundaries', () => {
     expect(validateFeatures({ name: '无奶酪三明治', tasteTags: [] }, [{ name: '奶酪', quote: '奶酪', evidence: 'explicit' }]))
       .toEqual([{ name: '芝士', quote: '奶酪', evidence: 'excluded' }]);
   });
+  it('keeps inferred ingredients weak, filters invented direct tags, and refuses swapped rows', async () => {
+    const facts = ['意式肉酱焗饭', '无奶酪披萨'].map(name => ({ name, tasteTags: [] }));
+    const rows = [
+      { index: 0, name: facts[0]!.name, features: ['肉酱', '榴莲'], related: ['奶酪'] },
+      { index: 1, name: facts[1]!.name, features: [], related: ['奶酪'] },
+    ];
+    const call = async () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ items: rows }) } }] });
+    const cloud = createProvider({ WTE_MODEL_KEY: 'example-key' }, call)!;
+    const evidence = await cloud.menu(facts.map(menuFields));
+    expect(validateFeatures(facts[0]!, evidence[0])).toEqual([
+      { name: '肉酱', quote: '肉酱', evidence: 'explicit' },
+      { name: '芝士', quote: '意式肉酱焗饭', evidence: 'related' },
+    ]);
+    expect(validateFeatures(facts[1]!, evidence[1])).toEqual([{ name: '芝士', quote: '无奶酪披萨', evidence: 'excluded' }]);
+    rows[0]!.name = rows[1]!.name;
+    await expect(cloud.menu(facts.map(menuFields))).rejects.toThrow('alignment');
+  });
   it('requires an explicit key, sends only menu fields to DeepSeek and rejects incorrect alignment', async () => {
     const call = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json({ choices: [
-      { finish_reason: 'stop', message: { content: JSON.stringify({ items: [{ index: 1, features: [] }] }) } },
+      { finish_reason: 'stop', message: { content: JSON.stringify({ items: [{ index: 1, name: '披萨', features: [], related: [] }] }) } },
     ] }));
     const env = { WTE_MODEL_KEY: 'example-key' };
     const model = createProvider(env, call)!;
