@@ -32,7 +32,7 @@ function mockSettings(initial = defaultSettings) {
 async function openSettings(initial?: SettingsDTO, { more = false } = {}) {
   const fetch = mockSettings(initial);
   render(<SettingsPage />);
-  await screen.findByRole('heading', { name: '口味偏好' });
+  await screen.findByRole('heading', { name: '饮食偏好' });
   if (more) fireEvent.click(moreToggle());
   return fetch;
 }
@@ -57,8 +57,8 @@ const customMinutes = () => screen.getByRole('textbox', { name: '自定义时长
 const region = (name: string) => within(screen.getByRole('region', { name }));
 const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
 const slider = (tag: string) => screen.getByRole('slider', { name: `${tag}的推荐强度` });
-const donut = () => screen.getByRole('img', { name: /^口味偏好分布/ });
-const legend = () => within(screen.getByRole('list', { name: '各口味占比' })).getAllByRole('listitem').map((item) => item.textContent);
+const donut = () => screen.getByRole('img', { name: /^饮食偏好分布/ });
+const legend = () => within(screen.getByRole('list', { name: '各项饮食偏好占比' })).getAllByRole('listitem').map((item) => item.textContent);
 
 /** Drag a slider and let go: one PATCH per release. */
 async function drag(tag: string, weight: number) {
@@ -69,22 +69,22 @@ async function drag(tag: string, weight: number) {
 const toastOf = (text: string) => screen.getByText(text).closest('.toast');
 
 describe('SettingsPage', () => {
-  it('loads contract defaults from GET: an even donut, default sliders, consents below, more settings folded', async () => {
+  it('loads contract defaults from GET: an empty preference distribution, default sliders, consents below, more settings folded', async () => {
     const fetch = mockSettings();
     render(<SettingsPage />);
 
     expect(screen.getByRole('status')).toHaveTextContent('正在加载设置');
-    expect(await screen.findByRole('heading', { name: '口味偏好' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: '饮食偏好' })).toBeVisible();
     expect(fetch.mock.calls).toStrictEqual([['/api/v1/me/settings', { method: 'GET', credentials: 'include' }]]);
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好', '数据授权', '更多设置']);
+      .toEqual(['饮食偏好', '数据授权', '更多设置']);
     for (const tag of ['家常', '清淡', '香辣', '酸辣', '甜口']) {
       expect(slider(tag)).toHaveValue('50');
       expect(slider(tag)).toHaveAttribute('aria-valuetext', '默认强度，50');
     }
-    expect(donut()).toHaveAccessibleName('口味偏好分布：家常 20%，清淡 20%，香辣 20%，酸辣 20%，甜口 20%');
-    expect(screen.getByText('均衡')).toBeVisible();
-    expect(toggle('口味偏好')).not.toBeChecked();
+    expect(donut()).toHaveAccessibleName('饮食偏好分布：暂无偏好');
+    expect(screen.queryByRole('list', { name: '各项饮食偏好占比' })).not.toBeInTheDocument();
+    expect(toggle('饮食偏好')).not.toBeChecked();
     expect(toggle('历史记录')).not.toBeChecked();
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
 
@@ -102,7 +102,7 @@ describe('SettingsPage', () => {
 
   it('shows a load error and retries the real GET rather than applying client defaults', async () => {
     const fetch = mockSettings({
-      ...withPrefs({ tasteWeights: { 清淡: 100, 香辣: 0 } }),
+      ...withPrefs({ tasteWeights: { 清淡: 100, 香辣: 0 } }, { taste: true }),
       settings: { ...defaultSettings.settings, autoPopupAfterSeconds: 420 },
     }).mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     render(<SettingsPage />);
@@ -113,7 +113,7 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('slider', { name: '清淡的推荐强度' })).toBeVisible();
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '增加推荐，100');
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，0');
-    expect(legend()).toContain('香辣0%');
+    expect(legend()).toEqual(['清淡100%']);
     fireEvent.click(moreToggle());
     fireEvent.click(button('自定义'));
     expect(customMinutes()).toHaveValue('7');
@@ -125,8 +125,8 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(withPrefs({}, { taste: true }));
     fireEvent.change(slider('清淡'), { target: { value: '100' } });
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '增加推荐，100');
-    expect(donut()).toHaveAccessibleName(expect.stringContaining('清淡 33%'));
-    expect(screen.getByText('33%', { selector: 'b' })).toBeVisible();
+    expect(donut()).toHaveAccessibleName(expect.stringContaining('清淡 100%'));
+    expect(screen.getByText('100%', { selector: 'b' })).toBeVisible();
     expectPatches(fetch);
 
     fireEvent.change(slider('清淡'), { target: { value: '90' } });
@@ -145,21 +145,15 @@ describe('SettingsPage', () => {
     );
   });
 
-  it('ranks slices by saved weight in one hue: a dragged slice stays in place until saved, then moves up', async () => {
-    await openSettings(withPrefs({}, { taste: true }));
-    const order = () => legend().map((text) => text?.replace(/\d+%$/, ''));
-    const slices = () => [...donut().querySelectorAll('.taste-donut-slice')]
-      .map((slice) => [slice.textContent, slice.getAttribute('stroke')]);
-    expect(order()).toEqual(['家常', '清淡', '香辣', '酸辣', '甜口']);
-
+  it('ranks custom preferences alongside presets and moves a dragged slice only after saving', async () => {
+    await openSettings(withPrefs({ tasteWeights: { 海鲜: 80, 甜口: 60 } }, { taste: true }));
+    expect(legend()).toEqual(['海鲜75%', '甜口25%']);
     fireEvent.change(slider('甜口'), { target: { value: '100' } });
-    expect(order()).toEqual(['家常', '清淡', '香辣', '酸辣', '甜口']);
-    expect(slices().at(-1)).toEqual(['甜口 33%', '#f1c624']);
-
+    expect(legend()).toEqual(['海鲜38%', '甜口62%']);
+    expect(donut().querySelectorAll('.taste-donut-slice')[1]).toHaveAttribute('stroke', '#9a7d08');
     fireEvent.pointerUp(slider('甜口'));
-    await waitFor(() => expect(order()).toEqual(['甜口', '家常', '清淡', '香辣', '酸辣']));
-    expect(slices()[0]).toEqual(['甜口 33%', '#7e6605']);
-    expect(slices()[1]).toEqual(['家常 17%', '#9a7d08']);
+    await waitFor(() => expect(legend()).toEqual(['甜口63%', '海鲜37%']));
+    expect(donut().querySelectorAll('.taste-donut-slice')[0]).toHaveTextContent('甜口 63%');
   });
 
   it('holds the midpoint through small pointer movements, then releases without affecting non-pointer input', async () => {
@@ -286,20 +280,20 @@ describe('SettingsPage', () => {
     ), { timeout: 2000 });
   });
 
-  it('adds a trimmed custom taste at 增加推荐, folds it into 其他, and removes it', async () => {
-    const fetch = await openSettings();
-    const input = screen.getByRole('textbox', { name: '添加口味' });
+  it('adds a trimmed custom taste at 增加推荐, shows its name, and removes it', async () => {
+    const fetch = await openSettings(withPrefs({}, { taste: true }));
+    const input = screen.getByRole('textbox', { name: '添加偏好' });
     fireEvent.change(input, { target: { value: '  麻辣  ' } });
-    fireEvent.click(button('添加口味'));
+    fireEvent.click(button('添加偏好'));
     expect(await screen.findByRole('slider', { name: '麻辣的推荐强度' })).toHaveValue('80');
     expect(input).toHaveValue('');
-    expect(legend()).toContain('其他24%');
+    expect(legend()).toContain('麻辣100%');
 
     await drag('麻辣', 50);
     expect(slider('麻辣')).toHaveValue('50');
-    fireEvent.click(button('移除口味 麻辣'));
+    fireEvent.click(button('移除偏好 麻辣'));
     await waitFor(() => expect(screen.queryByRole('slider', { name: '麻辣的推荐强度' })).not.toBeInTheDocument());
-    expect(legend()).not.toContain(expect.stringMatching(/^其他/));
+    expect(donut()).toHaveAccessibleName('饮食偏好分布：暂无偏好');
     expectPatches(fetch,
       { preferences: { tasteWeights: { 麻辣: 80 } } },
       { preferences: { tasteWeights: { 麻辣: 50 } } },
@@ -310,12 +304,12 @@ describe('SettingsPage', () => {
   it('rejects blank, overlong, listed and 21st tastes without calling PATCH', async () => {
     const tasteWeights = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`口味${i}`, 80]));
     const fetch = await openSettings(withPrefs({ tasteWeights }));
-    const input = screen.getByRole('textbox', { name: '添加口味' });
+    const input = screen.getByRole('textbox', { name: '添加偏好' });
     for (const [value, message] of [
-      ['   ', '请输入口味名称'], ['长'.repeat(33), '不能超过 32 个字符'], [' 香辣 ', '该口味已添加'], ['口味3', '该口味已添加'], ['新口味', '最多可设置 20 种口味'],
+      ['   ', '请输入偏好名称'], ['长'.repeat(33), '不能超过 32 个字符'], [' 香辣 ', '该偏好已添加'], ['口味3', '该偏好已添加'], ['新口味', '最多可设置 20 种偏好'],
     ]) {
       fireEvent.change(input, { target: { value } });
-      fireEvent.click(button('添加口味'));
+      fireEvent.click(button('添加偏好'));
       expect(screen.getByRole('alert')).toHaveTextContent(message);
       expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
     }
@@ -326,15 +320,15 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(undefined, { more: true });
     vi.useFakeTimers();
     try {
-      const taste = screen.getByRole('textbox', { name: '添加口味' });
-      fireEvent.click(button('添加口味'));
+      const taste = screen.getByRole('textbox', { name: '添加偏好' });
+      fireEvent.click(button('添加偏好'));
       fireEvent.click(button('自定义'));
       fireEvent.change(customMinutes(), { target: { value: '61' } });
       fireEvent.click(button('确认'));
       act(() => { vi.advanceTimersByTime(2500); });
-      fireEvent.click(button('添加口味'));
+      fireEvent.click(button('添加偏好'));
       act(() => { vi.advanceTimersByTime(1600); });
-      expect(screen.getByRole('alert')).toHaveTextContent('请输入口味名称');
+      expect(screen.getByRole('alert')).toHaveTextContent('请输入偏好名称');
       expect(customMinutes()).toHaveAttribute('aria-invalid', 'false');
       expect(customMinutes()).toHaveValue('61');
       act(() => { vi.advanceTimersByTime(2500); });
@@ -488,7 +482,7 @@ describe('SettingsPage', () => {
 
   it('PATCHes the random switch and each consent as separate Boolean leaves', async () => {
     const fetch = await openSettings(undefined, { more: true });
-    for (const name of ['显示“随机选一组”按钮', '历史记录', '口味偏好']) {
+    for (const name of ['显示“随机选一组”按钮', '历史记录', '饮食偏好']) {
       const input = toggle(name);
       const previous = (input as HTMLInputElement).checked;
       fireEvent.click(input);
@@ -568,7 +562,7 @@ describe('SettingsPage', () => {
 
     fireEvent.click(moreToggle());
     expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
-      .toEqual(['口味偏好分布', '口味偏好调节', '“帮我选”提醒时间', '推荐菜品数量', '候选每组菜品上限', '分组数量上限']);
+      .toEqual(['饮食偏好分布', '调整推荐偏好', '“帮我选”提醒时间', '推荐菜品数量', '候选每组菜品上限', '分组数量上限']);
     expect(toggle('显示“随机选一组”按钮')).toBeVisible();
     expect(screen.queryByText(/候选保留|规则暂未配置|清空/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /清空/ })).not.toBeInTheDocument();
@@ -587,40 +581,56 @@ describe('SettingsPage', () => {
 
   it('points out unauthorized tastes beside the sliders and grants taste consent with one PATCH', async () => {
     const fetch = await openSettings(withPrefs({ tasteWeights: { 清淡: 100 } }));
-    const tastes = region('口味偏好');
-    expect(tastes.getByText('口味偏好暂未用于推荐')).toBeVisible();
+    const tastes = region('饮食偏好');
+    expect(tastes.getByText('手动设置的偏好暂未用于推荐')).toBeVisible();
 
     fireEvent.click(tastes.getByRole('button', { name: '开启授权' }));
-    await waitFor(() => expect(toggle('口味偏好')).toBeChecked());
-    expect(tastes.queryByText('口味偏好暂未用于推荐')).not.toBeInTheDocument();
+    await waitFor(() => expect(toggle('饮食偏好')).toBeChecked());
+    expect(tastes.queryByText('手动设置的偏好暂未用于推荐')).not.toBeInTheDocument();
     expectPatches(fetch, { consents: { taste: true } });
   });
 
   it('hides the consent hint while taste consent is on and shows it again after turning it off', async () => {
     const fetch = await openSettings(withPrefs({}, { taste: true }));
-    expect(screen.queryByText('口味偏好暂未用于推荐')).not.toBeInTheDocument();
+    expect(screen.queryByText('手动设置的偏好暂未用于推荐')).not.toBeInTheDocument();
 
-    fireEvent.click(toggle('口味偏好'));
-    expect(await screen.findByText('口味偏好暂未用于推荐')).toBeVisible();
+    fireEvent.click(toggle('饮食偏好'));
+    expect(await screen.findByText('手动设置的偏好暂未用于推荐')).toBeVisible();
     expectPatches(fetch, { consents: { taste: false } });
   });
 
-  it('displays derived history record count and delta badges without overwriting manual slider values', async () => {
-    await openSettings({
-      ...defaultSettings,
-      consents: { ...defaultSettings.consents, history: true },
-      derived: {
-        historyRecordCount: 4,
-        historyDeltas: { 香辣: 15, 清淡: -6 },
-        effectiveWeights: { 家常: 50, 清淡: 44, 香辣: 65, 酸辣: 50, 甜口: 50 },
-      },
+  it('previews the blend, explains authorized meals and adds a discovered preference only on request', async () => {
+    const fetch = await openSettings({
+      ...withPrefs({ tasteWeights: { 海鲜: 80, 松露: 100 } }, { taste: true, history: true }),
+      derived: { historyRecordCount: 4, historyDeltas: { 海鲜: 15, 芝士: 12 },
+        effectiveWeights: { 海鲜: 86, 芝士: 62, 松露: 100 }, suggestions: ['芝士'], unmatched: ['松露'],
+        sources: { 芝士: ['奶酪堡', '芝士焗饭'], 海鲜: ['鲜虾饭'] } },
     });
     expect(screen.getByText('已结合 4 次点餐记录')).toBeVisible();
-    expect(slider('香辣')).toHaveValue('50');
-    expect(slider('香辣')).toHaveAttribute('aria-valuetext', '默认强度，50，记录 +15');
-    expect(screen.getByText('记录 +15')).toBeVisible();
-    expect(screen.getByText('记录 -6')).toBeVisible();
-    // 圆环图使用合并后的权重，香辣（65）排第一。
-    expect(screen.getByRole('img', { name: /口味偏好分布：香辣/ })).toBeVisible();
+    expect(slider('海鲜')).toHaveAttribute('aria-valuetext', '增加推荐，80');
+    expect(screen.queryByText(/记录 [+-]/)).not.toBeInTheDocument();
+    expect(screen.getByText(/暂未找到与“松露”/)).toBeVisible();
+    expect(legend()).toEqual(['海鲜75%', '芝士25%']);
+    expect(screen.queryByRole('slider', { name: '芝士的推荐强度' })).not.toBeInTheDocument();
+    fireEvent.click(button('查看芝士偏好来源'));
+    expect(screen.getByText(/近期点过：奶酪堡、芝士焗饭/)).toBeVisible();
+    fireEvent.click(donut().querySelector('.taste-donut-slice')!);
+    expect(screen.getByText(/近期点过：鲜虾饭/)).toBeVisible();
+    expectPatches(fetch);
+    fireEvent.click(button('添加偏好 芝士'));
+    await waitFor(() => expect(slider('芝士')).toHaveValue('80'));
+    expectPatches(fetch, { preferences: { tasteWeights: { 海鲜: 80, 松露: 100, 芝士: 80 } } });
+  });
+
+  it('does not surface private suggestions or sources without consent and folds only overflow', async () => {
+    await openSettings({ ...withPrefs({ tasteWeights: { 芝士: 90, 爆炒: 80, 清淡: 70, 番茄: 68, 鸡肉: 60, 牛肉: 57, 生煎: 55 } }, { taste: true }),
+      derived: { historyRecordCount: 2, historyDeltas: { 芝士: 15 }, effectiveWeights: {},
+        sources: { 芝士: ['私人记录'] }, suggestions: ['麻辣'] } });
+    expect(legend()).toHaveLength(6);
+    fireEvent.click(button('查看其他偏好来源'));
+    expect(screen.getByText(/牛肉、生煎/)).toBeVisible();
+    fireEvent.click(button('查看芝士偏好来源'));
+    expect(screen.queryByText(/私人记录|近期记录|次点餐记录/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '添加偏好 麻辣' })).not.toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ import './account.css';
 const guestSections = {
   candidates: { title: '候选', description: '管理候选菜品与分组。', Icon: ShoppingBasket },
   records: { title: '我的记录', description: '查看已保存的用餐记录。', Icon: ClipboardList },
-  settings: { title: '个性化', description: '设置口味偏好与推荐授权。', Icon: SlidersHorizontal },
+  settings: { title: '个性化', description: '设置饮食偏好与推荐授权。', Icon: SlidersHorizontal },
 };
 
 export function AccountPrompt({ tab, open }: { tab: Exclude<TabId, 'home'>; open: (mode: AccountMode) => void }) {

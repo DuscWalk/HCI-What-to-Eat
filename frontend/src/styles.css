@@ -397,7 +397,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   font-size: 12px;
 }
 
-/* 口味偏好分布：环形图 + 图例（图例同时是文字版数据） */
+/* 饮食偏好分布：环形图 + 图例（图例同时是文字版数据） */
 .taste-donut {
   display: flex;
   align-items: center;
@@ -425,6 +425,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 .taste-donut-center span {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink-muted);
   font-size: 12.5px;
   font-weight: 600;
@@ -445,14 +449,48 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   min-width: 0;
 }
 
-.taste-legend li {
+.taste-legend li { min-width: 0; }
+.taste-key {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
+  width: 100%;
+  min-height: 34px;
+  padding: 3px 6px;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 9px;
 }
-
-.taste-legend li[data-empty] { opacity: 0.55; }
+.taste-key[aria-pressed="true"], .taste-key:hover { background: #fff4cc; }
+.taste-donut-slice { cursor: pointer; }
+.taste-explanation, .taste-suggestions p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.taste-detail, .taste-suggestions, .taste-sliders + .taste-explanation { margin-top: 10px; }
+.taste-detail strong { color: var(--ink-strong); }
+.taste-suggestions > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
+.taste-suggestions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 18px;
+  border: 1px solid #e9dcae;
+  color: #69520b;
+  background: #fff9e7;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.taste-suggestions button:active { background: #ffe89a; }
 
 .taste-swatch {
   flex: none;
@@ -476,7 +514,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   font-variant-numeric: tabular-nums;
 }
 
-/* 口味偏好调节：整行就是滑块，拖动浅色填充部分 */
+/* 调整推荐偏好：整行就是滑块，拖动浅色填充部分 */
 .taste-sliders {
   display: grid;
   gap: 8px;
@@ -519,7 +557,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 
 .taste-slider[data-strength="default"]::after { border-color: var(--brand-deep); opacity: .8; }
 
-.taste-slider-name, .taste-slider-delta, .taste-slider-level, .taste-slider-remove {
+.taste-slider-name, .taste-slider-level, .taste-slider-remove {
   position: relative;
   pointer-events: none;
 }
@@ -533,17 +571,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   color: var(--ink-strong);
   font-size: 14.5px;
   font-weight: 700;
-}
-
-.taste-slider-delta {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.78);
-  color: var(--ink-muted);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .taste-slider-level {

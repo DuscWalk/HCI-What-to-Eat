@@ -6,7 +6,7 @@ export const DEFAULT_RECOMMENDATION_COUNT = 3;
 export type DerivedTastePreferences = {
   /** 参与计算的有效点餐记录条数。 */
   historyRecordCount: number;
-  /** 各口味的历史偏移量（±15 封顶）。 */
+  /** 各饮食偏好的历史增量（0~15），未点过不代表不喜欢。 */
   historyDeltas: Record<string, number>;
   /** 合并手动滑块与历史偏移后的最终权重（0~100）。 */
   effectiveWeights: Record<string, number>;

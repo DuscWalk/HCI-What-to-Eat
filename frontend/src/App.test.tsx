@@ -43,7 +43,7 @@ it('retries loading the home catalog and switches between settings and records',
 
   const nav = within(screen.getByRole('navigation', { name: '主导航' }));
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));
-  expect(await screen.findByRole('heading', { name: '口味偏好' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '饮食偏好' })).toBeVisible();
   expect(screen.getByRole('heading', { name: '个性化' })).toBeVisible();
   expect(nav.getByRole('button', { name: '个性化' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(nav.getByRole('button', { name: '记录' }));
@@ -51,7 +51,7 @@ it('retries loading the home catalog and switches between settings and records',
   expect(await screen.findByText('暂无记录')).toBeVisible();
   expect(screen.queryByText('模块 C · 记录与记忆')).not.toBeInTheDocument();
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));
-  expect(await screen.findByRole('heading', { name: '口味偏好' })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: '饮食偏好' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '管理历史记录' }));
   expect(nav.getByRole('button', { name: '记录' })).toHaveAttribute('aria-current', 'page');
   fireEvent.click(nav.getByRole('button', { name: '首页' }));
