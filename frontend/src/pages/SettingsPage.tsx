@@ -46,10 +46,26 @@ export function strengthLabel(weight: number) {
   return '默认强度';
 }
 
-/** Sliders move freely; only a drag passing close to the middle settles on the default, so it is easy to find again. */
-const DEFAULT_DETENT = 3;
+const SNAP_DISTANCE = 5;
+const RELEASE_DISTANCE = 10;
 const KEY_STEP = 5;
 const keySteps: Record<string, number> = { ArrowRight: KEY_STEP, ArrowUp: KEY_STEP, ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP };
+
+type SliderGesture = { tag: string; previous: number; snapped: boolean };
+
+// 只在靠近或越过中点时吸附，从中点向外短划仍能微调。吸附后留出松手时的抖动余量。
+function snapToDefault(gesture: SliderGesture, value: number, tap: boolean) {
+  const offset = value - DEFAULT_WEIGHT;
+  const previous = gesture.previous - DEFAULT_WEIGHT;
+  const distance = Math.abs(offset);
+  if (tap) return distance <= SNAP_DISTANCE ? DEFAULT_WEIGHT : value;
+  gesture.previous = value;
+  if (distance > RELEASE_DISTANCE) gesture.snapped = false;
+  else if (previous * offset < 0 || (distance <= SNAP_DISTANCE && distance < Math.abs(previous))) {
+    gesture.snapped = true;
+  }
+  return gesture.snapped ? DEFAULT_WEIGHT : value;
+}
 
 type TasteDrag = {
   id: number; x: number; y: number; weight: number; width: number;
@@ -82,7 +98,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   const [returnFocus, setReturnFocus] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const sliders = useRef(new Map<string, HTMLInputElement>());
-  const dragging = useRef<string | null>(null);
+  const dragging = useRef<SliderGesture | null>(null);
   const touch = useRef<TasteDrag | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const distributionHeading = useId();
@@ -136,11 +152,9 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   }, [busy, returnFocus]);
 
   function change(tag: string, value: number) {
-    // 从默认值起步时不吸附，避免短划被中点吃掉。
-    const drag = touch.current;
-    const snap = !drag || drag.intent === 'pending' || Math.abs(drag.weight - DEFAULT_WEIGHT) > DEFAULT_DETENT;
-    const weight = snap && dragging.current === tag && Math.abs(value - DEFAULT_WEIGHT) <= DEFAULT_DETENT
-      ? DEFAULT_WEIGHT : Math.min(100, Math.max(0, value));
+    const gesture = dragging.current;
+    const raw = clampWeight(value);
+    const weight = gesture?.tag === tag ? snapToDefault(gesture, raw, touch.current?.intent === 'pending') : raw;
     setDraft({ ...view, [tag]: weight });
     window.clearTimeout(timer.current);
     if (!dragging.current) timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
@@ -154,7 +168,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   function startDrag(event: PointerEvent<HTMLInputElement>, tag: string, weight: number) {
     if (event.isPrimary === false || event.button > 0 || event.currentTarget.matches(':disabled')) return;
     window.clearTimeout(timer.current);
-    dragging.current = tag;
+    dragging.current = { tag, previous: weight, snapped: false };
     if (event.pointerType !== 'touch') return;
     const width = event.currentTarget.getBoundingClientRect().width;
     if (!width) return;

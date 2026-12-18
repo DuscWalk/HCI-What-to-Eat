@@ -162,15 +162,19 @@ describe('SettingsPage', () => {
     expect(slices()[1]).toEqual(['家常 17%', '#9a7d08']);
   });
 
-  it('moves freely by the pointer, and settles on the default only when a drag passes near the middle', async () => {
+  it('holds the midpoint through small pointer movements, then releases without affecting non-pointer input', async () => {
     const fetch = await openSettings();
     fireEvent.pointerDown(slider('酸辣'));
     fireEvent.change(slider('酸辣'), { target: { value: '63' } });
     expect(slider('酸辣')).toHaveAttribute('aria-valuetext', '增加推荐，63');
-    fireEvent.change(slider('酸辣'), { target: { value: '47' } });
+    fireEvent.change(slider('酸辣'), { target: { value: '55' } });
     expect(slider('酸辣')).toHaveAttribute('aria-valuetext', '默认强度，50');
     fireEvent.change(slider('酸辣'), { target: { value: '46' } });
-    expect(slider('酸辣')).toHaveAttribute('aria-valuetext', '减少推荐，46');
+    expect(slider('酸辣')).toHaveValue('50');
+    fireEvent.change(slider('酸辣'), { target: { value: '40' } });
+    expect(slider('酸辣')).toHaveValue('50');
+    fireEvent.change(slider('酸辣'), { target: { value: '39' } });
+    expect(slider('酸辣')).toHaveAttribute('aria-valuetext', '减少推荐，39');
     fireEvent.pointerUp(slider('酸辣'));
     await waitFor(() => expect(slider('酸辣')).toBeEnabled());
 
@@ -179,9 +183,49 @@ describe('SettingsPage', () => {
     expect(slider('家常')).toHaveAttribute('aria-valuetext', '增加推荐，52');
     expect(slider('家常')).toHaveAttribute('step', '1');
     await waitFor(() => expectPatches(fetch,
-      { preferences: { tasteWeights: { 酸辣: 46 } } },
-      { preferences: { tasteWeights: { 酸辣: 46, 家常: 52 } } },
+      { preferences: { tasteWeights: { 酸辣: 39 } } },
+      { preferences: { tasteWeights: { 酸辣: 39, 家常: 52 } } },
     ), { timeout: 2000 });
+  });
+
+  it('keeps the default on touch release but allows a small adjustment on the next drag', async () => {
+    const fetch = await openSettings(withPrefs({ tasteWeights: { 清淡: 20 } }));
+    const input = slider('清淡');
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 300, 48));
+    const finger = { pointerType: 'touch', pointerId: 6, clientX: 70, clientY: 24 };
+    fireEvent.pointerDown(input, finger);
+    fireEvent.pointerMove(input, { ...finger, clientX: 145 }); // 45 → 50
+    expect(input).toHaveValue('50');
+    fireEvent.pointerMove(input, { ...finger, clientX: 139 }); // 43，轻微回抖
+    expect(input).toHaveValue('50');
+    expectPatches(fetch);
+    fireEvent.pointerUp(input, { ...finger, clientX: 184 }); // 58
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveValue('50');
+    expectPatches(fetch, { preferences: { tasteWeights: {} } });
+
+    fireEvent.pointerDown(input, finger);
+    fireEvent.pointerUp(input, { ...finger, clientX: 64 });
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveValue('48');
+    expectPatches(fetch, { preferences: { tasteWeights: {} } }, { preferences: { tasteWeights: { 清淡: 48 } } });
+  });
+
+  it('resets a custom taste by tapping near the center without removing it', async () => {
+    const fetch = await openSettings(withPrefs({ tasteWeights: { 蒜香: 80 } }));
+    const input = slider('蒜香');
+    vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 300, 48));
+    const offCenter = { pointerType: 'touch', pointerId: 3, clientX: 136, clientY: 24 };
+    fireEvent.pointerDown(input, offCenter);
+    fireEvent.pointerUp(input, offCenter);
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveValue('42');
+    const tap = { pointerType: 'touch', pointerId: 4, clientX: 172, clientY: 24 };
+    fireEvent.pointerDown(input, tap);
+    fireEvent.pointerUp(input, tap);
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveValue('50');
+    expectPatches(fetch, { preferences: { tasteWeights: { 蒜香: 42 } } }, { preferences: { tasteWeights: { 蒜香: 50 } } });
   });
 
   it('accepts a short diagonal swipe anywhere on the row and keeps adjusting outside it until release', async () => {
