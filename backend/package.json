@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "acceptance": "tsx src/testing/acceptance.ts",
+    "diet": "tsx src/modules/semantics/cli.ts",
     "prisma:generate": "prisma generate",
     "seed:demo": "npm run build && node dist/demo/seed-cli.js",
     "prisma:migrate": "node scripts/prisma-migrate.mjs"

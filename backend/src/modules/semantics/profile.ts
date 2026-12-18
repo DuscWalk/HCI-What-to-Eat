@@ -45,9 +45,6 @@ type Meals = ReturnType<typeof occasions>;
 export function historyFingerprint(meals: Meals, index: EvidenceIndex) {
   return digest(meals.map(meal => [meal.id, meal.time, meal.dishes.map(id => [id, [...(index.get(id) ?? [])]])]));
 }
-export const summarySchema = z.object({ concepts: z.array(z.string().min(1).max(32)).max(5) }).strict();
-export type Summary = z.infer<typeof summarySchema>;
-
 type Stats = { count: number; dishes: Set<string>; score: number; direct: boolean };
 // A meal can vote at most once per concept, even for multiple menu variants.
 export function summarize(meals: Meals, index: EvidenceIndex, now: Date) {
@@ -84,7 +81,7 @@ export function candidates(stats: Map<string, Stats>) {
 // Open-ended learned concepts are published by the background worker only. Existing
 // sliders use the same local evidence even on a fresh database with no worker yet.
 export function resolveDiet(catalog: readonly CatalogEntry[], manual: Readonly<Record<string, number>>,
-  meals: Meals, now: Date, published: readonly string[] = []) : DietProfile {
+  meals: Meals, now: Date, published: readonly string[] = []): DietProfile {
   const labels = new Map<string, string>();
   for (const tag of [...TASTE_PRESETS, ...Object.keys(manual)]) labels.set(concept(tag), tag);
   const index = evidenceIndex(catalog, new Set(labels.keys()));
@@ -113,14 +110,17 @@ export function resolveDiet(catalog: readonly CatalogEntry[], manual: Readonly<R
   return { derived, index, weights };
 }
 
+const snapshotSchema = z.object({ concepts: z.array(z.string().min(1).max(16)).max(12) }).strict();
+
 export async function loadDiet(tx: Prisma.TransactionClient, catalog: readonly CatalogEntry[], userId: string, now: Date,
   manual: Readonly<Record<string, number>>, history: readonly RecommendationHistoryRecord[]) {
   const meals = occasions(catalog, history, now, userId);
   let published: string[] = [];
   if (meals.length >= 3) {
     const row = await tx.dietSnapshot.findUnique({ where: { userId } });
-    if (row && row.fingerprint === historyFingerprint(meals, evidenceIndex(catalog, new Set()))) {
-      try { published = summarySchema.parse(JSON.parse(row.summaryJson)).concepts; } catch { /* Ignore an invalid cache entry. */ }
+    if (row) {
+      // Re-check every suggestion against live eligible meals, including after menu replacement.
+      try { published = snapshotSchema.parse(JSON.parse(row.summaryJson)).concepts; } catch { /* Ignore an invalid snapshot. */ }
     }
   }
   return resolveDiet(catalog, manual, meals, now, published);

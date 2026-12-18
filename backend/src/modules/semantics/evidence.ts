@@ -28,8 +28,8 @@ export function publishedFeatures(dish: DishFacts, row: DishSemantic | null): Fe
 
 export const normalizeTasteTag = (tag: string) => tag.normalize('NFKC').trim().toLowerCase();
 const aliases: ReadonlyMap<string, string> = new Map([
-  ['奶酪', '芝士'], ['起司', '芝士'], ['cheese', '芝士'], ['海味', '海鲜'], ['海產', '海鲜'], ['海产', '海鲜'],
-  ['蒜蓉', '蒜香'], ['蒜泥', '蒜香'], ['番茄', '番茄'], ['西红柿', '番茄'], ['馬鈴薯', '土豆'], ['马铃薯', '土豆'],
+  ['马苏里拉奶酪', '芝士'], ['马苏里拉', '芝士'], ['奶酪', '芝士'], ['起司', '芝士'], ['cheese', '芝士'], ['海味', '海鲜'], ['海產', '海鲜'], ['海产', '海鲜'],
+  ['蒜蓉', '蒜香'], ['蒜泥', '蒜香'], ['西红柿', '番茄'], ['馬鈴薯', '土豆'], ['马铃薯', '土豆'],
 ]);
 export function concept(tag: string) {
   const key = normalizeTasteTag(tag);
@@ -44,7 +44,7 @@ export function containsPositiveTerm(text: string, term: string) {
   return false;
 }
 // This small offline vocabulary is a fallback, not a list of allowed preferences.
-const localFeatures: [string, RegExp][] = [
+const ingredientTerms: [string, RegExp][] = [
   ['芝士', /芝士|奶酪|起司|cheese/giu], ['海鲜', /海鲜|海产|虾仁|大虾|虾滑|花甲|蛤蜊|三文鱼|鱿鱼|海虾|扇贝|生蚝|蟹肉|鳕鱼/gu],
   ['蒜香', /蒜香|蒜蓉|蒜泥/gu], ['牛肉', /牛肉|牛腩|牛排|牛柳|肥牛/gu], ['鸡肉', /鸡肉|鸡丁|鸡排|鸡腿|鸡翅|鸡胸/gu],
   ['土豆', /土豆|马铃薯/gu], ['番茄', /番茄|西红柿/gu], ['菌菇', /蘑菇|菌菇|香菇|金针菇|杏鲍菇/gu],
@@ -118,7 +118,7 @@ export function evidenceFor(dish: DishFacts, configured: ReadonlySet<string>, mo
       for (const [preset, strength] of TASTE_TAG_EXPANSIONS[tag]!) add(preset, strength);
     }
   }
-  for (const [label, regex] of localFeatures) {
+  for (const [label, regex] of ingredientTerms) {
     for (const match of detail.matchAll(regex)) {
       if (negative.test(detail.slice(0, match.index))) excluded.add(label);
       else add(label, 1);
@@ -137,7 +137,15 @@ export function evidenceFor(dish: DishFacts, configured: ReadonlySet<string>, mo
   }
   for (const feature of model) {
     if (feature.evidence === 'excluded') excluded.add(concept(feature.name));
-    else add(feature.name, feature.evidence === 'explicit' ? 1 : .45);
+    else {
+      const strength = feature.evidence === 'explicit' ? 1 : .45;
+      add(feature.name, strength);
+      // A cloud feature may be more specific than a manually entered preference.
+      // Keep a broader inferred association weak even if the specific one was explicit.
+      for (const [label, regex] of ingredientTerms) {
+        if (normalizeTasteTag(feature.name).match(regex)) add(label, Math.min(strength, .75));
+      }
+    }
   }
   // Custom names are not restricted to the preset dictionary, even on tagged dishes.
   const category = normalizeTasteTag(dish.category ?? '');

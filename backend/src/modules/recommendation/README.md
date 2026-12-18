@@ -13,14 +13,13 @@ session, settings, authorized history and catalog in one SQLite transaction.
    count first. Otherwise (and to break ties), rank by a weighted composite
    score: `0.50 * tasteScore + 0.25 * familiarScore + 0.25 * (quality ?? 0) - cooldown`,
    then shop and dish IDs for deterministic ties.
-   - `tasteScore` combines authorized manual `tasteWeights` (`(weight - 50) / 50`),
-     authorized `historyDeltas` (30-day half-life decay, capped at `±15`), and
-     optional `dynamicTasteBoosts` (capped at `±30`). Matched tags are averaged
-     and clamped to `[-1, 1]` to prevent multi-tag inflation. Passing an explicit
-     empty `tasteTags: []` overrides `tasteScore` to `0`.
-   - Unmapped custom tastes fall back to negation-aware (`不/无/免/少/非/去`)
-     substring matching on dish name and category (`0.5` weight). Track A can
-     inject `tasteMappings` (`TasteMapping`) via `RecommendInput`.
+   - `tasteScore` uses the [shared diet profile](../semantics/README.md) with
+     independent manual and history consent. A manual value `m` defaults to 50;
+     the 30-day half-life history increment `d` is in `[0, 15]`. Effective weight
+     is `round(m + d * (1 - abs(m - 50) / 50))`. Strengths 0 and 100 stay fixed.
+     Match `(effective - 50) / 50` against the strongest evidence per concept,
+     then average and clamp to `[-1, 1]`. A request with `tasteTags: []` overrides
+     `tasteScore` to `0`. Inferred recipe associations never satisfy hard filters.
    - `familiarScore` counts eligible `PREVIOUSLY_ORDERED` **and** `SELECTED`
      records for the logical shop (`0` → `0`, `1` → `0.5`, `≥2` → `1.0`).
    - `cooldown` linearly penalizes dishes (`0.25` max) and shops (`0.10` max)

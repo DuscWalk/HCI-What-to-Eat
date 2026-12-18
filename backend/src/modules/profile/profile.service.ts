@@ -1,3 +1,4 @@
+import { invalidateDiet, scheduleDiet } from '../semantics/queue.js';
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { issueSession, resolveSession } from '../../common/auth.js';
@@ -87,6 +88,11 @@ export async function patchUserSettings(
     }
 
     await tx.userSetting.update({ where: { userId }, data: { ...serializeSettings(merged), updatedAt: now } });
+    // Manual edits only affect live scoring; they must not discard history suggestions.
+    if (current.consents.history !== merged.consents.history) {
+      await invalidateDiet(tx, userId);
+      if (merged.consents.history) await scheduleDiet(tx, userId, now, true);
+    }
     return merged;
   }, txOptions);
 }

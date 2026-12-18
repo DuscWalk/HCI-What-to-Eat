@@ -1,3 +1,4 @@
+import { invalidateDiet, scheduleDiet } from '../semantics/queue.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
@@ -76,6 +77,7 @@ export async function writeSelection(tx: Prisma.TransactionClient, userId: strin
     },
   });
   await tx.recordDish.createMany({ data: dishes.map(d => ({ recordId: row.id, dishId: d.id, shopId: shop.id, dishNameSnapshot: d.name })) });
+  await scheduleDiet(tx, userId, now);
   return { record: recordDTO(await tx.record.findUniqueOrThrow({ where: { id: row.id }, include })), created: true };
 }
 
@@ -160,6 +162,10 @@ export function createRecordsService(db: PrismaClient) {
       return db.$transaction(async tx => {
         const result = await tx.record.updateMany({ where: { id, userId, deletedAt: null }, data: patch });
         if (!result.count) throw new AppError('NOT_FOUND');
+        if (patch.useForRecommendation !== undefined) {
+          await invalidateDiet(tx, userId);
+          await scheduleDiet(tx, userId, new Date(), true);
+        }
         return recordDTO(await tx.record.findFirstOrThrow({ where: { id, userId, deletedAt: null }, include }));
       });
     },
@@ -168,7 +174,11 @@ export function createRecordsService(db: PrismaClient) {
       await db.$transaction(async tx => {
         const row = await tx.record.findFirst({ where: { id, userId } });
         if (!row) throw new AppError('NOT_FOUND');
-        if (!row.deletedAt) await tx.record.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: new Date() } });
+        if (!row.deletedAt) {
+          await tx.record.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: new Date() } });
+          await invalidateDiet(tx, userId);
+          await scheduleDiet(tx, userId, new Date(), true);
+        }
       });
     },
 

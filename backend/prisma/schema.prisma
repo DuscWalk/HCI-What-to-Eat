@@ -257,3 +257,11 @@ model SemanticJob {
   @@index([nextRunAt])
   @@map("semantic_jobs")
 }
+
+// Durable UTC daily limit shared by the service and administrative backfills.
+model SemanticBudget {
+  day   String @id
+  calls Int    @default(0)
+
+  @@map("semantic_budgets")
+}

@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { createPrismaClient } from './db.js';
+import { startWorker } from './modules/semantics/runner.js';
 import { buildApp } from './app.js';
 
 const config = z.object({
@@ -19,15 +21,19 @@ async function main(): Promise<void> {
   }
 
   const env = result.data;
+  const prisma = createPrismaClient(env.DATABASE_URL);
   const app = buildApp({
-    databaseUrl: env.DATABASE_URL,
+    prisma,
     allowedOrigins: env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
     cookieSecure: env.COOKIE_SECURE === 'true',
   });
 
+  let stopWorker: (() => Promise<void>) | undefined;
+  app.addHook('onClose', async () => { await stopWorker?.(); await prisma.$disconnect(); });
   try {
     const address = await app.listen({ host: env.HOST, port: env.PORT });
     console.log(`Backend listening at ${address}`);
+    stopWorker = startWorker(prisma);
   } catch {
     console.error('Backend startup failed.');
     await app.close();
