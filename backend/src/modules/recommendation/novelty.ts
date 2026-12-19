@@ -2,7 +2,7 @@ import type { ShopListingDTO } from '../catalog/catalog.types.js';
 import type { RecommendationPolicy } from './recommendation.types.js';
 import { qualityScore } from './quality.js';
 
-export type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_SHOP';
+export type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_SHOP' | 'HIGH_RATED_PICK';
 
 // The drawer displays the cheapest matching offer. Never borrow a rating from a
 // different platform (even if both offers meet the user's price and ETA limits).
@@ -21,6 +21,10 @@ export function newShopPick(listing: ShopListingDTO, maxSales: number, policy: R
 
 type RankedDish = { value: { dish: { shopId: string } }; novelty?: Novelty };
 
+export function preferredNovelty<T extends RankedDish>(batch: readonly T[]) {
+  return batch.find(item => item.novelty === 'FAMILIAR_SHOP_NEW_DISH') ?? batch.find(item => item.novelty);
+}
+
 /** Build one deterministic sequence before slicing it. A promoted dish is consumed
  * once; its displaced neighbour stays in the queue for the next batch. */
 export function reserveNovelty<T extends RankedDish>(ordered: readonly T[], pageSize: number) {
@@ -38,7 +42,7 @@ export function reserveNovelty<T extends RankedDish>(ordered: readonly T[], page
       const item = ordered[next++]!;
       if (!consumed.has(item)) batch.push(item);
     }
-    const natural = batch.find(item => item.novelty === 'FAMILIAR_SHOP_NEW_DISH') ?? batch.find(item => item.novelty);
+    const natural = preferredNovelty(batch);
     if (natural) {
       selected.add(natural);
     } else if (batch.length > 1) {

@@ -17,7 +17,7 @@ export type DisplayShop = { reason?: RecommendationReason; id: string; name: str
   negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
   relatedDishLabels?: Record<string, string> };
 export type LiveConditions = { budget: number; eta: number; tasteTags: string[] };
-type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_SHOP';
+type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_SHOP' | 'HIGH_RATED_PICK';
 export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish; novelty?: Novelty; reason?: RecommendationReason; matchedTasteTags?: string[] }[]; offset: number; pageSize: number; total: number };
 
 function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {

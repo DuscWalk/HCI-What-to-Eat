@@ -260,10 +260,11 @@
 .recommend-item > .qty-stepper { flex: none; }
 .recommend-item h4 { width: 100%; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .recommend-item p, .recommend-item small { color: var(--ink-muted); font-size: 12px; }
-.recommend-shop { width: 100%; }
-.recommend-shop > span { margin-right: 5px; }
+.recommend-shop { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; }
+.recommend-shop > .recommend-match, .recommend-shop > .novelty-tag { padding-inline: 4px; }
+.recommend-shop .novelty-tag { color: #91441c; background: #ffead8; }
 .recommend-shop .recommend-match {
-  max-width: min(100%, 14em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: #805000;
+  max-width: min(100%, 14em); overflow: hidden; text-overflow: ellipsis; color: #805000;
 }
 .merchant-heading .reason-tag, .merchant-heading .reason-space { flex-shrink: 0; }
 .merchant-heading .reason-space { visibility: hidden; }

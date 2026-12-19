@@ -395,7 +395,7 @@ it('updates recommendations immediately and pages through six eligible dishes wi
   expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
   expect(results.getByText('第 1 / 1 批')).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: '香辣' }));
-  await screen.findAllByText('1/2 · 清淡');
+  expect(await results.findAllByText('清淡')).toHaveLength(3);
   expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
   fireEvent.click(dialog.getByRole('button', { name: '清淡' }));
   await screen.findByRole('heading', { name: '暂无符合条件的菜品' });
@@ -881,6 +881,31 @@ it('deletes only the confirmed group from home and stores the remaining selectio
   await waitFor(() => expect(screen.getByRole('button', { name: '分组1，0道菜' })).toHaveAttribute('aria-pressed', 'true'));
   expect(deleted).toEqual(['/api/v1/candidate-groups/group-2']);
   expect(localStorage.getItem('wte.candidateGroup')).toBe(GROUP.id);
+});
+
+it('shows the matched preferences alongside a discovery instead of hiding it when multiple tastes are selected', async () => {
+  render(<DiscoveryPreview />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const drawer = within(screen.getByRole('dialog', { name: '帮我选' }));
+  await drawer.findByRole('heading', { name: '推荐菜品' });
+  const shop = shops[0]!;
+  const tags = ['芝士', '牛肉'];
+  vi.mocked(fetchDishRecommendations).mockResolvedValueOnce({ items: [
+    { shop, dish: shop.dishes[0]!, matchedTasteTags: tags },
+    { shop, dish: shop.dishes[1]!, matchedTasteTags: ['牛肉'], novelty: 'HIGH_RATED_PICK' },
+    { shop, dish: shop.dishes[2]!, matchedTasteTags: ['芝士'] },
+  ], total: 16, offset: 0, pageSize: 3 });
+  fireEvent.click(drawer.getByRole('button', { name: '自定义' }));
+  fireEvent.change(drawer.getByRole('textbox', { name: '自定义饮食偏好' }), { target: { value: tags.join('、') } });
+  fireEvent.click(drawer.getByRole('button', { name: '确定' }));
+  const results = within(drawer.getByRole('region', { name: '推荐结果' }));
+  await results.findByText('第 1 / 6 批');
+  const cards = results.getAllByRole('article');
+  expect(within(cards[0]!).getByText('全部匹配')).toBeVisible();
+  expect(within(cards[1]!).getByText('牛肉')).toBeVisible();
+  expect(within(cards[1]!).getByText('高分尝新')).toBeVisible();
+  expect(within(cards[2]!).getByText('芝士')).toBeVisible();
+  expect(drawer.getByRole('button', { name: '换一批' })).toBeEnabled();
 });
 
 it('uses saved and learned filters without changing settings, and clears them after revocation', async () => {

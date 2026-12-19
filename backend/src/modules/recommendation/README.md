@@ -48,16 +48,21 @@ occasion counts once.
   normalized direct evidence (names, descriptions, aliases and explicit menu
   features); negated ingredients, category-only and inferred recipe matches
   do not count. After applying hard constraints such as price, ETA and allergens,
-  keep only the highest nonzero match count for explicit preferences, counting
-  synonyms once. For multiple choices, `matchedTasteTags` lists the matching
+  keep **all** nonzero matches, ranking more matching concepts first. Synonyms
+  count once. For multiple choices, `matchedTasteTags` lists the matching
   input labels in request order. No matches means an empty page. Long-term
   preferences remain a soft ranking input and are not saved by this request.
-- The drawer applies `diversifyByShop`, reserves a discovery in each batch when
-  possible, then slices the resulting sequence by `offset` and `pageSize`.
-  An existing discovery counts; otherwise the next eligible dish moves up and
-  the displaced dish carries to the next batch. A one-dish batch keeps ranking
-  order. At most one item per aligned batch has a `novelty` marker. History
-  consent, a comparable offer and nonnegative taste affinity are required.
+- The drawer rotates shops, assembles batches from the beginning, then slices
+  by `offset` and `pageSize`. With multiple distinct preferences the strongest
+  match leads. Within each match tier, prefer underrepresented preferences and
+  different shops, then a qualifying discovery for the last slot if needed.
+  With zero or one preference, a discovery can be promoted and the displaced
+  item carries to the next batch. A one-dish batch keeps the ranking order.
+- At most one item per aligned batch has a `novelty` marker. A comparable
+  displayed offer and nonnegative taste affinity are required. Without history
+  consent, an explicit preference match can receive `HIGH_RATED_PICK` under
+  the same quality thresholds below. This makes no claim about prior visits.
+  All new-shop and familiar-shop classifications require history consent.
 - `FAMILIAR_SHOP_NEW_DISH` uses the prior-order rule above. For unvisited shops
   only the displayed matching offer may qualify: rating ≥ 4.7, sales ≥ 500,
   negative reviews ≤ 30 per mille and score ≥ 0.90 (`LOW_RISK_NEW_SHOP`).

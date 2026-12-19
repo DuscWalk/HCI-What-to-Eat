@@ -754,14 +754,15 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
                 <div className="recommend-item-copy">
                   <h4>{dish.name}</h4>
                   <p className="recommend-shop">
-                    {matchedTasteTags && tasteTags.length > 1 ? (
+                    {matchedTasteTags && tasteTags.length > 1 && (
                       <span className="recommend-match reason-tag" title={matchedTasteTags.join('、')}>
-                        {matchedTasteTags.length === tasteTags.length
-                          ? '全部匹配' : `${matchedTasteTags.length}/${tasteTags.length} · ${matchedTasteTags.join('、')}`}
+                        {matchedTasteTags.length === tasteTags.length ? '全部匹配' : matchedTasteTags.join('、')}
                       </span>
-                    ) : novelty ? (
+                    )}
+                    {novelty && (
                       <span className="novelty-tag">{novelty === 'FAMILIAR_SHOP_NEW_DISH' ? '熟店尝新' : '高分尝新'}</span>
-                    ) : <ReasonTag reason={reason} />}
+                    )}
+                    {!novelty && !tasteTags.length && <ReasonTag reason={reason} />}
                     {shop.name}
                   </p>
                   {groupNote(dish)}
