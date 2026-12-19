@@ -4,7 +4,7 @@ type ListingDTO = { id: string; availability: string; etaMinutes: number | null;
   salesCount: number | null; negativeReviewRatePermille: number | null };
 type ShopDTO = { id: string; name: string; imageUrl: string | null; category: string | null; distanceMeters: number | null;
   platformListings: ListingDTO[] };
-type OfferDTO = { id: string; shopListingId: string; availability: string; etaMinutes: number | null; salesCount: number | null;
+type OfferDTO = { id: string; shopListingId: string; availability: string; salesCount: number | null;
   priceStatus: string; price: { totalCents: number | null } | null };
 type DishDTO = { category?: string | null; id: string; name: string; imageUrl: string | null; tasteTags: string[] | null;
   shop: ShopDTO; offers: OfferDTO[]; lowestComparableOfferId: string | null };
@@ -36,22 +36,22 @@ function displayDish(dish: DishDTO, offerId = dish.lowestComparableOfferId) {
   return { value, listing: dish.shop.platformListings.find((item) => item.id === offer?.shopListingId) };
 }
 
-export async function fetchDiscovery(input: { query: string; category: string; sort: string }, signal?: AbortSignal, anonymous = false): Promise<DisplayShop[]> {
-  const params = new URLSearchParams({ pageSize: '100', sort: input.sort === '评分优先' ? 'RATING' : input.sort === '距离最近' ? 'DISTANCE' : 'QUALITY' });
+export async function fetchDiscovery(input: { query: string; category: string; sort: string; homeSeed?: number }, signal?: AbortSignal, anonymous = false): Promise<DisplayShop[]> {
+  const params = new URLSearchParams({ pageSize: '100', view: 'compact', sort: input.sort === '评分优先' ? 'RATING' : input.sort === '距离最近' ? 'DISTANCE' : 'QUALITY' });
   if (input.query.trim()) params.set('q', input.query.trim());
   if (input.category !== '全部美食') params.set('category', input.category);
   if (params.get('sort') === 'QUALITY' && !params.has('q') && !params.has('category')) {
-    params.set('refreshSeed', Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0'));
+    params.set('refreshSeed', Math.floor((input.homeSeed ?? Math.random()) * 2 ** 32).toString(16).padStart(8, '0'));
   }
   const items: DisplayShop[] = [];
   let total = 0;
   for (let page = 1; page === 1 || items.length < total; page++) {
     params.set('page', String(page));
-    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[]; reason?: RecommendationReason; matchedDishIds?: string[];
+    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: Omit<DishDTO, 'shop'>[]; reason?: RecommendationReason; matchedDishIds?: string[];
       nameMatchedDishIds?: string[]; relatedDishLabels?: Record<string, string> }>>(`/discovery?${params}`, { signal, anonymous });
     total = result.total;
     for (const row of result.items) {
-      const converted = row.dishes.map((dish) => displayDish(dish));
+      const converted = row.dishes.map((dish) => displayDish({ ...dish, shop: row.shop }));
       items.push({ ...displayShop(row.shop, converted[0]?.listing), dishes: converted.map((dish) => dish.value),
         reason: row.reason, matchedDishIds: row.matchedDishIds, nameMatchedDishIds: row.nameMatchedDishIds, relatedDishLabels: row.relatedDishLabels });
     }

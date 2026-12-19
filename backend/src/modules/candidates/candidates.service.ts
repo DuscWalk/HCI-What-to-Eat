@@ -175,7 +175,8 @@ export class CandidatesService {
       const skip = (page - 1) * pageSize;
       const rows = skip >= total ? [] : await tx.candidate.findMany({ where, skip, take: pageSize,
         orderBy: [{ createdAt: 'desc' }, { dishId: 'desc' }, { groupId: 'desc' }] });
-      const items = []; for (const row of rows) items.push(await this.dto(tx, row));
+      // Queue same-shape dish lookups together so Prisma can batch findUnique calls.
+      const items = await Promise.all(rows.map(row => this.dto(tx, row)));
       return { items, page, pageSize, total, capabilities: { retentionConfigured: false, restoreConfigured: true } };
     });
   }

@@ -999,3 +999,29 @@ it('distinguishes a failed settings request from empty preferences and retries w
   expect(tastes.getByRole('textbox')).toHaveValue('牛肉');
   expect(attempts).toBe(2);
 });
+
+it('retains the same cards while returning home, but hides old recommendation reasons and search results', async () => {
+  const first = { ...shops[0]!, reason: { kind: 'TASTE' as const, tag: '芝士' } };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce([first]);
+  await openConnectedHome(null);
+  const card = screen.getByRole('button', { name: '进入小满食堂' });
+  const initialSeed = vi.mocked(fetchDiscovery).mock.lastCall?.[0].homeSeed;
+  expect(initialSeed).toEqual(expect.any(Number));
+  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+  fireEvent.click(nav.getByRole('button', { name: '个性化' }));
+  await wait(60);
+  let reload!: (rows: typeof shops) => void;
+  vi.mocked(fetchDiscovery).mockImplementationOnce(() => new Promise(resolve => { reload = resolve; }));
+  fireEvent.click(nav.getByRole('button', { name: '首页' }));
+  await wait(20);
+  expect(vi.mocked(fetchDiscovery).mock.lastCall?.[0].homeSeed).toBe(initialSeed);
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBe(card);
+  expect(screen.queryByText('正在加载商家…')).toBeNull();
+  expect(document.querySelector('.merchant-card .reason-tag')).toBeNull();
+  await act(async () => { reload(shops); });
+  expect(document.querySelectorAll('.merchant-card')).toHaveLength(shops.length);
+  vi.mocked(fetchDiscovery).mockImplementationOnce(() => new Promise(() => {}));
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: '披萨' } });
+  expect(screen.queryByRole('button', { name: '进入小满食堂' })).toBeNull();
+  expect(screen.getByText('正在加载商家…')).toBeVisible();
+});

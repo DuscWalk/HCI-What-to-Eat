@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AuthSession } from '../../common/auth.js';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
-import { loadCatalog, reportInvalidOffer, type CatalogDiagnostics } from '../catalog/index.js';
+import { readCatalogSnapshot, reportInvalidOffer, type CatalogDiagnostics } from '../catalog/index.js';
 import { getTrustedProfileContext } from '../profile/index.js';
 import { computeDishRecommendations, computeRecommendation } from './recommendation.core.js';
 import { historyRecordSchema, type Conditions } from './recommendation.schemas.js';
@@ -41,7 +41,7 @@ async function loadRecommendationSnapshot(dependencies: RecommendationDependenci
       context.records = parsed.data.filter((record) => record.userId === session.userId
         && record.deletedAt === null && record.useForRecommendation && record.occurredAt <= now);
     }
-    const catalog = await loadCatalog(tx);
+    const catalog = await readCatalogSnapshot(prisma, tx);
     const diet = await loadDiet(tx, catalog, session.userId, now, profile.authorizedPreferences.tasteWeights, context.records ?? []);
     return { catalog, diet, conditions, context,
       requestedShopCount: profile.settings.recommendationCount };

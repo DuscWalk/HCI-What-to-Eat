@@ -3,7 +3,8 @@ import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { getTrustedProfileContext } from '../profile/index.js';
 import type { RecommendationHistoryLoader } from '../recommendation/recommendation.types.js';
 import { loadDiet, type RecommendationReason } from '../semantics/profile.js';
-import { loadCatalog, reportInvalidOffer } from './catalog.service.js';
+import { readCatalogSnapshot } from './catalog.snapshot.js';
+import { reportInvalidOffer } from './catalog.service.js';
 import { browseDishCategoryRelevance, discoverySearch, matchesBrowseCategory } from './discovery-match.js';
 import { categoryShopTier, mixCategoryShops, rankDiscovery } from './discovery-ranking.js';
 import { compareText, resolveDishOffers } from './offers.js';
@@ -42,7 +43,7 @@ function previewSales(dish: DishDTO) {
 export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery, diagnose: CatalogDiagnostics = reportInvalidOffer,
   personalization?: { userId: string; now: Date; loadHistory: RecommendationHistoryLoader }) {
   const { catalog, profile, history, diet } = await runSqliteWriteTransaction(prisma, async tx => {
-    const catalog = await loadCatalog(tx);
+    const catalog = await readCatalogSnapshot(prisma, tx);
     if (!personalization) return { catalog, profile: null, history: [] };
     const { userId, now, loadHistory } = personalization;
     const profile = await getTrustedProfileContext(tx, userId);

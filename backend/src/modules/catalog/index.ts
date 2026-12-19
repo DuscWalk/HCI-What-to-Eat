@@ -1,3 +1,4 @@
+export { readCatalogSnapshot } from './catalog.snapshot.js';
 export { catalogController, type CatalogControllerOptions } from './catalog.controller.js';
 export { getDish, getShop, listDishes, listShops, loadCatalog, reportInvalidOffer } from './catalog.service.js';
 export { resolveDishOffers, estimatePrice } from './offers.js';

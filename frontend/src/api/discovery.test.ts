@@ -15,7 +15,8 @@ function row() {
 }
 it('uses server search and sorting and displays the server total price and UUIDs', async () => {
   const data = row();
-  const fetch = vi.fn().mockResolvedValue(Response.json({ data: { items: [{ shop: data.shop, dishes: [data.dish],
+  const { shop, ...compactDish } = data.dish;
+  const fetch = vi.fn().mockResolvedValue(Response.json({ data: { items: [{ shop, dishes: [compactDish],
     matchedDishIds: [data.dish.id], nameMatchedDishIds: [] }], total: 1 } }));
   vi.stubGlobal('fetch', fetch);
   const shops = await fetchDiscovery({ query: ' 炒饭 ', category: '家常炒菜', sort: '距离最近' });
@@ -24,7 +25,7 @@ it('uses server search and sorting and displays the server total price and UUIDs
     dishes: [{ id: 'database-dish', offerId: 'offer-1', price: 22.9, sales: 55 }] });
   const url = new URL(fetch.mock.calls[0]![0], 'http://local');
   expect(url.pathname).toBe('/api/v1/discovery');
-  expect(Object.fromEntries(url.searchParams)).toMatchObject({ q: '炒饭', category: '家常炒菜', sort: 'DISTANCE' });
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({ q: '炒饭', category: '家常炒菜', sort: 'DISTANCE', view: 'compact' });
 });
 it('keeps unknown metrics and unusable prices null instead of inventing values', async () => {
   const data = row();
@@ -94,4 +95,15 @@ it('carries the server reason through both discovery adapters without inferring 
   expect(shops[0]?.reason).toEqual(reason);
   const page = await fetchDishRecommendations({ budget: 0, eta: 0, tasteTags: [] }, 0, { hasAccount: true });
   expect(page.items[0]?.reason).toEqual(reason);
+});
+
+it('holds the same home order across tab refreshes without locking other searches to it', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json({ data: { items: [], total: 0 } }));
+  vi.stubGlobal('fetch', fetch);
+  const browse = { query: '', category: '全部美食', sort: '综合推荐', homeSeed: 0.25 };
+  await fetchDiscovery(browse);
+  await fetchDiscovery({ ...browse, query: '芝士' });
+  await fetchDiscovery(browse);
+  expect(fetch.mock.calls.map(([url]) => new URL(url, 'http://local').searchParams.get('refreshSeed')))
+    .toEqual(['40000000', null, '40000000']);
 });

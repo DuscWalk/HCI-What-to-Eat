@@ -10,6 +10,7 @@ import { Toast, useToast } from '../components/Toast';
 import { useTransientError } from '../components/useTransientError';
 import { requestMessage } from '../requestMessage';
 import './candidates.css';
+import { MenuImage } from '../components/MenuImage';
 import { PageHeader } from '../components/PageHeader';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { candidateFlight } from '../components/candidateFlight';
@@ -21,7 +22,7 @@ import { SegmentedControl } from '../components/controls';
 import { dishUnitPrice, fastestShopIds, platformSavings, randomOptions, rankShopCards, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
 function Photo({ dish }: { dish: CandidateDish }) {
-  return <img src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/food/fallback.svg'; }} />;
+  return <MenuImage src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} />;
 }
 export function CandidateDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null);

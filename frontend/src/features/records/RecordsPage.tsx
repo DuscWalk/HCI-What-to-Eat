@@ -4,6 +4,7 @@ import { ensureSession } from '../../api/http';
 import { ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
 import { Toast, useToast } from '../../components/Toast';
 import { useTransientError } from '../../components/useTransientError';
+import { MenuImage } from '../../components/MenuImage';
 import { PageHeader } from '../../components/PageHeader';
 import { SettingToggle } from '../../components/controls';
 import './records.css';
@@ -85,7 +86,7 @@ function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: (deleted: 
       {data.items.map(record => <article className="memory" key={record.id}>
         <span className="dish-thumb" aria-hidden="true">
           <Utensils size={19} />
-          {record.dishes[0]?.imageUrl && <img src={record.dishes[0].imageUrl} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+          {record.dishes[0]?.imageUrl && <MenuImage src={record.dishes[0].imageUrl} alt="" hideOnError />}
           {record.dishes.length > 1 && <small>{record.dishes.length} 道</small>}
         </span>
         <div className="memory-content">
@@ -154,7 +155,7 @@ export function RecordsPage({ onChooseShop, hasAccount = false }: { onChooseShop
               <button className="shop-summary" aria-expanded={open === shop.shopId} aria-controls={`details-${shop.shopId}`} onClick={() => setOpen(open === shop.shopId ? null : shop.shopId)}>
                 <span className="shop-photo" aria-hidden="true">
                   <Store size={20} />
-                  {shop.imageUrl && <img alt="" src={shop.imageUrl} onError={event => { event.currentTarget.hidden = true; }} />}
+                  {shop.imageUrl && <MenuImage src={shop.imageUrl} alt="" hideOnError />}
                 </span>
                 <span className="shop-info">
                   <span className="shop-title">

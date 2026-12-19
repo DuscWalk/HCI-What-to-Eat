@@ -22,9 +22,22 @@ export const catalogController: FastifyPluginAsync<CatalogControllerOptions> = a
     const session = query.sort === 'QUALITY' && !query.q
       ? await resolveSession(prisma, request.cookies[SESSION_COOKIE_NAME], now) : null;
     reply.header('Cache-Control', 'private, no-store');
-    return { data: await listDiscovery(prisma, query, diagnoseInvalidOffer, session ? {
+    const data = await listDiscovery(prisma, query, diagnoseInvalidOffer, session ? {
       userId: session.userId, now, loadHistory: options.loadRecommendationHistory,
-    } : undefined) };
+    } : undefined);
+    if (query.view !== 'compact') return { data };
+    // Home and the menu use just the lowest comparable offer. Keep the full API as default.
+    const items = data.items.map(({ dishes, ...group }) => ({ ...group,
+      dishes: dishes.map(({ id, name, category, imageUrl, tasteTags, lowestComparableOfferId, offers }) => ({
+        id, name, category, imageUrl, tasteTags, lowestComparableOfferId,
+        offers: offers.filter(offer => offer.id === lowestComparableOfferId).map(offer => ({
+          id: offer.id, shopListingId: offer.shopListingId, availability: offer.availability,
+          salesCount: offer.salesCount, priceStatus: offer.priceStatus,
+          price: offer.price && { totalCents: offer.price.totalCents },
+        })),
+      })),
+    }));
+    return { data: { ...data, items } };
   });
   app.get('/shops', async (request) => ({ data: await listShops(prisma, shopQuerySchema.parse(request.query)) }));
   app.get('/shops/:id', async (request) => {
