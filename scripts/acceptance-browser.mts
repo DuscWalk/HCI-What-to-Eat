@@ -353,6 +353,17 @@ try {
   await waitFor(`${row}.querySelector(':scope > .qty-button--plus') !== null`);
   assert.ok(Math.abs(await evaluate(`${plus}.getBoundingClientRect().right`) - rightEdge) < 1);
   await screenshot('unified-mobile-recommendations.png');
+  assert.equal(await evaluate("document.querySelector('.taste-filter legend').textContent"), '偏好');
+  await click("document.querySelector('.taste-custom')");
+  await evaluate(`(() => {
+    const input = document.querySelector('.taste-editor input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '芝士');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await click("document.querySelector('.taste-apply')");
+  await waitFor("document.querySelector('.taste-applied')?.textContent === '芝士' && document.querySelector('.recommend-item')?.textContent.includes('芝士')");
+  await click("document.querySelector('.taste-applied')");
+  await waitFor("!document.querySelector('.taste-applied') && !!document.querySelector('.recommend-item')");
   await click("document.querySelector('.recommend-footer button')");
   await waitFor("!document.querySelector('.recommend-drawer').classList.contains('is-open')"); passed(current);
 
@@ -402,6 +413,23 @@ try {
   const slider = `Array.from(document.querySelectorAll('.taste-slider input')).find(e => e.getAttribute('aria-label') === ${JSON.stringify(dishName + '的推荐强度')})`;
   const historySwitch = `Array.from(document.querySelectorAll('.setting-title')).find(e => e.textContent === '历史记录')`;
   await waitFor(`${slider}?.value === '80' && !document.querySelector('.settings-form').disabled`);
+  // Crossing 50 must not insert or remove a word, or shift the active slider.
+  const layout = `(() => [${slider}.getBoundingClientRect().top, document.querySelector('.taste-cloud').clientHeight,
+    document.querySelectorAll('.taste-key').length])()`;
+  const initial = await evaluate(layout);
+  await evaluate(`${slider}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerType: 'mouse' }))`);
+  for (const value of [60, 50, 40, 50, 80]) {
+    await evaluate(`(() => {
+      const input = ${slider};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${value}');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitFor(`${slider}.value === '${value}' && !!document.querySelector('.taste-key[data-active=true]')`);
+    assert.deepEqual(await evaluate(layout), initial);
+  }
+  await evaluate(`${slider}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, isPrimary: true, pointerType: 'mouse' }))`);
+  await waitFor("!document.querySelector('.taste-key[data-active=true]')");
+  assert.deepEqual(await evaluate(layout), initial);
   await click(historySwitch);
   await waitFor("document.body.innerText.includes('已结合 1 次点餐记录')");
   await click(`Array.from(document.querySelectorAll('.taste-key')).find(e => e.textContent.includes(${JSON.stringify(dishName)}))`);

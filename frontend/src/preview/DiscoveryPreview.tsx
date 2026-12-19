@@ -7,7 +7,7 @@ import { MainNavigation, type TabId } from '../components/MainNavigation';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { LimitFilter } from './LimitFilter';
-import { personalChoices, TasteFilter } from './TasteFilter';
+import { isCustomTaste, personalChoices, TasteFilter } from './TasteFilter';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
@@ -687,11 +687,16 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         <section className="recommend-conditions" aria-label="本次条件">
           <LimitFilter kind="budget" value={budget} onChange={budget => updateConditions({ budget })} onError={message => notify('error', message)} />
           <LimitFilter kind="eta" value={eta} onChange={eta => updateConditions({ eta })} onError={message => notify('error', message)} />
-          <TasteFilter value={taste} extra={settingsPending ? [] : recommendation.extra} onChange={taste => updateConditions({ taste })} />
+          <TasteFilter key={String(helpOpen)} value={taste} extra={settingsPending ? [] : recommendation.extra} onChange={taste => updateConditions({ taste })} />
           <button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button>
         </section>
         <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
           <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐加载失败' : result.length ? '推荐菜品' : '暂无符合条件的菜品'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
+          {!settingsPending && isCustomTaste(taste) && (
+            <button type="button" className="taste-applied" aria-label={`清除偏好筛选：${taste}`} onClick={() => updateConditions({ taste: '不限' })}>
+              <span>{taste}</span><X size={13} aria-hidden="true" />
+            </button>
+          )}
           <div className="recommend-scroll">
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>请尝试调整筛选条件</p></div>}

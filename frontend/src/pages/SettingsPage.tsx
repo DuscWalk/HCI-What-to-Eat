@@ -23,7 +23,7 @@ import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
 import { useTransientError } from '../components/useTransientError';
 import { TagInput } from '../components/TagInput';
-import { TasteDonut } from '../components/TasteDonut';
+import { strengthLabel, TasteCloud } from '../components/TasteCloud';
 import { Toast, useToast, type ToastTone } from '../components/Toast';
 import { PageHeader } from '../components/PageHeader';
 import { tastePresets } from '../api/profile';
@@ -39,12 +39,6 @@ type Save = (patch: SettingsPatchInput) => Promise<boolean>;
 const DEFAULT_WEIGHT = 50;
 const NEW_TASTE_WEIGHT = 80;
 const COMMIT_DELAY_MS = 700;
-
-export function strengthLabel(weight: number) {
-  if (weight > DEFAULT_WEIGHT) return '增加推荐';
-  if (weight < DEFAULT_WEIGHT) return '减少推荐';
-  return '默认强度';
-}
 
 const SNAP_DISTANCE = 2;
 const RELEASE_DISTANCE = 3;
@@ -93,6 +87,7 @@ function sameWeights(a: Weights, b: Weights) {
 function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: boolean }) {
   const { preferences, consents } = data;
   const [draft, setDraft] = useState<Weights | null>(null);
+  const [activeTaste, setActiveTaste] = useState<string | null>(null);
   const [commitRequested, setCommitRequested] = useState(false);
   const [returnFocus, setReturnFocus] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -140,6 +135,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
     // Save once the user lets go (or pauses with the keyboard), and never while another write is running.
     if (!commitRequested || busy) return;
     setCommitRequested(false);
+    setActiveTaste(null);
     if (!draft) return;
     const next = normalizeWeights(draft);
     if (sameWeights(next, preferences.tasteWeights)) {
@@ -157,7 +153,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   useEffect(() => {
     // The fieldset disables the slider while saving; hand focus back once it is usable again.
     if (busy || !returnFocus) return;
-    sliders.current.get(returnFocus)?.focus();
+    sliders.current.get(returnFocus)?.focus({ preventScroll: true });
     setReturnFocus(null);
   }, [busy, returnFocus]);
 
@@ -165,6 +161,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
     const gesture = dragging.current;
     const raw = clampWeight(value);
     const weight = gesture?.tag === tag ? snapToDefault(gesture, raw, touch.current?.intent === 'pending') : raw;
+    setActiveTaste(tag);
     setDraft({ ...view, [tag]: weight });
     window.clearTimeout(timer.current);
     if (!dragging.current) timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
@@ -178,6 +175,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   function startDrag(event: PointerEvent<HTMLInputElement>, tag: string, weight: number) {
     if (event.isPrimary === false || event.button > 0 || event.currentTarget.matches(':disabled')) return;
     window.clearTimeout(timer.current);
+    setActiveTaste(tag);
     dragging.current = { tag, previous: weight, snapped: false };
     if (event.pointerType !== 'touch') return;
     const width = event.currentTarget.getBoundingClientRect().width;
@@ -238,13 +236,13 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
 
       <div className="pref-section" role="group" aria-labelledby={distributionHeading}>
         <div className="pref-head">
-          <h3 id={distributionHeading}>饮食偏好分布</h3>
+          <h3 id={distributionHeading}>我的饮食画像</h3>
           {derived && <p>已结合 {derived.historyRecordCount} 次点餐记录</p>}
         </div>
-        <TasteDonut tastes={[...tastes, ...suggestions].filter(name => !unmatched.includes(name)).map(name => ({
+        <TasteCloud active={activeTaste} manualEnabled={consents.taste} tastes={[...tastes, ...suggestions].map(name => ({
           name,
           weight: effective(name, view[name]),
-          saved: effective(name, preferences.tasteWeights[name]),
+          unmatched: unmatched.includes(name),
           sources: derived?.sources && Object.hasOwn(derived.sources, name) ? derived.sources[name]! : [],
         }))} />
         {suggestions.length > 0 && !atLimit && (

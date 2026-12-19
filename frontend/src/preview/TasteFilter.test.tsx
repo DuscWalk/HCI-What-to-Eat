@@ -14,14 +14,43 @@ it('gates learned and manually saved options separately without duplicating pres
   expect(choices(true, true)).toEqual(['芝士', '海鲜', '松露']);
 });
 
-it('shows a single short custom preference inline and long choices in a native picker', () => {
+it.each([[], ['海鲜'], ['海鲜', '黑松露奶油意大利面']].map(extra => ({ extra })))('keeps the same controls with $extra and makes shortcuts optional', ({ extra }) => {
   const onChange = vi.fn();
-  const { rerender } = render(<TasteFilter value="不限" extra={['海鲜']} onChange={onChange} />);
-  fireEvent.click(screen.getByRole('button', { name: '海鲜' }));
-  expect(onChange).toHaveBeenCalledWith('海鲜');
-  const long = '黑松露奶油意大利面';
-  rerender(<TasteFilter value={long} extra={[long]} onChange={onChange} />);
-  expect(screen.getByRole('combobox')).toHaveValue(long);
-  fireEvent.click(screen.getByRole('button', { name: '不限' }));
-  expect(onChange).toHaveBeenLastCalledWith('不限');
+  render(<TasteFilter value="不限" extra={extra} onChange={onChange} />);
+  expect(screen.getByRole('group', { name: '偏好' })).toBeVisible();
+  const buttons = screen.getAllByRole('button');
+  expect(buttons.map(b => b.textContent)).toEqual(['不限', '家常', '清淡', '香辣', '酸辣', '甜口', '自定义']);
+  fireEvent.click(buttons[6]);
+  const input = screen.getByRole('textbox', { name: '自定义饮食偏好' });
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('maxlength', '32');
+  expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
+  if (extra.length) {
+    const tag = extra[extra.length - 1];
+    fireEvent.click(screen.getByRole('button', { name: tag }));
+    expect(onChange).toHaveBeenCalledWith(tag);
+  } else {
+    fireEvent.change(input, { target: { value: '  芝士  ' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('芝士');
+  }
+  expect(screen.getByRole('button', { name: '自定义' })).toBeVisible();
+});
+
+it('discards a draft on escape, cancel or outside tap and preserves the active filter', () => {
+  const onChange = vi.fn();
+  render(<TasteFilter value="牛肉" extra={[]} onChange={onChange} />);
+  for (const method of ['escape', 'cancel', 'outside']) {
+    fireEvent.click(screen.getByRole('button', { name: '自定义', pressed: true }));
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveValue('牛肉');
+    fireEvent.change(input, { target: { value: '鸡肉' } });
+    if (method === 'escape') fireEvent.keyDown(input, { key: 'Escape' });
+    if (method === 'cancel') fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    if (method === 'outside') fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  }
+  expect(onChange).not.toHaveBeenCalled();
 });

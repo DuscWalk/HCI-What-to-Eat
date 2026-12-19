@@ -58,12 +58,12 @@ async function openConnectedHome(autoPopupAfterSeconds: number | null) {
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const helpDrawer = () => screen.queryByRole('dialog', { name: '帮我选' });
 
-it('shows six taste choices and requests only the selected taste', async () => {
+it('always offers a temporary preference and requests only the selected choice', async () => {
   render(<DiscoveryPreview />);
   fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
-  const tastes = within(screen.getByRole('group', { name: '口味' }));
+  const tastes = within(screen.getByRole('group', { name: '偏好' }));
   expect(tastes.getAllByRole('button').map(button => button.textContent))
-    .toEqual(['不限', '家常', '清淡', '香辣', '酸辣', '甜口']);
+    .toEqual(['不限', '家常', '清淡', '香辣', '酸辣', '甜口', '自定义']);
   for (const taste of ['酸辣', '甜口', '不限']) {
     fireEvent.click(tastes.getByRole('button', { name: taste }));
     expect(tastes.getByRole('button', { pressed: true })).toHaveTextContent(taste);
@@ -879,7 +879,8 @@ it('deletes only the confirmed group from home and stores the remaining selectio
 
 it('uses saved and learned filters without changing settings, and clears them after revocation', async () => {
   let consent = true;
-  const fetch = vi.fn(async (url: string | URL | Request) => {
+  const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    expect(init?.method).not.toBe('PATCH');
     const path = String(url);
     const groups = groupsReply(url); if (groups) return groups;
     if (path.endsWith('/session')) return Response.json({ data: { expiresAt: '2099-01-01T00:00:00Z' } });
@@ -891,19 +892,31 @@ it('uses saved and learned filters without changing settings, and clears them af
   vi.stubGlobal('fetch', fetch);
   render(<DiscoveryPreview connectedCandidates />);
   fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
-  const select = await screen.findByRole('combobox', { name: '更多饮食偏好' });
-  expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(['更多饮食偏好', '芝士', '海鲜']);
+  const custom = () => screen.getByRole('button', { name: '自定义' });
   await screen.findByRole('heading', { name: '推荐菜品' });
   fireEvent.click(screen.getByRole('button', { name: '换一批' }));
   await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith(expect.anything(), 3, expect.anything()));
-  fireEvent.change(select, { target: { value: '海鲜' } });
+  fireEvent.click(custom());
+  const choices = within(await screen.findByRole('group', { name: '已有偏好' }));
+  expect(choices.getAllByRole('button').map(option => option.textContent)).toEqual(['芝士', '海鲜']);
+  fireEvent.click(choices.getByRole('button', { name: '海鲜' }));
   await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith({ budget: 0, eta: 0, taste: '海鲜' }, 0, expect.anything()));
-  expect(select).toHaveValue('海鲜');
+  expect(custom()).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: '清除偏好筛选：海鲜' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '收起' }));
   consent = false;
   fireEvent.click(screen.getByRole('button', { name: '个性化' }));
   fireEvent.click(screen.getByRole('button', { name: '首页' }));
   fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
   await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith({ budget: 0, eta: 0, taste: '不限' }, 0, expect.anything()));
-  expect(screen.queryByRole('combobox', { name: '更多饮食偏好' })).toBeNull();
+  expect(custom()).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(custom());
+  expect(screen.queryByRole('group', { name: '已有偏好' })).toBeNull();
+  const input = screen.getByRole('textbox', { name: '自定义饮食偏好' });
+  fireEvent.change(input, { target: { value: '  番茄 ' } });
+  fireEvent.click(screen.getByRole('button', { name: '确定' }));
+  await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith({ budget: 0, eta: 0, taste: '番茄' }, 0, expect.anything()));
+  fireEvent.click(screen.getByRole('button', { name: '清除偏好筛选：番茄' }));
+  await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith({ budget: 0, eta: 0, taste: '不限' }, 0, expect.anything()));
+  expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
 });
