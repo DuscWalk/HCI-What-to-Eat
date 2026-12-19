@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Dices, GripHorizontal, Soup, X } from 'lucide-react';
 import {
   CANDIDATE_GROUP_NAME_MAX, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
@@ -8,8 +8,11 @@ import {
 import { fetchMySettings, type SettingsDTO } from '../api/profile';
 import { Toast, useToast } from '../components/Toast';
 import { useTransientError } from '../components/useTransientError';
+import { PullRefresh } from '../components/PullRefresh';
+import { useRemoteData } from '../useRemoteData';
 import { requestMessage } from '../requestMessage';
 import './candidates.css';
+import { MenuImage } from '../components/MenuImage';
 import { PageHeader } from '../components/PageHeader';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { candidateFlight } from '../components/candidateFlight';
@@ -21,7 +24,7 @@ import { SegmentedControl } from '../components/controls';
 import { dishUnitPrice, fastestShopIds, platformSavings, randomOptions, rankShopCards, yuan, type OfferSort, type PlatformFilter, type ShopOffer } from './groupPlan';
 
 function Photo({ dish }: { dish: CandidateDish }) {
-  return <img src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/food/fallback.svg'; }} />;
+  return <MenuImage src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} />;
 }
 export function CandidateDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null);
@@ -73,7 +76,8 @@ const offerFeeNote = (offer: ShopOffer) => {
  * 底部直接对比这家店在美团/饿了么的报价（不能跨店下单，一行就是一单）；
  * 选定某一行即记一条“最终选定”，不弹提示。跳转到平台商家页由其他成员负责，这里先不做。
  */
-export function CandidatesPage({ onHome, groupId, onGroupChange }: {
+export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface }: {
+  refreshSurface?: RefObject<HTMLElement>;
   onHome: () => void; groupId?: string; onGroupChange?: (id: string) => void;
 }) {
   const [groups, setGroups] = useState<CandidateGroup[] | null>(null);
@@ -88,9 +92,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const { toast, notify, dismiss } = useToast();
-  const [loadError, setLoadError] = useState('');
   const [error, setError] = useTransientError();
-  const [reload, setReload] = useState(0);
   const [nameDraft, setNameDraft] = useState('');
   const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null);
   const [platform, setPlatform] = useState<PlatformFilter>('ALL');
@@ -122,21 +124,26 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
     setGroups(list.items); setGroupLimit(list.limit);
     setItems(page.items.map(item => ({ ...item, quantity: quantities.shown(itemKey(item)) ?? item.quantity })));
   }
+  const snapshot = useRemoteData('candidates', true, async signal => {
+    // Wait for queued writes so a refresh cannot restore a removed dish or older quantity.
+    await Promise.all([settleRemovals(), quantities.flush()]);
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    return Promise.all([fetchCandidateGroups(signal), fetchCandidates('ACTIVE', undefined, signal), fetchMySettings(signal)]);
+  }, 0);
   useEffect(() => {
-    let ignore = false;
-    setLoadError('');
-    setError('');
-    void settleRemovals().then(() => Promise.all([fetchCandidateGroups(), fetchCandidates(), fetchMySettings()])).then(([list, page, config]) => {
-      if (!ignore) { apply(list, page); setSettings(config); }
-    }).catch(e => { if (!ignore) setLoadError(requestMessage(e)); });
-    return () => { ignore = true; };
-  }, [reload, setError]);
+    if (!snapshot.data) return;
+    const [list, page, config] = snapshot.data;
+    apply(list, page);
+    setSettings(config);
+  }, [snapshot.data]);
+  const loadError = !groups && snapshot.error;
   async function refresh() {
     const [list, page] = await Promise.all([fetchCandidateGroups(), fetchCandidates()]);
     apply(list, page);
   }
   async function action(work: () => Promise<void>) {
     if (lock.current) return;
+    snapshot.cancelRefresh();
     lock.current = true; setBusy(true); setError(''); dismiss();
     try { await settleRemovals(); await work(); } catch (e) { setError(requestMessage(e)); }
     finally { lock.current = false; setBusy(false); }
@@ -151,11 +158,13 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
 
   function changeQuantity(item: Candidate, next: number) {
     if (next < 1) { remove(item); return; }
+    snapshot.cancelRefresh();
     setItems(previous => previous.map(row => itemKey(row) === itemKey(item) ? { ...row, quantity: next } : row));
     quantities.set(itemKey(item), next);
   }
   function remove(item: Candidate) {
     if (lock.current) return;
+    snapshot.cancelRefresh();
     setError('');
     const key = itemKey(item);
     void removeNow({ groupId: item.groupId, dishId: item.dishId, name: item.dish.name }, async () => {
@@ -252,12 +261,14 @@ export function CandidatesPage({ onHome, groupId, onGroupChange }: {
   }
 
   return <section className={`b-page${showRandom ? ' b-page--with-random' : ''}`} aria-label="候选页面" aria-busy={busy}>
+    <PullRefresh surface={refreshSurface} loading={snapshot.status === 'loading'} disabled={busy || !!confirming || !!drawn}
+      failed={Boolean(groups && snapshot.error)} onRefresh={snapshot.retry} />
     <PageHeader title="我的候选" summary={current ? `${current.name} · ${groupItems.length} / ${settings?.settings.candidateLimit ?? '—'} 道菜` : '正在加载候选…'}
       actions={<>
         <UndoButton className="button button-ghost b-undo" removal={undoable} disabled={busy} onUndo={undo} />
         <button className="button button-ghost" disabled={busy || !current} onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>
       </>} />
-    {(loadError || (error && !confirming && !drawn)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => setReload(v => v + 1)}>重新加载</button></div>}
+    {(loadError || (error && !confirming && !drawn)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => { setError(''); snapshot.retry(); }}>重新加载</button></div>}
     {groups && current && <>
       {manage && groups.length > 1 && <p className="b-group-sort-hint"><GripHorizontal size={16} aria-hidden="true" />长按分组名，拖动排序</p>}
       <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup}

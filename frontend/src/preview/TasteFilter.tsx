@@ -29,7 +29,8 @@ function parseSelection(checked: string[], text: string) {
   return next.length > MAX_TASTES ? `最多可选择 ${MAX_TASTES} 项偏好` : next;
 }
 
-export function TasteFilter({ value, extra, onChange, onPreview, onError }: {
+export function TasteFilter({ value, extra, loading, onRetry, onChange, onPreview, onError }: {
+  loading?: boolean; onRetry?: () => void;
   value: string[]; extra: readonly string[]; onChange: (value: string[]) => void;
   onPreview: (value: string[] | null) => void; onError: (message: string) => void;
 }) {
@@ -110,7 +111,7 @@ export function TasteFilter({ value, extra, onChange, onPreview, onError }: {
     ) : (
       <div className="taste-editor-panel">
         <div className="condition-options taste-editor">
-          <input autoFocus={!choices.length} aria-label="自定义饮食偏好" placeholder="可用顿号分隔" maxLength={MAX_TASTES * 33 - 1}
+          <input autoFocus={!choices.length && !loading && !onRetry} aria-label="自定义饮食偏好" placeholder="可用顿号分隔" maxLength={MAX_TASTES * 33 - 1}
             autoComplete="off" enterKeyHint="done" value={draft.text} onChange={event => setDraft({ ...draft, text: event.target.value })}
             onCompositionStart={() => setDraft({ ...draft, composing: true })}
             onCompositionEnd={event => setDraft({ ...draft, composing: false, text: event.currentTarget.value })}
@@ -123,6 +124,9 @@ export function TasteFilter({ value, extra, onChange, onPreview, onError }: {
           <button type="button" onClick={() => finish()}>取消</button>
           <button type="button" className="taste-apply" disabled={!dirty} onClick={() => apply()}>确定</button>
         </div>
+        {(loading || onRetry) && <div className="taste-choices taste-load-status" role="status">
+          {loading ? '正在加载偏好…' : <>偏好加载失败<button type="button" onClick={onRetry}>重试</button></>}
+        </div>}
         {choices.length > 0 && <div className="taste-choices" role="group" aria-label="已有偏好">
           {choices.map(tag => <button type="button" key={tag} aria-pressed={checked.includes(tag)}
             onMouseDown={event => { if (document.activeElement instanceof HTMLInputElement) event.preventDefault(); }}

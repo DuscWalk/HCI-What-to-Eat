@@ -395,7 +395,7 @@ it('updates recommendations immediately and pages through six eligible dishes wi
   expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
   expect(results.getByText('第 1 / 1 批')).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: '香辣' }));
-  await screen.findAllByText('符合 1/2：清淡');
+  expect(await results.findAllByText('清淡')).toHaveLength(3);
   expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
   fireEvent.click(dialog.getByRole('button', { name: '清淡' }));
   await screen.findByRole('heading', { name: '暂无符合条件的菜品' });
@@ -883,6 +883,31 @@ it('deletes only the confirmed group from home and stores the remaining selectio
   expect(localStorage.getItem('wte.candidateGroup')).toBe(GROUP.id);
 });
 
+it('shows the matched preferences alongside a discovery instead of hiding it when multiple tastes are selected', async () => {
+  render(<DiscoveryPreview />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const drawer = within(screen.getByRole('dialog', { name: '帮我选' }));
+  await drawer.findByRole('heading', { name: '推荐菜品' });
+  const shop = shops[0]!;
+  const tags = ['芝士', '牛肉'];
+  vi.mocked(fetchDishRecommendations).mockResolvedValueOnce({ items: [
+    { shop, dish: shop.dishes[0]!, matchedTasteTags: tags },
+    { shop, dish: shop.dishes[1]!, matchedTasteTags: ['牛肉'], novelty: 'HIGH_RATED_PICK' },
+    { shop, dish: shop.dishes[2]!, matchedTasteTags: ['芝士'] },
+  ], total: 16, offset: 0, pageSize: 3 });
+  fireEvent.click(drawer.getByRole('button', { name: '自定义' }));
+  fireEvent.change(drawer.getByRole('textbox', { name: '自定义饮食偏好' }), { target: { value: tags.join('、') } });
+  fireEvent.click(drawer.getByRole('button', { name: '确定' }));
+  const results = within(drawer.getByRole('region', { name: '推荐结果' }));
+  await results.findByText('第 1 / 6 批');
+  const cards = results.getAllByRole('article');
+  expect(within(cards[0]!).getByText('全部匹配')).toBeVisible();
+  expect(within(cards[1]!).getByText('牛肉')).toBeVisible();
+  expect(within(cards[1]!).getByText('高分尝新')).toBeVisible();
+  expect(within(cards[2]!).getByText('芝士')).toBeVisible();
+  expect(drawer.getByRole('button', { name: '换一批' })).toBeEnabled();
+});
+
 it('uses saved and learned filters without changing settings, and clears them after revocation', async () => {
   let consent = true;
   const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -953,4 +978,190 @@ it('uses saved and learned filters without changing settings, and clears them af
   fireEvent.click(within(screen.getByRole('group', { name: '偏好' })).getByRole('button', { name: '不限' }));
   await lastFilters([]);
   expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+});
+
+it('keeps reasons compact on home and in the drawer, including long custom tastes', async () => {
+  const shop = { ...shops[0]!, reason: { kind: 'TASTE' as const, tag: '海鲜' } };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce([shop]);
+  vi.mocked(fetchDishRecommendations).mockResolvedValueOnce({ items: [
+    { shop, dish: shop.dishes[0]!, reason: { kind: 'FREQUENT' } },
+    { shop, dish: shop.dishes[1]!, reason: { kind: 'TASTE', tag: '香香脆脆的煎饺' } },
+  ], total: 2, offset: 0, pageSize: 3 });
+  render(<DiscoveryPreview />);
+  expect(await screen.findByText('偏好·海鲜')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  expect(await screen.findByText('常点')).toBeVisible();
+  expect(screen.getByText('偏好推荐')).toHaveAttribute('title', '根据香香脆脆的煎饺偏好推荐');
+});
+
+it('distinguishes a failed settings request from empty preferences and retries without losing input', async () => {
+  let finishRetry!: (response: Response) => void;
+  const retry = new Promise<Response>(resolve => { finishRetry = resolve; });
+  let attempts = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request) => {
+    const groups = groupsReply(url); if (groups) return groups;
+    const path = String(url);
+    if (path.endsWith('/session')) return Response.json({ data: { expiresAt: '2099-01-01T00:00:00.000Z' } });
+    if (path.endsWith('/me/settings')) return ++attempts === 1
+      ? Response.json({ error: { code: 'INTERNAL_ERROR' } }, { status: 500 }) : retry;
+    return Response.json({ data: { items: [], total: 0, capabilities: {} } });
+  }));
+  render(<DiscoveryPreview connectedCandidates />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const tastes = within(screen.getByRole('group', { name: '偏好' }));
+  fireEvent.click(tastes.getByRole('button', { name: '自定义' }));
+  await tastes.findByText('偏好加载失败');
+  const input = tastes.getByRole('textbox');
+  fireEvent.change(input, { target: { value: '牛肉' } });
+  fireEvent.click(tastes.getByRole('button', { name: '重试' }));
+  await tastes.findByText('正在加载偏好…');
+  finishRetry(Response.json({ data: { ...defaultSettings,
+    preferences: { tasteWeights: { 芝士: 75, 海鲜: 50, 麻辣: 65, 清淡: 70 } },
+    consents: { taste: true, history: false, healthGoal: false } } }));
+  const options = within(await tastes.findByRole('group', { name: '已有偏好' }));
+  expect(options.getAllByRole('button').map(button => button.textContent)).toEqual(['芝士', '海鲜', '麻辣']);
+  expect(tastes.queryByRole('status')).toBeNull();
+  expect(tastes.getByRole('textbox')).toHaveValue('牛肉');
+  expect(attempts).toBe(2);
+});
+
+it('retains the same cards while returning home, but hides old recommendation reasons and search results', async () => {
+  const first = { ...shops[0]!, reason: { kind: 'TASTE' as const, tag: '芝士' } };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce([first]);
+  await openConnectedHome(null);
+  const card = screen.getByRole('button', { name: '进入小满食堂' });
+  const initialSeed = vi.mocked(fetchDiscovery).mock.lastCall?.[0].homeSeed;
+  expect(initialSeed).toEqual(expect.any(Number));
+  const nav = within(screen.getByRole('navigation', { name: '主导航' }));
+  fireEvent.click(nav.getByRole('button', { name: '个性化' }));
+  await wait(60);
+  let reload!: (rows: typeof shops) => void;
+  vi.mocked(fetchDiscovery).mockImplementationOnce(() => new Promise(resolve => { reload = resolve; }));
+  fireEvent.click(nav.getByRole('button', { name: '首页' }));
+  await wait(20);
+  expect(vi.mocked(fetchDiscovery).mock.lastCall?.[0].homeSeed).toBe(initialSeed);
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBe(card);
+  expect(screen.queryByText('正在加载商家…')).toBeNull();
+  expect(document.querySelector('.merchant-card .reason-tag')).toBeNull();
+  await act(async () => { reload(shops); });
+  expect(document.querySelectorAll('.merchant-card')).toHaveLength(shops.length);
+  vi.mocked(fetchDiscovery).mockImplementationOnce(() => new Promise(() => {}));
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: '披萨' } });
+  expect(screen.queryByRole('button', { name: '进入小满食堂' })).toBeNull();
+  expect(screen.getByText('正在加载商家…')).toBeVisible();
+});
+
+function pull(target: HTMLElement, dy: number, dx = 0, end: 'release' | 'cancel' = 'release') {
+  fireEvent.touchStart(target, { touches: [{ clientX: 115, clientY: 120 }] });
+  fireEvent.touchMove(target, { touches: [{ clientX: 115 + dx, clientY: 120 + dy }] });
+  if (end === 'cancel') fireEvent.touchCancel(target);
+  else fireEvent.touchEnd(target, { touches: [] });
+}
+
+it('refreshes only the home list on release, retaining cards, filters and a single in-flight request', async () => {
+  render(<DiscoveryPreview />);
+  const list = await screen.findByRole('region', { name: '商家列表' });
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  const api = vi.mocked(fetchDiscovery);
+  const before = api.mock.calls.length;
+  const firstSeed = api.mock.lastCall![0].homeSeed;
+  let finish!: (items: typeof shops) => void;
+  api.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  fireEvent.touchStart(list, { touches: [{ clientX: 115, clientY: 120 }] });
+  fireEvent.touchMove(list, { touches: [{ clientX: 115, clientY: 232 }] });
+  expect(screen.getByText('松开刷新')).toBeVisible();
+  expect(api).toHaveBeenCalledTimes(before);
+  fireEvent.touchEnd(list, { touches: [] });
+  expect(screen.getByText('正在刷新…')).toBeVisible();
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBeVisible();
+  pull(list, 100);
+  expect(api).toHaveBeenCalledTimes(before + 1);
+  expect(api.mock.lastCall![0].homeSeed).not.toBe(firstSeed);
+  await act(async () => finish([shops[0]!]));
+  expect(screen.queryByText('正在刷新…')).toBeNull();
+  expect(within(list).getAllByRole('article')).toHaveLength(1);
+  const input = screen.getByRole('textbox', { name: '搜索商家或菜品' });
+  fireEvent.change(input, { target: { value: '小满' } });
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  pull(list, 96);
+  await waitFor(() => expect(screen.queryByText('正在刷新…')).toBeNull());
+  expect(api.mock.lastCall![0].query).toBe('小满');
+  expect(api).toHaveBeenCalledTimes(before + 3);
+});
+
+it('leaves scroll, horizontal swipes, short pulls, multitouch and cancelled gestures alone', async () => {
+  const { unmount } = render(<DiscoveryPreview />);
+  const card = await screen.findByRole('button', { name: '进入小满食堂' });
+  const before = vi.mocked(fetchDiscovery).mock.calls.length;
+  expect(document.documentElement).toHaveClass('home-pull-enabled');
+  pull(card, -100);
+  pull(card, 25);
+  pull(card, 76, 135);
+  pull(card, 105, 0, 'cancel');
+  pull(screen.getByRole('textbox', { name: '搜索商家或菜品' }), 100);
+  const touch = { clientX: 80, clientY: 150 };
+  fireEvent.touchStart(card, { touches: [touch] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 245 }, touch] });
+  fireEvent.touchEnd(card, { touches: [] });
+  fireEvent.touchStart(card, { touches: [touch] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 258 }] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 182 }] });
+  fireEvent.touchEnd(card, { touches: [] });
+  fireEvent.touchStart(card, { touches: [touch] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 258 }] });
+  fireEvent(document, new Event('visibilitychange'));
+  fireEvent.touchEnd(card, { touches: [] });
+  const scroll = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(120);
+  pull(card, 140);
+  scroll.mockRestore();
+  expect(fetchDiscovery).toHaveBeenCalledTimes(before);
+  expect(document.querySelector('.home-pull')).toBeNull();
+  fireEvent.click(card);
+  expect(document.documentElement).not.toHaveClass('home-pull-enabled');
+  unmount();
+  expect(document.documentElement).not.toHaveClass('home-pull-enabled');
+});
+
+it('aborts a stalled pull, keeps the old list, and ignores the late result after a successful retry', async () => {
+  render(<DiscoveryPreview />);
+  const card = await screen.findByRole('button', { name: '进入小满食堂' });
+  vi.useFakeTimers();
+  const api = vi.mocked(fetchDiscovery);
+  let finishLate!: (items: typeof shops) => void;
+  api.mockImplementationOnce(() => new Promise(resolve => { finishLate = resolve; }));
+  pull(card, 110);
+  const signal = api.mock.lastCall![1];
+  expect(signal?.aborted).toBe(false);
+  await wait(8_000);
+  expect(signal?.aborted).toBe(true);
+  expect(screen.queryByText('正在刷新…')).toBeNull();
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBe(card);
+  api.mockResolvedValueOnce([shops[0]!]);
+  fireEvent.click(screen.getByRole('button', { name: '刷新失败，重试' }));
+  await wait(20);
+  expect(screen.queryByRole('button', { name: '刷新失败，重试' })).toBeNull();
+  await act(async () => finishLate([]));
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBeVisible();
+});
+
+it('makes a stalled first load retryable and does not restore cards from an unrelated search', async () => {
+  vi.useFakeTimers();
+  const api = vi.mocked(fetchDiscovery);
+  api.mockImplementationOnce(() => new Promise(() => {}));
+  render(<DiscoveryPreview />);
+  await wait(8_000);
+  expect(screen.getByText('加载超时，请重试。')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
+  await wait(20);
+  const card = screen.getByRole('button', { name: '进入小满食堂' });
+  api.mockImplementationOnce(() => new Promise(() => {}));
+  pull(card, 90);
+  const old = api.mock.lastCall![1];
+  api.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: '牛肉' } });
+  await wait(8_200);
+  expect(old?.aborted).toBe(true);
+  expect(screen.queryByRole('button', { name: '进入小满食堂' })).toBeNull();
+  expect(screen.getByText('商家列表加载失败')).toBeVisible();
+  expect(screen.queryByText('正在刷新…')).toBeNull();
 });

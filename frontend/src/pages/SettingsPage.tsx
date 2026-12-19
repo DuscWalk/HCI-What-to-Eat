@@ -9,7 +9,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject, type FormEvent, type PointerEvent } from 'react';
 import {
   fetchMySettings,
   GROUP_LIMIT_MAX,
@@ -18,6 +18,8 @@ import {
   type SettingsDTO,
   type SettingsPatchInput,
 } from '../api';
+import { PullRefresh } from '../components/PullRefresh';
+import { useRemoteData } from '../useRemoteData';
 import { requestMessage } from '../requestMessage';
 import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
@@ -33,7 +35,6 @@ const popupOptions: readonly (number | null)[] = [null, 300, 600, 1200];
 
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
-type Screen = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: SettingsDTO };
 type Save = (patch: SettingsPatchInput) => Promise<boolean>;
 
 const DEFAULT_WEIGHT = 50;
@@ -522,26 +523,55 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
 }
 
 function SettingsPanel({
+  accountId,
+  busy,
+  setBusy,
   data,
   onSaved,
   notify,
   dismiss,
   onOpenRecords,
 }: {
+  accountId?: string;
   data: SettingsDTO;
   onSaved: (data: SettingsDTO) => void;
+  busy: boolean;
+  setBusy: (active: boolean) => void;
   notify: (tone: ToastTone, text: string) => void;
   dismiss: () => void;
   onOpenRecords?: () => void;
 }) {
   const writing = useRef(false);
-  const [busy, setBusy] = useState(false);
+  const [offerTaste, setOfferTaste] = useState<'top' | 'bottom' | null>(null);
+  const form = useRef<HTMLFieldSetElement>(null);
+  const offered = useRef(false);
+
+  useEffect(() => {
+    if (!offerTaste) return;
+    const timer = window.setTimeout(() => setOfferTaste(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [offerTaste]);
+
+  // Only a per-account seen flag lives on this device. Consent is always explicit and server-side.
+  function markOffered() {
+    if (offered.current) return false;
+    offered.current = true;
+    if (accountId) {
+      const key = `wte:taste-offer:${accountId}`;
+      try {
+        if (localStorage.getItem(key)) return false;
+        localStorage.setItem(key, '1');
+      } catch { /* Storage unavailable: still show at most once on this visit. */ }
+    }
+    return true;
+  }
 
   // 自动保存只提示失败；显式提交由对应表单提示成功。
   async function runAction(failure: string, action: () => Promise<void>) {
     // One write at a time: a late response can never overwrite newer state.
     if (writing.current) return false;
     writing.current = true;
+    setOfferTaste(null);
     setBusy(true);
     dismiss();
     try {
@@ -559,13 +589,33 @@ function SettingsPanel({
   function save(patch: SettingsPatchInput) {
     return runAction('保存失败。', async () => {
       // Never adopt optimistic values: only the full server DTO may replace the controls.
-      onSaved(await patchMySettings(patch));
+      const updated = await patchMySettings(patch);
+      onSaved(updated);
+      if (patch.consents?.taste !== undefined) {
+        // Respect a deliberate opt-out, even if the user later changes more sliders.
+        markOffered();
+      } else if (patch.preferences?.tasteWeights && !updated.consents.taste) {
+        const adjusted = Object.entries(updated.preferences.tasteWeights).some(([tag, value]) =>
+          value !== DEFAULT_WEIGHT && value !== data.preferences.tasteWeights[tag]);
+        if (adjusted && markOffered()) {
+          const sliders = form.current?.querySelector('.taste-sliders')?.getBoundingClientRect();
+          const nearBottom = sliders && sliders.bottom > window.innerHeight - 180 && sliders.top > 80;
+          setOfferTaste(nearBottom ? 'top' : 'bottom');
+        }
+      }
     });
   }
 
   return (
-    <fieldset className="settings-form" aria-label="个性化设置" disabled={busy}>
+    <fieldset ref={form} className="settings-form" aria-label="个性化设置" disabled={busy}>
       <TasteCard data={data} save={save} busy={busy} />
+      {offerTaste && !data.consents.taste && (
+        <Toast toast={{ id: 0, tone: 'success', text: '已保存饮食偏好' }}
+          className={`taste-offer taste-offer--${offerTaste}`} onDismiss={() => setOfferTaste(null)}
+          action={{ label: '用于推荐', onClick: async () => {
+            if (await save({ consents: { taste: true } })) notify('success', '已启用饮食偏好');
+          } }} />
+      )}
       <ConsentCard data={data} save={save} onOpenRecords={onOpenRecords} />
       <MoreSettingsCard
         data={data}
@@ -577,44 +627,42 @@ function SettingsPanel({
   );
 }
 
-export function SettingsPage({ onOpenRecords, accountMenu }: { onOpenRecords?: () => void; accountMenu?: React.ReactNode } = {}) {
-  const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
-  const [attempt, setAttempt] = useState(0);
+export function SettingsPage({ accountId, onOpenRecords, accountMenu, refreshSurface }: {
+  accountId?: string; onOpenRecords?: () => void; accountMenu?: React.ReactNode; refreshSurface?: RefObject<HTMLElement>;
+} = {}) {
+  const settings = useRemoteData(accountId ?? 'settings', true, fetchMySettings, 0);
+  const [writing, setWriting] = useState(false);
   const { toast, notify, dismiss: dismissToast } = useToast();
-
-  useEffect(() => {
-    let ignore = false;
-    void fetchMySettings().then(
-      (data) => { if (!ignore) setScreen({ kind: 'ready', data }); },
-      (error: unknown) => { if (!ignore) setScreen({ kind: 'error', message: requestMessage(error) }); },
-    );
-    return () => { ignore = true; };
-  }, [attempt]);
 
   return (
     <>
+      <PullRefresh surface={refreshSurface} loading={settings.status === 'loading'} disabled={writing}
+        failed={Boolean(settings.data && settings.error)} onRefresh={settings.retry} />
       <div className="page-content settings-page">
         <PageHeader title="个性化" actions={accountMenu} />
 
-        {screen.kind === 'loading' && (
+        {!settings.data && settings.status === 'loading' && (
           <div className="state-panel" role="status">正在加载设置…</div>
         )}
 
-        {screen.kind === 'error' && (
+        {!settings.data && settings.status === 'error' && (
           <div className="state-panel" data-tone="error">
             <h2>设置加载失败</h2>
-            <p role="alert">{screen.message}</p>
-            <button className="button button-primary" type="button" onClick={() => {
-              setScreen({ kind: 'loading' });
-              setAttempt((previous) => previous + 1);
-            }}>重试</button>
+            <p role="alert">{settings.error}</p>
+            <button className="button button-primary" type="button" onClick={settings.retry}>重试</button>
           </div>
         )}
 
-        {screen.kind === 'ready' && (
+        {settings.data && (
           <SettingsPanel
-            data={screen.data}
-            onSaved={(data) => setScreen({ kind: 'ready', data })}
+            accountId={accountId}
+            data={settings.data}
+            busy={writing}
+            setBusy={active => {
+              if (active) settings.cancelRefresh();
+              setWriting(active);
+            }}
+            onSaved={settings.replace}
             notify={notify}
             dismiss={dismissToast}
             onOpenRecords={onOpenRecords}

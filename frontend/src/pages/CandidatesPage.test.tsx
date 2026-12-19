@@ -1,4 +1,5 @@
 import '../test/pointerEvent';
+import { createRef } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { CandidatesPage } from './CandidatesPage';
@@ -469,4 +470,40 @@ it('treats the same shop in different groups as distinct random options and lets
     expect(onGroupChange).toHaveBeenLastCalledWith('g2');
     expect(screen.queryByRole('dialog')).toBeNull();
   } finally { randomSpy.mockRestore(); }
+});
+
+it('keeps the current group and ignores stale reads after a quantity edit during a pull', async () => {
+  let stall = false;
+  let respond!: (response: Response) => void;
+  const { calls } = server({
+    groups: ['g1', 'g2'].map((id, position) => ({ id, name: id, position, shops: [] })),
+    items: [{ groupId: 'g2', dish: rice }],
+    fail: (method, path) => stall && method === 'GET' && path.includes('/candidates?')
+      ? new Promise(resolve => { respond = resolve; }) : undefined,
+  });
+  const surface = createRef<HTMLElement>();
+  render(<main ref={surface}><CandidatesPage onHome={vi.fn()} groupId="g2" refreshSurface={surface} /></main>);
+  const row = await screen.findByRole('group', { name: '鸡腿饭的份数' });
+  const title = screen.getByRole('heading', { name: '我的候选' });
+  const pull = () => {
+    fireEvent.touchStart(title, { touches: [{ clientX: 100, clientY: 70 }] });
+    fireEvent.touchMove(title, { touches: [{ clientX: 100, clientY: 170 }] });
+    fireEvent.touchEnd(title, { touches: [] });
+  };
+  stall = true;
+  calls.length = 0;
+  await act(async () => pull());
+  pull();
+  expect(calls.filter(c => c.method === 'GET')).toHaveLength(3);
+  expect(screen.getByText('正在刷新…')).toBeVisible();
+  expect(row).toHaveTextContent('1');
+  fireEvent.click(screen.getByRole('button', { name: '增加一份：鸡腿饭' }));
+  expect(screen.queryByText('正在刷新…')).toBeNull();
+  await act(async () => respond(Response.json({ data: { items: [], total: 0 } })));
+  expect(row).toHaveTextContent('2');
+  stall = false;
+  await act(async () => pull());
+  expect(screen.getByRole('button', { name: 'g2，1道菜' })).toHaveAttribute('aria-pressed', 'true');
+  expect(row).toBeVisible();
+  expect(row).toHaveTextContent('2');
 });

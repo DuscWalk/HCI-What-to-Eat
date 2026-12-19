@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { dateLabel, labels, request, type MemoryRecord, type Page, type RecordKind, type ShopHistory } from './records.api';
-import { ensureSession } from '../../api/http';
+import { PullRefresh } from '../../components/PullRefresh';
+import { useRemoteData } from '../../useRemoteData';
+import { apiRequest, ensureSession } from '../../api/http';
 import { ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
 import { Toast, useToast } from '../../components/Toast';
 import { useTransientError } from '../../components/useTransientError';
+import { MenuImage } from '../../components/MenuImage';
 import { PageHeader } from '../../components/PageHeader';
 import { SettingToggle } from '../../components/controls';
 import './records.css';
@@ -63,29 +66,23 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
   </dialog>;
 }
 
-function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: (deleted: boolean) => void }) {
+function ShopDetails({ shop, changed, revision }: {
+  shop: ShopHistory; changed: (deleted: boolean) => void; revision: number;
+}) {
   const [page, setPage] = useState(1);
-  const [revision, setRevision] = useState(0);
-  const [data, setData] = useState<Page<MemoryRecord> | null>(null);
-  const [error, setError] = useState('');
   const [editing, setEditing] = useState<MemoryRecord | null>(null);
+  const path = `/records?shopId=${shop.shopId}&page=${page}&pageSize=10`;
+  const { data, error, retry } = useRemoteData(path, true, signal => apiRequest<Page<MemoryRecord>>(path, { signal }), revision);
   useEffect(() => {
-    let ignore = false;
-    setData(null); setError('');
-    request<Page<MemoryRecord>>(`/records?shopId=${shop.shopId}&page=${page}&pageSize=10`)
-      .then(result => {
-        if (ignore) return;
-        if (!result.items.length && page > 1) setPage(page - 1);
-        else setData(result);
-      }).catch(e => { if (!ignore) setError(e.message); });
-    return () => { ignore = true; };
-  }, [shop.shopId, page, revision]);
+    if (data && !data.items.length && page > 1) setPage(page - 1);
+  }, [data, page]);
   return <div className="shop-details">
-    {error ? <p role="alert" className="error">{error} <button onClick={() => setRevision(r => r + 1)}>重试</button></p> : !data ? <p role="status" className="muted">加载中…</p> : <>
+    {error && <p role="alert" className="error">{error} <button onClick={retry}>重试</button></p>}
+    {!data ? !error && <p role="status" className="muted">加载中…</p> : <>
       {data.items.map(record => <article className="memory" key={record.id}>
         <span className="dish-thumb" aria-hidden="true">
           <Utensils size={19} />
-          {record.dishes[0]?.imageUrl && <img src={record.dishes[0].imageUrl} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+          {record.dishes[0]?.imageUrl && <MenuImage src={record.dishes[0].imageUrl} alt="" hideOnError />}
           {record.dishes.length > 1 && <small>{record.dishes.length} 道</small>}
         </span>
         <div className="memory-content">
@@ -103,39 +100,26 @@ function ShopDetails({ shop, changed }: { shop: ShopHistory; changed: (deleted: 
       {!data.items.length && <p className="muted">暂无记录</p>}
       <Pagination page={page} total={data.total} size={10} change={setPage} />
     </>}
-    {editing && <RecordEditor record={editing} close={() => setEditing(null)} saved={deleted => { setRevision(r => r + 1); changed(deleted); }} />}
+    {editing && <RecordEditor record={editing} close={() => setEditing(null)} saved={changed} />}
   </div>;
 }
 
-export function RecordsPage({ onChooseShop, hasAccount = false }: { onChooseShop?: (shopId: string) => void; hasAccount?: boolean } = {}) {
+export function RecordsPage({ onChooseShop, hasAccount = false, refreshSurface }: {
+  onChooseShop?: (shopId: string) => void; hasAccount?: boolean; refreshSurface?: RefObject<HTMLElement>;
+} = {}) {
   const [kind, setKind] = useState<RecordKind | ''>('');
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<Page<ShopHistory> | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const [ready, setReady] = useState(false);
-  const [retry, setRetry] = useState(0);
   const [revision, setRevision] = useState(0);
+  const path = `/records/shops?page=${page}&pageSize=10${kind ? `&kind=${kind}` : ''}`;
+  const { data, status, error, retry } = useRemoteData(path, true, async signal => {
+    if (!hasAccount) await ensureSession();
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    return apiRequest<Page<ShopHistory>>(path, { signal });
+  }, revision);
   useEffect(() => {
-    if (hasAccount) { setReady(true); return; }
-    let ignore = false;
-    setError('');
-    ensureSession().then(() => { if (!ignore) setReady(true); })
-      .catch(e => { if (!ignore) setError(e.message); });
-    return () => { ignore = true; };
-  }, [hasAccount, retry]);
-  useEffect(() => {
-    if (!ready) return;
-    let ignore = false;
-    setError(''); setData(null);
-    request<Page<ShopHistory>>(`/records/shops?page=${page}&pageSize=10${kind ? `&kind=${kind}` : ''}`)
-      .then(result => {
-        if (ignore) return;
-        if (!result.items.length && page > 1) setPage(page - 1);
-        else setData(result);
-      }).catch(e => { if (!ignore) setError(e.message); });
-    return () => { ignore = true; };
-  }, [ready, kind, page, revision]);
+    if (data && !data.items.length && page > 1) setPage(page - 1);
+  }, [data, page]);
   const { toast, notify, dismiss } = useToast();
   function refresh(deleted: boolean) {
     setRevision(r => r + 1);
@@ -143,18 +127,20 @@ export function RecordsPage({ onChooseShop, hasAccount = false }: { onChooseShop
     else notify('success', '保存成功');
   }
   return <div className="records-view">
+    <PullRefresh surface={refreshSurface} loading={status === 'loading'} failed={Boolean(data && error)}
+      onRefresh={() => setRevision(r => r + 1)} />
     <section id="records">
       <PageHeader title="我的记录" summary={data ? `${data.total} 家店` : undefined} />
       <section className="records-section" aria-labelledby="records-heading">
         <h2 id="records-heading" className="sr-only">历史店铺</h2>
         <div className="filters" role="group" aria-label="按记录类型筛选">{(['', 'SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED'] as const).map(value => <button className="filter-chip" key={value} aria-pressed={kind === value} onClick={() => { setKind(value); setPage(1); setOpen(null); }}>{value ? labels[value] : '全部记录'}</button>)}</div>
-        {error ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={() => { setRetry(r => r + 1); setRevision(r => r + 1); }}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
+        {error && !data ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={retry}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
           <div className="shop-list">{data.items.map(shop => <section className="shop-card" key={shop.shopId}>
             <div className="shop-row">
               <button className="shop-summary" aria-expanded={open === shop.shopId} aria-controls={`details-${shop.shopId}`} onClick={() => setOpen(open === shop.shopId ? null : shop.shopId)}>
                 <span className="shop-photo" aria-hidden="true">
                   <Store size={20} />
-                  {shop.imageUrl && <img alt="" src={shop.imageUrl} onError={event => { event.currentTarget.hidden = true; }} />}
+                  {shop.imageUrl && <MenuImage src={shop.imageUrl} alt="" hideOnError />}
                 </span>
                 <span className="shop-info">
                   <span className="shop-title">
@@ -175,7 +161,7 @@ export function RecordsPage({ onChooseShop, hasAccount = false }: { onChooseShop
                 重新选择这家店<ChevronRight size={14} aria-hidden="true" />
               </button>}
             </div>
-            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} changed={refresh} /></div>}
+            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} changed={refresh} revision={revision} /></div>}
           </section>)}</div>
           <Pagination page={page} total={data.total} size={10} change={p => { setPage(p); setOpen(null); }} />
         </>}

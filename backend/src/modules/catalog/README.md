@@ -111,3 +111,10 @@ For unfiltered QUALITY, `refreshSeed` accepts eight lowercase hexadecimal digits
 `OfferDTO.salesCount` is the nullable per-offer dish-sales field added by the incremental migration.
 No existing list/detail query semantics are changed. See API contract section 8.
 Demo seed data is imported explicitly by `npm run seed:demo`, never automatically by catalog reads.
+
+The optional `view=compact` is for the home feed and shop menu. It preserves
+ordering, search matches, all dishes and pagination, returns `shop` only at the
+group level, and sends only the lowest comparable offer (or `[]`) for each dish.
+Omitting `view` retains the full response. The shared in-process snapshot contains
+only the public menu. Settings, consent, history, ranking and reasons are recomputed
+per request. Local writes, external commits and connection changes invalidate it.

@@ -1,3 +1,4 @@
+import type { RecommendationReason } from '../semantics/profile.js';
 import { evidenceFor, type EvidenceIndex } from '../semantics/evidence.js';
 import { createHash } from 'node:crypto';
 import { DEFAULT_TASTE_WEIGHT } from '../profile/index.js';
@@ -68,10 +69,15 @@ export function mixCategoryShops<T extends { categoryTier: number }>(ordered: T[
 export function rankDiscovery<T extends DiscoveryShop>(
   shops: T[], query: Pick<DiscoveryQuery, 'sort' | 'category' | 'q' | 'refreshSeed'>, quality: (shop: T) => number,
   weights: Readonly<Record<string, number>>, history: readonly RecommendationHistoryRecord[], now: Date, index?: EvidenceIndex,
+  reasons?: Map<string, RecommendationReason>,
 ): T[] {
   if (query.sort !== 'QUALITY' || query.q) return shops;
   const historyScores = new Map<string, number>();
+  const orderCounts = new Map<string, number>();
   for (const record of history) {
+    if (record.kind === 'SELECTED' || record.kind === 'PREVIOUSLY_ORDERED') {
+      orderCounts.set(record.shopId, (orderCounts.get(record.shopId) ?? 0) + 1);
+    }
     const strength = record.kind === 'SELECTED' ? 1 : record.kind === 'CANDIDATE_NOT_SELECTED' ? 0.15 : 0.35;
     const decay = 0.5 ** ((now.getTime() - record.occurredAt.getTime()) / (45 * DAY_MS));
     historyScores.set(record.shopId, (historyScores.get(record.shopId) ?? 0) + strength * decay);
@@ -165,8 +171,15 @@ export function rankDiscovery<T extends DiscoveryShop>(
         && (source === 'explore' ? (!row.stronglyDisliked || first.stronglyDisliked) : row.score === first.score)) ?? first : first;
       lastTaste = undefined;
     }
-    used.add(next!.item);
-    result.push(next!.item);
+    // Explain the queue that actually produced this row, not an arbitrary match in its menu.
+    const item = next!.item;
+    used.add(item);
+    if (lastTaste && (weights[lastTaste] ?? DEFAULT_TASTE_WEIGHT) > DEFAULT_TASTE_WEIGHT) {
+      reasons?.set(item.shop.id, { kind: 'TASTE', tag: lastTaste });
+    } else if (source !== 'explore' && (orderCounts.get(item.shop.id) ?? 0) >= 2) {
+      reasons?.set(item.shop.id, { kind: 'FREQUENT' });
+    }
+    result.push(item);
     while (ordered.length && used.has(ordered[0]!.item)) ordered.shift();
   }
   return result;

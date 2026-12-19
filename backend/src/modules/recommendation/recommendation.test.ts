@@ -299,7 +299,7 @@ test('the live drawer combines custom filters and novelty, keeps consent indepen
   };
   const anonymous = await query(1000);
   expect(anonymous.total).toBe(2);
-  expect(anonymous.items.map((item: { novelty?: string }) => item.novelty)).toEqual([undefined, undefined]);
+  expect(anonymous.items.map((item: { novelty?: string }) => item.novelty)).toEqual([undefined, 'HIGH_RATED_PICK']);
   expect(loadHistory).not.toHaveBeenCalled();
   await patch(session, { consents: { history: true } });
   const settings = await prisma.userSetting.findUnique({ where: { userId: session.userId } });

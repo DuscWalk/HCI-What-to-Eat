@@ -35,8 +35,8 @@ export type SettingsDTO = {
 export type SettingsPatchInput = { [K in 'preferences' | 'consents' | 'settings']?: Partial<SettingsDTO[K]> };
 export type SessionResponseDTO = { expiresAt: string };
 
-export function fetchMySettings(): Promise<SettingsDTO> {
-  return apiRequest<SettingsDTO>('/me/settings');
+export function fetchMySettings(signal?: AbortSignal): Promise<SettingsDTO> {
+  return apiRequest<SettingsDTO>('/me/settings', { signal });
 }
 
 export function patchMySettings(patch: SettingsPatchInput): Promise<SettingsDTO> {

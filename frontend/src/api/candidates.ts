@@ -24,18 +24,18 @@ export const CANDIDATE_GROUP_NAME_MAX = 12;
 const inGroup = (groupId?: string) => groupId ? `groupId=${encodeURIComponent(groupId)}` : '';
 const dishPath = (dishId: string, groupId?: string, suffix = '') => `/candidates/${encodeURIComponent(dishId)}${suffix}${groupId ? `?${inGroup(groupId)}` : ''}`;
 /** 不带 groupId 时读所有分组的候选，每条都带 groupId。 */
-export async function fetchCandidates(status = 'ACTIVE', groupId?: string): Promise<CandidatePage> {
+export async function fetchCandidates(status = 'ACTIVE', groupId?: string, signal?: AbortSignal): Promise<CandidatePage> {
   const query = (page: number) => `/candidates?status=${status}&pageSize=100&page=${page}${groupId ? `&${inGroup(groupId)}` : ''}`;
-  const first = await apiRequest<CandidatePage>(query(1));
+  const first = await apiRequest<CandidatePage>(query(1), { signal });
   const items = [...first.items];
   for (let page = 2; items.length < first.total; page++) {
-    const next = await apiRequest<CandidatePage>(query(page));
+    const next = await apiRequest<CandidatePage>(query(page), { signal });
     items.push(...next.items);
     if (!next.items.length) break;
   }
   return { ...first, items };
 }
-export const fetchCandidateGroups = () => apiRequest<{ items: CandidateGroup[]; limit: number }>('/candidate-groups');
+export const fetchCandidateGroups = (signal?: AbortSignal) => apiRequest<{ items: CandidateGroup[]; limit: number }>('/candidate-groups', { signal });
 export const createCandidateGroup = (name?: string) => apiRequest<CandidateGroup>('/candidate-groups', { method: 'POST', body: name ? { name } : {} });
 export const reorderCandidateGroups = (groupIds: string[]) => apiRequest<{ items: CandidateGroup[] }>('/candidate-groups/order', { method: 'PUT', body: { groupIds } });
 export const renameCandidateGroup = (groupId: string, name: string) => apiRequest<CandidateGroup>(`/candidate-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: { name } });
@@ -70,6 +70,7 @@ export function createQuantityQueue(write: (key: string, quantity: number) => Pr
   const writes = new Map<string, Write>();
   return {
     shown: (key: string) => writes.get(key)?.shown,
+    async flush() { await Promise.allSettled([...writes.values()].map(entry => entry.done)); },
     set(key: string, quantity: number) {
       const pending = writes.get(key);
       if (pending) { pending.shown = pending.wanted = quantity; return; }

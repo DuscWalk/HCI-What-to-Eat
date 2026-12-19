@@ -1,5 +1,5 @@
 import { publishedFeatures } from '../semantics/evidence.js';
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type Dish, type PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import {
@@ -44,7 +44,7 @@ function parseTags(value: string | null): string[] | null {
   return value === null ? null : storedTagsSchema.parse(JSON.parse(value));
 }
 
-function dishMetadata(row: DishRow): CatalogEntry['dish'] {
+function dishMetadata(row: Dish): CatalogEntry['dish'] {
   return decodeStored(() => ({
     id: row.id, shopId: row.shopId, name: row.name, imageUrl: row.imageUrl, category: row.category,
     tasteTags: parseTags(row.tasteTagsJson), allergenTags: parseTags(row.allergenTagsJson),
@@ -52,15 +52,23 @@ function dishMetadata(row: DishRow): CatalogEntry['dish'] {
   }));
 }
 
-/** A consistent raw listing snapshot; recommendation resolves offers once with its own conditions. */
+/** Decode each shop and its platform listings once, not once per dish. */
 export async function loadCatalog(prisma: CatalogDb): Promise<CatalogEntry[]> {
-  const rows = await prisma.dish.findMany({ include: { ...dishInclude, semantics: true }, orderBy: { id: 'asc' } });
-  return rows.map(row => {
-    const dish = dishMetadata(row), shop = toShopDTO(row.shop);
-    const facts = { ...dish, shopCategory: shop.category, description: row.description };
-    return { dish, shop, dishListings: row.listings, description: row.description,
-      semanticFeatures: publishedFeatures(facts, row.semantics) };
-  });
+  const rows = await prisma.shop.findMany({ include: {
+    ...shopInclude, dishes: { include: { listings: true, semantics: true } },
+  } });
+  const entries: CatalogEntry[] = [];
+  for (const row of rows) {
+    if (!row.dishes.length) continue;
+    const shop = toShopDTO(row);
+    for (const item of row.dishes) {
+      const dish = dishMetadata(item);
+      const facts = { ...dish, shopCategory: shop.category, description: item.description };
+      entries.push({ dish, shop, dishListings: item.listings, description: item.description,
+        semanticFeatures: publishedFeatures(facts, item.semantics) });
+    }
+  }
+  return entries.sort((a, b) => compareText(a.dish.id, b.dish.id));
 }
 
 export function toDishDTO(row: DishRow, diagnose: CatalogDiagnostics = reportInvalidOffer): DishDTO {

@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { concept, containsPositiveTerm, featureSchema, featuresSchema, menuFields, normalizeTasteTag, type DishFacts, type Feature } from './evidence.js';
 
 // One explicit cloud endpoint, no redirects, alternate hosts or local inference.
-const ENDPOINT = 'https://www.aidjapi.top/v1/chat/completions';
 const MODEL = 'deepseek-v4.1-flash';
 export type MenuInput = ReturnType<typeof menuFields>;
 export type SemanticProvider = {
@@ -64,6 +63,10 @@ export function validateFeatures(facts: DishFacts, input: unknown): Feature[] {
 
 export function createProvider(env: NodeJS.ProcessEnv = process.env, request: typeof fetch = fetch): SemanticProvider | undefined {
   const key = env.WTE_MODEL_KEY?.trim();
+  const endpoint = env.WTE_MODEL_ENDPOINT?.trim();
+  if (!endpoint || !URL.canParse(endpoint)) return undefined;
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) return undefined;
   const dailyLimit = Number(env.WTE_MODEL_DAILY_CALLS ?? 32);
   if (!key || !dailyLimit || !Number.isSafeInteger(dailyLimit) || dailyLimit < 0 || dailyLimit > 1000) return undefined;
   return {
@@ -73,7 +76,7 @@ export function createProvider(env: NodeJS.ProcessEnv = process.env, request: ty
       // Construct an allowlist, not a spread: never forward a user, record, preference, ID or credential in the body.
       const input = facts.map(({ name, category, description, tags }, index) => ({ index, name: name.slice(0, 120),
         category: category.slice(0, 60), description: description.slice(0, 300), tags: tags.slice(0, 16).map(tag => tag.slice(0, 32)) }));
-      const res = await request(ENDPOINT, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90000),
+      const res = await request(endpoint, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90000),
         headers: { 'content-type': 'application/json', Authorization: `Bearer ${key}` },
         body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: 4096, stream: false, thinking: { type: 'disabled' },
           response_format: { type: 'json_object' }, messages: [{ role: 'system', content: menuPrompt }, { role: 'user', content: JSON.stringify(input) }] }),

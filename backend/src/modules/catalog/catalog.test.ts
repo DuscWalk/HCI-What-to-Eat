@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vit
 import { buildApp } from '../../app.js';
 import { createPrismaClient, initializeDatabase } from '../../db.js';
 import { createTestDatabase } from '../../testing/database.js';
-import { getDish, getShop, listDishes } from './index.js';
+import { getDish, getShop, listDishes, readCatalogSnapshot } from './index.js';
 import { INT_MAX } from './catalog.schemas.js';
 
 const id = (value: number) => `00000000-0000-4000-8000-${value.toString().padStart(12, '0')}`;
@@ -385,4 +385,51 @@ describe('catalog database constraints', () => {
     await expect(database.prisma.shop.update({ where: { id: OTHER_SHOP }, data: { id: randomUUID() } })).rejects.toThrow();
     await expect(database.prisma.dish.update({ where: { id: OTHER_DISH }, data: { id: randomUUID() } })).rejects.toThrow();
   });
+});
+
+test('reuses the public menu but invalidates it on local and external changes and reconnects', async () => {
+  const db = database.prisma;
+  const other = createPrismaClient(database.databaseUrl);
+  const menu = () => db.$transaction(tx => readCatalogSnapshot(db, tx));
+  try {
+    const first = await menu();
+    expect(await menu()).toBe(first);
+    expect(first.map(item => item.dish.id)).toEqual([DISH, UNKNOWN_DISH, OTHER_DISH]);
+    await db.dish.update({ where: { id: DISH }, data: { name: '新菜名' } });
+    const edited = await menu();
+    expect(edited[0]!.dish.name).toBe('新菜名');
+    expect(await menu()).toBe(edited);
+    await other.$executeRaw`UPDATE dish_listings SET price_cents = 1234 WHERE id = ${OFFER}`;
+    const repriced = await menu();
+    expect(repriced[0]!.dishListings.find(item => item.id === OFFER)?.priceCents).toBe(1234);
+    expect(await menu()).toBe(repriced);
+    await db.$disconnect();
+    const reopened = await menu();
+    expect(reopened).not.toBe(repriced);
+    expect(reopened).toEqual(repriced);
+  } finally { await other.$disconnect(); }
+});
+
+test('compact discovery retains the exact display offer, including dishes without prices', async () => {
+  const full = (await app.inject({ url: '/api/v1/discovery' })).json().data;
+  const brief = (await app.inject({ url: '/api/v1/discovery?view=compact' })).json().data;
+  expect(brief.total).toBe(full.total);
+  for (const [i, row] of brief.items.entries()) {
+    expect(row.shop).toEqual(full.items[i].shop);
+    expect(row.dishes).toHaveLength(full.items[i].dishes.length);
+    for (const [j, dish] of row.dishes.entries()) {
+      const original = full.items[i].dishes[j];
+      expect(dish).not.toHaveProperty('shop');
+      const { offers, ...metadata } = dish;
+      expect(original).toMatchObject(metadata);
+      expect(dish.offers).toHaveLength(original.lowestComparableOfferId ? 1 : 0);
+      if (offers.length) {
+        expect(offers[0].id).toBe(original.lowestComparableOfferId);
+        expect(original.offers).toContainEqual(expect.objectContaining({
+          ...offers[0], price: expect.objectContaining(offers[0].price),
+        }));
+      }
+    }
+  }
+  expect(JSON.stringify(brief).length).toBeLessThan(JSON.stringify(full).length);
 });

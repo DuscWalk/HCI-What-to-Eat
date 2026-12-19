@@ -1059,6 +1059,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   animation: toast-in 0.28s var(--ease);
 }
 
+/* The first change is usually near the bottom controls. Keep the action above the slider being edited. */
+.toast.taste-offer { max-width: 328px; gap: 6px; }
+.toast.taste-offer--top { top: max(8px, env(safe-area-inset-top)); bottom: auto; }
+.taste-offer .toast-action { color: var(--ink); background: var(--brand); border: none; }
+.taste-offer .toast-text { text-wrap: balance; }
+@media (max-width: 374px) {
+  .taste-offer .toast-icon { display: none; }
+}
+
 .toast-icon {
   display: grid;
   flex: none;
