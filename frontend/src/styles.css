@@ -415,6 +415,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .taste-donut-track { stroke: var(--line-soft); }
 .taste-donut-slice { transition: stroke-dasharray 0.25s var(--ease), stroke-dashoffset 0.25s var(--ease); }
 
+.taste-donut[data-preview="true"] .taste-donut-slice { transition: none; }
+
+.taste-directions {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.taste-directions span { display: flex; align-items: center; gap: 6px; }
+
 .taste-donut-center {
   position: absolute;
   inset: 0;
@@ -442,6 +452,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   line-height: 1.2;
 }
 
+.taste-donut-center small {
+  color: var(--brand-deep);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .taste-legend {
   display: grid;
   flex: 1 1 auto;
@@ -464,6 +480,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
   border-radius: 9px;
 }
 .taste-key[aria-pressed="true"], .taste-key:hover { background: #fff4cc; }
+.taste-key[data-strength="less"]:is([aria-pressed="true"], :hover) { background: #eaf5fc; }
 .taste-donut-slice { cursor: pointer; }
 .taste-explanation, .taste-suggestions p {
   margin: 0;
@@ -509,10 +526,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 .taste-legend-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   color: var(--ink-strong);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+.taste-directions svg, .taste-legend-value svg { color: #7e6605; }
+.taste-directions span:last-child svg,
+.taste-key[data-strength="less"] svg,
+.taste-donut-center small[data-strength="less"],
+.taste-slider[data-strength="less"] .taste-slider-level { color: #255e89; }
 
 /* 调整推荐偏好：整行就是滑块，拖动浅色填充部分 */
 .taste-sliders {
@@ -543,7 +569,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 }
 
 .taste-slider[data-strength="more"] .taste-slider-fill { background: var(--brand-line); }
-.taste-slider[data-strength="less"] .taste-slider-fill { background: var(--canvas-deep); }
+.taste-slider[data-strength="less"] .taste-slider-fill { background: #dceefa; }
 
 .taste-slider::after {
   content: '';
@@ -1346,7 +1372,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 
 @media (max-width: 359px) {
   .taste-donut { gap: 12px; }
-  .taste-donut svg { width: 116px; height: 116px; }
+  .taste-donut-figure svg { width: 116px; height: 116px; }
+  .taste-donut-center span { max-width: 60px; }
+  .taste-key { gap: 4px; padding-inline: 2px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

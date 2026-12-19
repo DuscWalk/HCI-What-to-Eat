@@ -46,8 +46,8 @@ export function strengthLabel(weight: number) {
   return '默认强度';
 }
 
-const SNAP_DISTANCE = 5;
-const RELEASE_DISTANCE = 10;
+const SNAP_DISTANCE = 2;
+const RELEASE_DISTANCE = 3;
 const KEY_STEP = 5;
 const keySteps: Record<string, number> = { ArrowRight: KEY_STEP, ArrowUp: KEY_STEP, ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP };
 
@@ -60,10 +60,9 @@ function snapToDefault(gesture: SliderGesture, value: number, tap: boolean) {
   const distance = Math.abs(offset);
   if (tap) return distance <= SNAP_DISTANCE ? DEFAULT_WEIGHT : value;
   gesture.previous = value;
-  if (distance > RELEASE_DISTANCE) gesture.snapped = false;
-  else if (previous * offset < 0 || (distance <= SNAP_DISTANCE && distance < Math.abs(previous))) {
-    gesture.snapped = true;
-  }
+  gesture.snapped = gesture.snapped
+    ? distance <= RELEASE_DISTANCE
+    : distance <= SNAP_DISTANCE && (previous * offset < 0 || distance < Math.abs(previous));
   return gesture.snapped ? DEFAULT_WEIGHT : value;
 }
 

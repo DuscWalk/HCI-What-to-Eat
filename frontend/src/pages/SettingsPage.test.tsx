@@ -58,7 +58,7 @@ const region = (name: string) => within(screen.getByRole('region', { name }));
 const moreToggle = () => screen.getByRole('button', { name: /^更多设置/ });
 const slider = (tag: string) => screen.getByRole('slider', { name: `${tag}的推荐强度` });
 const donut = () => screen.getByRole('img', { name: /^饮食偏好分布/ });
-const legend = () => within(screen.getByRole('list', { name: '各项饮食偏好占比' })).getAllByRole('listitem').map((item) => item.textContent);
+const legend = () => within(screen.getByRole('list', { name: /^各项饮食偏好(占比|强度)$/ })).getAllByRole('listitem').map((item) => item.textContent);
 
 /** Drag a slider and let go: one PATCH per release. */
 async function drag(tag: string, weight: number) {
@@ -83,7 +83,7 @@ describe('SettingsPage', () => {
       expect(slider(tag)).toHaveAttribute('aria-valuetext', '默认强度，50');
     }
     expect(donut()).toHaveAccessibleName('饮食偏好分布：暂无偏好');
-    expect(screen.queryByRole('list', { name: '各项饮食偏好占比' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: /^各项饮食偏好(占比|强度)$/ })).not.toBeInTheDocument();
     expect(toggle('饮食偏好')).not.toBeChecked();
     expect(toggle('历史记录')).not.toBeChecked();
     expect(screen.queryByText(/忌口|不吃/)).not.toBeInTheDocument();
@@ -113,7 +113,7 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('slider', { name: '清淡的推荐强度' })).toBeVisible();
     expect(slider('清淡')).toHaveAttribute('aria-valuetext', '增加推荐，100');
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，0');
-    expect(legend()).toEqual(['清淡100%']);
+    expect(legend()).toEqual(['清淡50%', '香辣50%']);
     fireEvent.click(moreToggle());
     fireEvent.click(button('自定义'));
     expect(customMinutes()).toHaveValue('7');
@@ -136,13 +136,63 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(slider('清淡')).toHaveFocus());
     await drag('香辣', 20);
     expect(slider('香辣')).toHaveAttribute('aria-valuetext', '减少推荐，20');
+    expect(legend()).toEqual(['清淡57%', '香辣43%']);
+    expect(donut()).toHaveAccessibleName('饮食偏好分布：清淡 57%（增加推荐，占比），香辣 43%（减少推荐，占比）');
+    fireEvent.click(button('查看香辣偏好来源'));
+    expect(screen.getByText(/已手动设置为减少推荐/)).toBeVisible();
     await drag('清淡', 50);
+    expect(legend()).toEqual(['香辣60%']);
     expect(slider('清淡')).toHaveValue('50');
     expectPatches(fetch,
       { preferences: { tasteWeights: { 清淡: 90 } } },
       { preferences: { tasteWeights: { 清淡: 90, 香辣: 20 } } },
       { preferences: { tasteWeights: { 香辣: 20 } } },
     );
+  });
+
+  it('scales a lone arc on both sides of neutral and previews the direction before release', async () => {
+    const fetch = await openSettings(withPrefs({}, { taste: true }));
+    const input = slider('清淡');
+    const change = (value: number) => fireEvent.change(input, { target: { value: String(value) } });
+    const arc = () => donut().querySelector('.taste-donut-slice')!;
+    const length = () => parseFloat(arc().getAttribute('stroke-dasharray')!);
+    fireEvent.pointerDown(input);
+    change(40);
+    expect(donut()).toHaveAccessibleName('饮食偏好分布：清淡 20%（减少推荐，强度）');
+    const firstLength = length();
+    const blue = arc().getAttribute('stroke');
+    change(20);
+    expect(legend()).toEqual(['清淡60%']);
+    expect(length()).toBeCloseTo(firstLength * 3);
+    change(50);
+    expect(donut()).toHaveAccessibleName('饮食偏好分布：暂无偏好');
+    change(80);
+    expect(length()).toBeCloseTo(firstLength * 3);
+    expect(arc().getAttribute('stroke')).not.toBe(blue);
+    expect(button('查看清淡偏好来源')).toHaveAccessibleDescription(/增加推荐/);
+    change(0);
+    expect(legend()).toEqual(['清淡100%']);
+    expectPatches(fetch);
+    fireEvent.pointerUp(input);
+    await waitFor(() => expect(input).toBeEnabled());
+    expectPatches(fetch, { preferences: { tasteWeights: { 清淡: 0 } } });
+  });
+
+  it('keeps positive and negative overflow separate and respects historical weights', async () => {
+    await openSettings({
+      ...withPrefs({ tasteWeights: { 清淡: 0, 香辣: 90, 海鲜: 80, 番茄: 30, 甜口: 60, 牛肉: 55, 生煎: 44 } },
+        { taste: true, history: true }),
+      derived: { historyRecordCount: 1, historyDeltas: { 生煎: 3 }, effectiveWeights: { 生煎: 47 }, sources: { 生煎: ['素生煎'] } },
+    });
+    expect(legend().slice(-2)).toEqual(['其他3%', '其他2%']);
+    expect(legend().reduce((sum, label) => sum + Number(label!.match(/(\d+)%$/)![1]), 0)).toBe(100);
+    const [more, less] = screen.getAllByRole('button', { name: '查看其他偏好来源' });
+    expect(less).toHaveAccessibleDescription(/减少推荐/);
+    expect(more).toHaveAccessibleDescription(/增加推荐/);
+    fireEvent.click(less!);
+    expect(screen.getByText(/· 生煎/)).toBeVisible();
+    fireEvent.click(more!);
+    expect(screen.getByText(/· 牛肉/)).toBeVisible();
   });
 
   it('ranks custom preferences alongside presets and moves a dragged slice only after saving', async () => {
@@ -159,16 +209,20 @@ describe('SettingsPage', () => {
   it('holds the midpoint through small pointer movements, then releases without affecting non-pointer input', async () => {
     const fetch = await openSettings();
     fireEvent.pointerDown(slider('酸辣'));
-    fireEvent.change(slider('酸辣'), { target: { value: '63' } });
-    expect(slider('酸辣')).toHaveAttribute('aria-valuetext', '增加推荐，63');
-    fireEvent.change(slider('酸辣'), { target: { value: '55' } });
-    expect(slider('酸辣')).toHaveAttribute('aria-valuetext', '默认强度，50');
-    fireEvent.change(slider('酸辣'), { target: { value: '46' } });
-    expect(slider('酸辣')).toHaveValue('50');
-    fireEvent.change(slider('酸辣'), { target: { value: '40' } });
-    expect(slider('酸辣')).toHaveValue('50');
-    fireEvent.change(slider('酸辣'), { target: { value: '39' } });
-    expect(slider('酸辣')).toHaveAttribute('aria-valuetext', '减少推荐，39');
+    const move = (raw: number, expected: number) => {
+      fireEvent.change(slider('酸辣'), { target: { value: String(raw) } });
+      expect(slider('酸辣')).toHaveValue(String(expected));
+    };
+    move(63, 63);
+    move(53, 53);
+    move(52, 50);
+    move(47, 50);
+    move(46, 46);
+    move(47, 47);
+    move(48, 50);
+    move(53, 50);
+    move(54, 54);
+    move(47, 47); // Skipping the snap zone in a fast swipe must not catch the pointer.
     fireEvent.pointerUp(slider('酸辣'));
     await waitFor(() => expect(slider('酸辣')).toBeEnabled());
 
@@ -177,8 +231,8 @@ describe('SettingsPage', () => {
     expect(slider('家常')).toHaveAttribute('aria-valuetext', '增加推荐，52');
     expect(slider('家常')).toHaveAttribute('step', '1');
     await waitFor(() => expectPatches(fetch,
-      { preferences: { tasteWeights: { 酸辣: 39 } } },
-      { preferences: { tasteWeights: { 酸辣: 39, 家常: 52 } } },
+      { preferences: { tasteWeights: { 酸辣: 47 } } },
+      { preferences: { tasteWeights: { 酸辣: 47, 家常: 52 } } },
     ), { timeout: 2000 });
   });
 
@@ -188,12 +242,12 @@ describe('SettingsPage', () => {
     vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 300, 48));
     const finger = { pointerType: 'touch', pointerId: 6, clientX: 70, clientY: 24 };
     fireEvent.pointerDown(input, finger);
-    fireEvent.pointerMove(input, { ...finger, clientX: 145 }); // 45 → 50
+    fireEvent.pointerMove(input, { ...finger, clientX: 154 }); // 48 → 50
     expect(input).toHaveValue('50');
-    fireEvent.pointerMove(input, { ...finger, clientX: 139 }); // 43，轻微回抖
+    fireEvent.pointerMove(input, { ...finger, clientX: 151 }); // 47，轻微回抖
     expect(input).toHaveValue('50');
     expectPatches(fetch);
-    fireEvent.pointerUp(input, { ...finger, clientX: 184 }); // 58
+    fireEvent.pointerUp(input, { ...finger, clientX: 169 }); // 53
     await waitFor(() => expect(input).toBeEnabled());
     expect(input).toHaveValue('50');
     expectPatches(fetch, { preferences: { tasteWeights: {} } });
@@ -209,17 +263,17 @@ describe('SettingsPage', () => {
     const fetch = await openSettings(withPrefs({ tasteWeights: { 蒜香: 80 } }));
     const input = slider('蒜香');
     vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 300, 48));
-    const offCenter = { pointerType: 'touch', pointerId: 3, clientX: 136, clientY: 24 };
+    const offCenter = { pointerType: 'touch', pointerId: 3, clientX: 151, clientY: 24 };
     fireEvent.pointerDown(input, offCenter);
     fireEvent.pointerUp(input, offCenter);
     await waitFor(() => expect(input).toBeEnabled());
-    expect(input).toHaveValue('42');
-    const tap = { pointerType: 'touch', pointerId: 4, clientX: 172, clientY: 24 };
+    expect(input).toHaveValue('47');
+    const tap = { pointerType: 'touch', pointerId: 4, clientX: 166, clientY: 24 };
     fireEvent.pointerDown(input, tap);
     fireEvent.pointerUp(input, tap);
     await waitFor(() => expect(input).toBeEnabled());
     expect(input).toHaveValue('50');
-    expectPatches(fetch, { preferences: { tasteWeights: { 蒜香: 42 } } }, { preferences: { tasteWeights: { 蒜香: 50 } } });
+    expectPatches(fetch, { preferences: { tasteWeights: { 蒜香: 47 } } }, { preferences: { tasteWeights: { 蒜香: 50 } } });
   });
 
   it('accepts a short diagonal swipe anywhere on the row and keeps adjusting outside it until release', async () => {
@@ -241,7 +295,7 @@ describe('SettingsPage', () => {
   });
 
   it('ignores scrolling and cancelled adjustments, but accepts a tap at the desired position', async () => {
-    const fetch = await openSettings();
+    const fetch = await openSettings(withPrefs({}, { taste: true }));
     const input = slider('甜口');
     vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 300, 48));
     const finger = { pointerType: 'touch', pointerId: 8, clientX: 250, clientY: 24 };
@@ -253,7 +307,9 @@ describe('SettingsPage', () => {
     fireEvent.pointerDown(input, finger);
     fireEvent.pointerMove(input, { ...finger, clientX: 220 });
     expect(input).toHaveValue('40');
+    expect(legend()).toEqual(['甜口20%']);
     fireEvent.pointerCancel(input, finger);
+    expect(donut()).toHaveAccessibleName('饮食偏好分布：暂无偏好');
     expect(input).toHaveValue('50');
     expectPatches(fetch);
     fireEvent.pointerDown(input, finger);
@@ -287,7 +343,7 @@ describe('SettingsPage', () => {
     fireEvent.click(button('添加偏好'));
     expect(await screen.findByRole('slider', { name: '麻辣的推荐强度' })).toHaveValue('80');
     expect(input).toHaveValue('');
-    expect(legend()).toContain('麻辣100%');
+    expect(legend()).toContain('麻辣60%');
 
     await drag('麻辣', 50);
     expect(slider('麻辣')).toHaveValue('50');
@@ -520,11 +576,12 @@ describe('SettingsPage', () => {
   });
 
   it('snaps a slider back to the saved value when saving fails, then permits a retry', async () => {
-    const fetch = await openSettings();
+    const fetch = await openSettings(withPrefs({}, { taste: true }));
     fetch.mockResolvedValueOnce(errorResponse(503, 'DATABASE_BUSY', 'Busy.'));
     await drag('甜口', 20);
     expect(await screen.findByRole('alert')).toHaveTextContent('保存失败。服务正忙');
     expect(slider('甜口')).toHaveValue('50');
+    expect(donut()).toHaveAccessibleName('饮食偏好分布：暂无偏好');
     expect(screen.queryByText('已保存。')).not.toBeInTheDocument();
 
     await drag('甜口', 20);
