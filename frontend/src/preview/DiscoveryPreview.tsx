@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Search, ShoppingBag, Soup, Sparkles, Star, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Account, AccountMode } from '../api/account';
 import { distanceLabel, money } from './format';
 import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions, type RecommendationReason } from '../api/discovery';
@@ -9,6 +9,7 @@ import { PlaceholderTab } from '../components/PlaceholderTab';
 import { LimitFilter } from './LimitFilter';
 import { isCustomTaste, personalChoices, TasteFilter } from './TasteFilter';
 import { useRemoteData } from './useRemoteData';
+import { HomeRefresh } from './HomeRefresh';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
 import { bagFrames, helpFrames, usePanelMotion } from './usePanelMotion';
@@ -205,7 +206,11 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [homeRevision, setHomeRevision] = useState(0);
   // Revalidate on tab return without randomly reshuffling the user's scroll position.
-  const [homeSeed] = useState(Math.random);
+  const [homeSeed, setHomeSeed] = useState(Math.random);
+  const refreshHome = useCallback(() => {
+    setHomeSeed(Math.random());
+    setHomeRevision(previous => previous + 1);
+  }, []);
   const discoverySessionReady = useRef(false);
   const [category, setCategory] = useState('全部美食');
   const [query, setQuery] = useState('');
@@ -565,7 +570,8 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const { budget, eta, tasteTags } = conditions;
   const customTastes = tasteTags.filter(isCustomTaste);
   const browse = activeTab === 'records' ? { query: '', category: '全部美食', sort } : { query: query.trim(), category, sort };
-  const homeData = useRemoteData(JSON.stringify(browse), activeTab === 'home' || activeTab === 'records', async signal => {
+  const browseKey = JSON.stringify(browse);
+  const homeData = useRemoteData(browseKey, activeTab === 'home' || activeTab === 'records', async signal => {
     if (connectedCandidates && !access && !discoverySessionReady.current) {
       await ensureSession().then(() => { discoverySessionReady.current = true; }).catch(() => undefined);
     }
@@ -633,12 +639,20 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
       </section>
 
         <div className="shops-heading"><div><h2>{query ? '搜索结果' : category === '全部美食' ? '附近商家' : category}{(homeData.status === 'ready' || visible.length > 0) && <small>{visible.length} 家</small>}</h2></div>
+          {homeData.status === 'error' && visible.length > 0 && (
+            <button type="button" className="home-refresh-retry" aria-label="刷新失败，重试" onClick={homeData.retry}>
+              <span>刷新失败，</span>重试
+            </button>
+          )}
           <div className="shop-sort" ref={sortControl} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSortOpen(false); }} onKeyDown={(event) => { if (event.key === 'Escape') { setSortOpen(false); sortButton.current?.focus(); } }}>
             <button type="button" className="shop-sort-trigger" ref={sortButton} aria-label={`商家排序：${sort}`} aria-expanded={sortOpen} aria-controls="shop-sort-options" onClick={() => setSortOpen((open) => !open)}><span>{sort}</span><ChevronDown size={18} aria-hidden="true" /></button>
             {sortOpen && <div id="shop-sort-options" className="shop-sort-options" role="group" aria-label="商家排序选项">{['综合推荐', '评分优先', '距离最近'].map((option) => <button type="button" key={option} aria-pressed={sort === option} onClick={() => { setSort(option); setSortOpen(false); sortButton.current?.focus(); }}><span>{option}</span>{sort === option && <Check size={16} aria-hidden="true" />}</button>)}</div>}
           </div>
         </div>
     </div>
+    {activeTab === 'home' && !detail && !helpVisible && !cartVisible && !sortOpen && !groupAction && !replacement && (
+      <HomeRefresh key={browseKey} surface={homeSurface} loading={homeData.status === 'loading'} onRefresh={refreshHome} />
+    )}
     </div>
 
     <main className="discovery-main" aria-label="美食首页">
@@ -665,7 +679,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
           <div className="merchant-dishes">{previewDishes(shop, query, category !== '全部美食').map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><MenuImage wide priority={index === 0} className="food-photo" src={dish.image} alt={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
         </article>)}</div>
         {homeData.status === 'loading' && !visible.length && <div className="discovery-empty" role="status">正在加载商家…</div>}
-        {homeData.status === 'error' && <div className="discovery-empty"><h3>商家列表加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重新加载</button></div>}
+        {homeData.status === 'error' && !visible.length && <div className="discovery-empty"><h3>商家列表加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重新加载</button></div>}
         {homeData.status === 'ready' && !visible.length && <div className="discovery-empty"><Search size={32} /><h3>暂无相关商家</h3><button className="discovery-primary" onClick={() => { setQuery(''); setCategory('全部美食'); }}>查看全部商家</button></div>}
       </section>
     </main>

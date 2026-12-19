@@ -1050,3 +1050,118 @@ it('retains the same cards while returning home, but hides old recommendation re
   expect(screen.queryByRole('button', { name: '进入小满食堂' })).toBeNull();
   expect(screen.getByText('正在加载商家…')).toBeVisible();
 });
+
+function pull(target: HTMLElement, dy: number, dx = 0, end: 'release' | 'cancel' = 'release') {
+  fireEvent.touchStart(target, { touches: [{ clientX: 115, clientY: 120 }] });
+  fireEvent.touchMove(target, { touches: [{ clientX: 115 + dx, clientY: 120 + dy }] });
+  if (end === 'cancel') fireEvent.touchCancel(target);
+  else fireEvent.touchEnd(target, { touches: [] });
+}
+
+it('refreshes only the home list on release, retaining cards, filters and a single in-flight request', async () => {
+  render(<DiscoveryPreview />);
+  const list = await screen.findByRole('region', { name: '商家列表' });
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  const api = vi.mocked(fetchDiscovery);
+  const before = api.mock.calls.length;
+  const firstSeed = api.mock.lastCall![0].homeSeed;
+  let finish!: (items: typeof shops) => void;
+  api.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  fireEvent.touchStart(list, { touches: [{ clientX: 115, clientY: 120 }] });
+  fireEvent.touchMove(list, { touches: [{ clientX: 115, clientY: 232 }] });
+  expect(screen.getByText('松开刷新')).toBeVisible();
+  expect(api).toHaveBeenCalledTimes(before);
+  fireEvent.touchEnd(list, { touches: [] });
+  expect(screen.getByText('正在刷新…')).toBeVisible();
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBeVisible();
+  pull(list, 100);
+  expect(api).toHaveBeenCalledTimes(before + 1);
+  expect(api.mock.lastCall![0].homeSeed).not.toBe(firstSeed);
+  await act(async () => finish([shops[0]!]));
+  expect(screen.queryByText('正在刷新…')).toBeNull();
+  expect(within(list).getAllByRole('article')).toHaveLength(1);
+  const input = screen.getByRole('textbox', { name: '搜索商家或菜品' });
+  fireEvent.change(input, { target: { value: '小满' } });
+  await screen.findByRole('button', { name: '进入小满食堂' });
+  pull(list, 96);
+  await waitFor(() => expect(screen.queryByText('正在刷新…')).toBeNull());
+  expect(api.mock.lastCall![0].query).toBe('小满');
+  expect(api).toHaveBeenCalledTimes(before + 3);
+});
+
+it('leaves scroll, horizontal swipes, short pulls, multitouch and cancelled gestures alone', async () => {
+  const { unmount } = render(<DiscoveryPreview />);
+  const card = await screen.findByRole('button', { name: '进入小满食堂' });
+  const before = vi.mocked(fetchDiscovery).mock.calls.length;
+  expect(document.documentElement).toHaveClass('home-pull-enabled');
+  pull(card, -100);
+  pull(card, 25);
+  pull(card, 76, 135);
+  pull(card, 105, 0, 'cancel');
+  pull(screen.getByRole('textbox', { name: '搜索商家或菜品' }), 100);
+  const touch = { clientX: 80, clientY: 150 };
+  fireEvent.touchStart(card, { touches: [touch] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 245 }, touch] });
+  fireEvent.touchEnd(card, { touches: [] });
+  fireEvent.touchStart(card, { touches: [touch] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 258 }] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 182 }] });
+  fireEvent.touchEnd(card, { touches: [] });
+  fireEvent.touchStart(card, { touches: [touch] });
+  fireEvent.touchMove(card, { touches: [{ ...touch, clientY: 258 }] });
+  fireEvent(document, new Event('visibilitychange'));
+  fireEvent.touchEnd(card, { touches: [] });
+  const scroll = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(120);
+  pull(card, 140);
+  scroll.mockRestore();
+  expect(fetchDiscovery).toHaveBeenCalledTimes(before);
+  expect(document.querySelector('.home-pull')).toBeNull();
+  fireEvent.click(card);
+  expect(document.documentElement).not.toHaveClass('home-pull-enabled');
+  unmount();
+  expect(document.documentElement).not.toHaveClass('home-pull-enabled');
+});
+
+it('aborts a stalled pull, keeps the old list, and ignores the late result after a successful retry', async () => {
+  render(<DiscoveryPreview />);
+  const card = await screen.findByRole('button', { name: '进入小满食堂' });
+  vi.useFakeTimers();
+  const api = vi.mocked(fetchDiscovery);
+  let finishLate!: (items: typeof shops) => void;
+  api.mockImplementationOnce(() => new Promise(resolve => { finishLate = resolve; }));
+  pull(card, 110);
+  const signal = api.mock.lastCall![1];
+  expect(signal?.aborted).toBe(false);
+  await wait(8_000);
+  expect(signal?.aborted).toBe(true);
+  expect(screen.queryByText('正在刷新…')).toBeNull();
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBe(card);
+  api.mockResolvedValueOnce([shops[0]!]);
+  fireEvent.click(screen.getByRole('button', { name: '刷新失败，重试' }));
+  await wait(20);
+  expect(screen.queryByRole('button', { name: '刷新失败，重试' })).toBeNull();
+  await act(async () => finishLate([]));
+  expect(screen.getByRole('button', { name: '进入小满食堂' })).toBeVisible();
+});
+
+it('makes a stalled first load retryable and does not restore cards from an unrelated search', async () => {
+  vi.useFakeTimers();
+  const api = vi.mocked(fetchDiscovery);
+  api.mockImplementationOnce(() => new Promise(() => {}));
+  render(<DiscoveryPreview />);
+  await wait(8_000);
+  expect(screen.getByText('加载超时，请重试。')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
+  await wait(20);
+  const card = screen.getByRole('button', { name: '进入小满食堂' });
+  api.mockImplementationOnce(() => new Promise(() => {}));
+  pull(card, 90);
+  const old = api.mock.lastCall![1];
+  api.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: '牛肉' } });
+  await wait(8_200);
+  expect(old?.aborted).toBe(true);
+  expect(screen.queryByRole('button', { name: '进入小满食堂' })).toBeNull();
+  expect(screen.getByText('商家列表加载失败')).toBeVisible();
+  expect(screen.queryByText('正在刷新…')).toBeNull();
+});
