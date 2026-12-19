@@ -1,0 +1,155 @@
+import { describe, test, expect } from 'vitest';
+import { fixtureId, makeContext, makeEntry, makeHistory, RECOMMENDATION_NOW as now } from '../../testing/recommendation.js';
+import { computeDishRecommendations } from './recommendation.core.js';
+import { DEFAULT_DRAWER_POLICY } from './recommendation.policy.js';
+import type { RecommendInput } from './recommendation.types.js';
+import { newShopPick, reserveNovelty } from './novelty.js';
+
+const consents = { taste: true, history: true, healthGoal: false };
+const authorized = makeContext({ consents, records: [] });
+const entry = (n: number) => makeEntry(n, n * 100 + 1);
+function high(n: number) {
+  const item = entry(n);
+  Object.assign(item.shop.platformListings[0]!, { ratingTenths: 48, salesCount: 1000, negativeReviewRatePermille: null });
+  return item;
+}
+function draw(catalog: ReturnType<typeof entry>[], options: Partial<RecommendInput> = {}, offset = 0, size = 3) {
+  const input = { catalog, conditions: {}, now, context: authorized, ...options };
+  return computeDishRecommendations(input, offset, input.conditions.tasteTags ?? [], size).data;
+}
+const regular = (n: number) => [1, 2].map(i => makeHistory({ id: fixtureId(n * 10 + i), shopId: fixtureId(n),
+  dishId: fixtureId(n * 100 + 1), occurredAt: new Date(now.getTime() - 10 * 86400000) }));
+
+describe('dish drawer novelty', () => {
+  test('promotes one matching new shop, keeping the first choices and displaced dishes available on later pages', () => {
+    const catalog = [entry(1), entry(2), entry(3), entry(4), entry(5), high(6), high(7)];
+    const first = draw(catalog);
+    expect(first.items.map(item => item.dish.shopId)).toEqual([1, 2, 6].map(fixtureId));
+    expect(first.items[2]).toMatchObject({ novelty: 'HIGH_RATED_NEW_SHOP', qualityScore: null });
+    expect(draw(catalog, {}, 3).items.map(item => item.dish.shopId)).toEqual([3, 4, 7].map(fixtureId));
+    expect(draw(catalog, {}, 6).items.map(item => item.dish.shopId)).toEqual([fixtureId(5)]);
+    expect(draw(catalog, {}, 7).items).toEqual([]);
+    expect(draw(catalog, {}, 1).items.map(item => item.dish.shopId)).toEqual([2, 6, 3].map(fixtureId));
+    expect(draw(catalog, {}, 0, 1).items[0]?.dish.shopId).toBe(fixtureId(1));
+  });
+  test('marks only one familiar untried dish; requires known dishes and two eligible meals', () => {
+    const catalog = [entry(1), makeEntry(1, 102), high(2)];
+    const records = regular(1);
+    const items = draw(catalog, { context: makeContext({ consents, records }) }).items;
+    expect(items.filter(item => item.novelty).map(item => [item.dish.id, item.novelty])).toEqual([[fixtureId(102), 'FAMILIAR_SHOP_NEW_DISH']]);
+    for (const patch of [{ deletedAt: now }, { useForRecommendation: false }, { dishId: null }, { userId: fixtureId(999) },
+      { occurredAt: new Date(+now + 1) }, { id: records[0]!.id }, { kind: 'CANDIDATE_NOT_SELECTED' as const }]) {
+      const context = makeContext({ consents, records: [records[0]!, { ...records[1]!, ...patch }] });
+      expect(draw(catalog, { context }).items.some(item => item.novelty === 'FAMILIAR_SHOP_NEW_DISH')).toBe(false);
+    }
+    expect(draw(catalog, { context: makeContext({ records }) }).items.every(item => !item.novelty)).toBe(true);
+  });
+  test('only uses the displayed offer; never borrows a higher rating or bypasses budget, ETA, allergens or dislikes', () => {
+    const item = high(1), listing = item.shop.platformListings[0]!;
+    const cheaper = { ...listing, id: fixtureId(2012), platformCode: 'ELEME' as const, ratingTenths: 42 };
+    item.shop.platformListings.push(cheaper);
+    item.dishListings = [...item.dishListings, { ...item.dishListings[0]!, id: fixtureId(4022), shopListingId: cheaper.id, priceCents: 800 }];
+    expect(draw([item]).items[0]?.novelty).toBeUndefined();
+    expect(draw([item], { conditions: { maxPriceCents: 900 } }).items[0]?.novelty).toBeUndefined();
+    cheaper.etaMinutes = 40;
+    expect(draw([item], { conditions: { maxEtaMinutes: 20 } }).items[0]?.novelty).toBe('HIGH_RATED_NEW_SHOP');
+    expect(draw([item], { conditions: { maxPriceCents: 900, maxEtaMinutes: 20 } }).total).toBe(0);
+    item.dish.allergenTags = ['虾'];
+    expect(draw([item], { conditions: { avoidTags: ['虾'] } }).total).toBe(0);
+    const context = makeContext({ consents, records: [], authorizedPreferences: { tasteWeights: { 辣: 0 } } });
+    expect(draw([item], { context, conditions: { maxEtaMinutes: 20 } }).items[0]?.novelty).toBeUndefined();
+  });
+  test('uses documented complete metrics or a separate conservative high-rating fallback', () => {
+    const listing = high(1).shop.platformListings[0]!;
+    const evaluate = (patch: Partial<typeof listing>) => newShopPick({ ...listing, ...patch }, 1000, DEFAULT_DRAWER_POLICY);
+    expect(evaluate({})).toBe('HIGH_RATED_NEW_SHOP');
+    expect(evaluate({ negativeReviewRatePermille: 30, ratingTenths: 47, salesCount: 500 })).toBe('LOW_RISK_NEW_SHOP');
+    for (const patch of [{ ratingTenths: null }, { salesCount: null }, { ratingTenths: 47 }, { salesCount: 999 },
+      { negativeReviewRatePermille: 31 }, { negativeReviewRatePermille: 10, salesCount: 499 },
+      { negativeReviewRatePermille: 10, ratingTenths: 46 }]) expect(evaluate(patch)).toBeUndefined();
+    expect(newShopPick({ ...listing, negativeReviewRatePermille: 12 }, 1000000, DEFAULT_DRAWER_POLICY)).toBeUndefined();
+    expect(newShopPick(listing, 1000, { ...DEFAULT_DRAWER_POLICY, lowRiskMinimumScore: null })).toBeUndefined();
+  });
+  test('a deterministic permutation for all batch sizes, including same-shop replacements and partial final pages', () => {
+    for (const size of [1, 2, 3, 4, 5]) for (let mask = 0; mask < 256; mask++) {
+      const list = Array.from({ length: 8 }, (_, i) => ({ value: { dish: { shopId: String(i % 4) } },
+        novelty: mask & (1 << i) ? 'HIGH_RATED_NEW_SHOP' as const : undefined }));
+      const { result, selected } = reserveNovelty(list, size);
+      expect(new Set(result)).toEqual(new Set(list));
+      expect(result.length).toBe(list.length);
+      if (size === 1 || mask === 0) expect(result).toEqual(list);
+      for (let i = 0; i < result.length; i += size) {
+        const batch = result.slice(i, i + size);
+        const picks = batch.filter(item => selected.has(item));
+        expect(picks.length).toBe(batch.some(item => item.novelty) ? 1 : 0);
+        if (size > 1 && result.slice(i).some(item => item.novelty)) expect(picks.length).toBe(1);
+      }
+    }
+  });
+});
+
+describe('one-off dietary choices', () => {
+  test('matches custom aliases, literal menu details and explicit features, not inferred recipes or negated ingredients', () => {
+    const catalog = [1, 2, 3, 4, 5, 6].map(entry);
+    catalog[0]!.dish.name = '奶酪焗饭';
+    catalog[1]!.description = '芝士、松露';
+    catalog[2]!.dish.name = '不含芝士的披萨';
+    catalog[2]!.dish.tasteTags = ['芝士'];
+    catalog[3]!.semanticFeatures = [{ name: '芝士', evidence: 'related', quote: '披萨' }];
+    catalog[4]!.semanticFeatures = [{ name: '芝士', evidence: 'excluded', quote: '不含芝士' }];
+    catalog[4]!.dish.tasteTags = ['芝士'];
+    catalog[5]!.dish.name = '三文鱼沙拉';
+    const ids = (...tasteTags: string[]) => draw(catalog, { context: makeContext(), conditions: { tasteTags } }).items.map(item => item.dish.shopId);
+    expect(ids('芝士')).toEqual([fixtureId(1), fixtureId(2)]);
+    expect(ids('CHEESE')).toEqual(ids('芝士'));
+    expect(ids('芝士', '松露')).toEqual([fixtureId(2)]);
+    expect(ids('海鲜')).toEqual([fixtureId(6)]);
+    expect(ids('没有匹配的自定义名称')).toEqual([]);
+  });
+
+  test('chooses the best match within the budget and delivery time, not before them', () => {
+    const all = entry(1), pair = entry(2), single = entry(3), unrelated = entry(4);
+    all.dish.name = '芝士海鲜饭';
+    pair.dish.name = '奶酪饭';
+    all.dish.tasteTags = pair.dish.tasteTags = single.dish.tasteTags = ['家常'];
+    all.dishListings[0]!.packagingFeeCents = 100;
+    pair.shop.platformListings[0]!.etaMinutes = 25;
+    const tasteTags = ['家常', '芝士', '海鲜'];
+    for (const catalog of [[all, pair, single, unrelated], [unrelated, single, pair, all]]) {
+      const matches = (maxPriceCents: number, maxEtaMinutes: number) =>
+        draw(catalog, { conditions: { tasteTags, maxPriceCents, maxEtaMinutes } }).items.map(item => item.matchedTasteTags);
+      expect(matches(1100, 25)).toEqual([tasteTags]);
+      expect(matches(1099, 25)).toEqual([['家常', '芝士']]);
+      expect(matches(1099, 24)).toEqual([['家常']]);
+      expect(matches(999, 25)).toEqual([]);
+    }
+  });
+
+  test('uses only the best nonzero matches after hard constraints and before novelty or pagination', () => {
+    const [all, pair, otherPair, one, none] = [entry(1), entry(2), entry(3), high(4), high(5)] as const;
+    all.dish.name = '芝士三文鱼松露饭';
+    all.dish.allergenTags = ['鸡蛋'];
+    pair.dish.name = '奶酪松露饭';
+    otherPair.dish.name = '三文鱼松露饭';
+    one.dish.name = '芝士饭';
+    none.dish.name = '米饭';
+    const catalog = [none, one, all, pair, otherPair];
+    const tasteTags = ['芝士', '海鲜', '松露'];
+    const exact = draw(catalog, { conditions: { tasteTags } });
+    expect(exact.total).toBe(1);
+    expect(exact.items[0]).toMatchObject({ dish: { name: all.dish.name }, matchedTasteTags: tasteTags });
+    const conditions = { tasteTags, avoidTags: ['鸡蛋'] };
+    const best = draw(catalog, { conditions });
+    expect(best.total).toBe(2);
+    expect(best.items.map(item => item.matchedTasteTags)).toEqual([['芝士', '松露'], ['海鲜', '松露']]);
+    for (const offset of [0, 1, 2]) {
+      const page = draw(catalog, { conditions }, offset, 1);
+      expect(page.total).toBe(2);
+      expect(page.items).toEqual(best.items.slice(offset, offset + 1));
+    }
+    expect(draw([one, none], { conditions }).items.map(item => item.matchedTasteTags)).toEqual([['芝士']]);
+    expect(draw([none], { conditions }).items).toEqual([]);
+    expect(draw([one, otherPair], { conditions: { tasteTags: [...tasteTags, '奶酪', 'cheese'] } }).items
+      .map(item => item.matchedTasteTags)).toEqual([['海鲜', '松露']]);
+  });
+});

@@ -32,6 +32,22 @@ describe('diet evidence and personalization', () => {
     expect(publishedFeatures(dish, { ...row, featuresJson: 'bad' })).toEqual([]);
   });
 
+  it('respects a non-spicy variant even when the family name and features mention heat', () => {
+    const configured = new Set(['麻辣', '辣', '麻辣烫', '不辣']);
+    const features: Feature[] = [{ name: '麻辣', evidence: 'explicit', quote: '麻辣烫' }];
+    const read = (name: string, description = '') => evidenceFor({ name, description, tasteTags: ['香辣'] }, configured, features);
+    const mild = read('骨汤麻辣烫（不辣）');
+    expect(mild.has('麻辣')).toBe(false);
+    expect(mild.has('香辣')).toBe(false);
+    expect(mild.has('辣')).toBe(false);
+    expect(mild.get('不辣')).toBe(1);
+    expect(mild.get('麻辣烫')).toBe(1);
+    expect(read('麻辣烫', '辣度：不辣').has('麻辣')).toBe(false);
+    for (const suffix of ['不免辣', '可选不辣', '微辣/不辣', '不辣/微辣', '微辣']) {
+      expect(read(`麻辣烫（${suffix}）`).get('麻辣')).toBe(1);
+    }
+  });
+
   it('counts meals, not dishes or duplicate rows, and excludes other users, invalid dates and reused IDs', () => {
     const meal = makeHistory({ dishIds: [fixtureId(102), fixtureId(103)] });
     const rows = [meal, meal, makeHistory({ id: '2', userId: 'other', dishId: fixtureId(102) }),

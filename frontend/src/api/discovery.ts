@@ -15,8 +15,9 @@ export type DisplayShop = { id: string; name: string; category: string; image: s
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
   negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
   relatedDishLabels?: Record<string, string> };
-export type LiveConditions = { budget: number; eta: number; taste: string };
-export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish }[]; offset: number; pageSize: number; total: number };
+export type LiveConditions = { budget: number; eta: number; tasteTags: string[] };
+type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_SHOP';
+export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish; novelty?: Novelty; matchedTasteTags?: string[] }[]; offset: number; pageSize: number; total: number };
 
 function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
   const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE');
@@ -63,15 +64,15 @@ export async function fetchDishRecommendations(conditions: LiveConditions, offse
 }: { signal?: AbortSignal; hasAccount?: boolean; pageSize?: number } = {}): Promise<RecommendationPage> {
   if (!hasAccount) await ensureSession();
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  const data = await apiRequest<{ items: { dish: DishDTO; lowestMatchingOfferId: string | null }[];
+  const data = await apiRequest<{ items: { dish: DishDTO; lowestMatchingOfferId: string | null; novelty?: Novelty; matchedTasteTags?: string[] }[];
     offset: number; pageSize: number; total: number }>('/recommendations/dishes', { method: 'POST', signal, body: {
     conditions: { ...(conditions.budget ? { maxPriceCents: Math.round(conditions.budget * 100) } : {}),
       ...(conditions.eta ? { maxEtaMinutes: conditions.eta } : {}),
       // Omitted means inherit authorized saved tastes; [] would explicitly erase them for this request.
-      ...(conditions.taste === '不限' ? {} : { tasteTags: [conditions.taste] }) }, offset, pageSize,
+      ...(conditions.tasteTags.length ? { tasteTags: conditions.tasteTags } : {}) }, offset, pageSize,
   } });
-  return { ...data, items: data.items.map(({ dish, lowestMatchingOfferId }) => {
+  return { ...data, items: data.items.map(({ dish, lowestMatchingOfferId, novelty, matchedTasteTags }) => {
     const converted = displayDish(dish, lowestMatchingOfferId);
-    return { shop: displayShop(dish.shop, converted.listing), dish: converted.value };
+    return { shop: displayShop(dish.shop, converted.listing), dish: converted.value, novelty, matchedTasteTags };
   }) };
 }

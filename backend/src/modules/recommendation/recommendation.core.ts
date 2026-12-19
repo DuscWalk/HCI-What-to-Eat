@@ -1,12 +1,15 @@
 import { resolveDishOffers, type CatalogEntry } from '../catalog/index.js';
 import { compareText } from '../catalog/offers.js';
 import type { Conditions } from './recommendation.schemas.js';
-import { DEFAULT_RECOMMENDATION_POLICY, validatePolicy } from './recommendation.policy.js';
+import { DEFAULT_DRAWER_POLICY, DEFAULT_RECOMMENDATION_POLICY, validatePolicy } from './recommendation.policy.js';
 import type {
   RecommendInput, RecommendationCategory, RecommendationComputation, RecommendationContext,
   RecommendationDTO, RecommendationDish, RecommendationHistoryRecord,
 } from './recommendation.types.js';
 import { qualityScore } from './quality.js';
+import { newShopPick, reserveNovelty, type Novelty } from './novelty.js';
+import { concept, evidenceFor } from '../semantics/evidence.js';
+import { TASTE_PRESETS } from '../profile/profile.schemas.js';
 import { occasions, resolveDiet } from '../semantics/profile.js';
 import { createTasteScorer, recentCooldownPenalty } from './taste.js';
 export { qualityScore } from './quality.js';
@@ -38,9 +41,11 @@ function passesLogicalConditions(entry: CatalogEntry, conditions: Conditions): b
 }
 
 type Candidate = {
-  entry: CatalogEntry; value: RecommendationDish; requestedMatches: number; tasteScore: number;
+  entry: CatalogEntry; value: RecommendationDish; requestedMatches: number; matchedTasteTags?: string[];
+  tasteScore: number;
   familiarScore: number; cooldown: number; reliable: boolean; compositeScore: number;
   canTryNewDish: boolean; isNewShop: boolean; quality: number | null;
+  novelty?: Novelty;
 };
 function compareCandidates(a: Candidate, b: Candidate): number {
   return b.requestedMatches - a.requestedMatches
@@ -68,9 +73,10 @@ function diversifyByShop(candidates: readonly Candidate[]): Candidate[] {
 }
 
 /** Pure algorithm. Diagnostics are returned as data, not emitted as side effects. */
-function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
+function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>, required?: readonly string[]) {
   const { catalog, conditions, context, now } = input;
-  const policy = input.policy ?? DEFAULT_RECOMMENDATION_POLICY;
+  const drawer = required !== undefined;
+  const policy = input.policy ?? (drawer ? DEFAULT_DRAWER_POLICY : DEFAULT_RECOMMENDATION_POLICY);
   validatePolicy(policy);
   if (!Number.isFinite(now.getTime())) throw new RangeError('Invalid recommendation input.');
   if (context.consents.history && context.records === undefined) throw new Error('Authorized history was not loaded.');
@@ -84,13 +90,26 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
     dynamicBoosts: input.dynamicTasteBoosts,
   });
   const requestedTastes = conditions.tasteTags;
-  const candidates: Candidate[] = [];
+  const explicit = new Set(required?.map(concept));
+  const eligible: Candidate[] = [];
+  let bestMatchCount = 0;
   const seenDishes = new Set<string>();
   for (const entry of catalog) {
     if (seenDishes.has(entry.dish.id)) continue;
     seenDishes.add(entry.dish.id);
     if (entry.dish.shopId !== entry.shop.id) throw new Error('Catalog dish/shop relationship is inconsistent.');
     if (!passesLogicalConditions(entry, conditions)) continue;
+    let matchedTasteTags: string[] | undefined;
+    if (required?.length) {
+      // Only menu evidence counts for an explicit choice. Never upgrade a typical
+      // recipe, shop category, or the user's own past choices to a match.
+      const evidence = evidenceFor({ ...entry.dish, description: entry.description, shopCategory: entry.shop.category },
+        explicit, entry.semanticFeatures);
+      matchedTasteTags = required.filter(tag => TASTE_PRESETS.some(preset => preset === tag)
+        ? entry.dish.tasteTags?.includes(tag) && evidence.has(tag)
+        : evidence.get(concept(tag)) === 1);
+      if (!matchedTasteTags.length) continue;
+    }
     const resolved = resolveDishOffers({ dish: entry.dish, shopListings: entry.shop.platformListings,
       dishListings: entry.dishListings,
       offerConditions: {
@@ -114,17 +133,26 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
       lowestComparableOfferId: resolved.lowestComparableOfferId };
     const subject = { id: entry.dish.id, tasteTags: entry.dish.tasteTags, name: entry.dish.name,
       category: entry.dish.category, shopCategory: entry.shop.category };
-    const requestedMatches = requestedTastes === undefined
-      ? 0
-      : requestedTastes.filter((tag) => entry.dish.tasteTags?.includes(tag)).length;
+    // Count aliases such as 芝士 / 奶酪 once, but keep the user's labels for display.
+    let requestedMatches = 0;
+    if (matchedTasteTags) {
+      requestedMatches = new Set(matchedTasteTags.map(concept)).size;
+      bestMatchCount = Math.max(bestMatchCount, requestedMatches);
+    } else if (!drawer && requestedTastes) {
+      requestedMatches = requestedTastes.filter((tag) => entry.dish.tasteTags?.includes(tag)).length;
+    }
     // 传入空数组 [] 时显式覆盖长期口味为 0；未传或传具体口味时均参与加权综合分。
     const tasteScore = requestedTastes !== undefined && requestedTastes.length === 0 ? 0 : longTermTaste(subject);
-    candidates.push({ entry, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
+    eligible.push({ entry, matchedTasteTags, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
       lowestMatchingOfferId: resolved.lowestMatchingOfferId },
       requestedMatches, tasteScore, familiarScore, cooldown, reliable, compositeScore: 0,
       canTryNewDish, isNewShop: context.consents.history && context.records !== undefined && !shopHistory.length,
       quality: null });
   }
+
+  // Only compete within the best attainable tier, after budget, ETA and all
+  // other hard constraints. Neither shop diversity nor novelty can lower it.
+  const candidates = required?.length ? eligible.filter(item => item.requestedMatches === bestMatchCount) : eligible;
 
   // Normalize sales across eligible, matching platforms only. Never borrow metrics across platforms.
   const matchingListings = (candidate: Candidate) => {
@@ -148,6 +176,14 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>) {
       + RANK_WEIGHTS.familiar * candidate.familiarScore
       + RANK_WEIGHTS.quality * (candidate.quality ?? 0)
       - candidate.cooldown;
+    if (!drawer || candidate.tasteScore < 0) continue;
+    const { dish, lowestMatchingOfferId } = candidate.value;
+    const offer = dish.offers.find(item => item.id === lowestMatchingOfferId);
+    const listing = dish.shop.platformListings.find(item => item.id === offer?.shopListingId);
+    if (listing) {
+      if (candidate.canTryNewDish) candidate.novelty = 'FAMILIAR_SHOP_NEW_DISH';
+      else if (candidate.isNewShop) candidate.novelty = newShopPick(listing, maxSales, policy);
+    }
   }
   candidates.sort(compareCandidates);
   return { candidates, diagnostics };
@@ -192,13 +228,14 @@ export function recommend(input: RecommendInput): RecommendationDTO {
   return computeRecommendation(input).data;
 }
 
-/** Drawer contract: hard-filter explicit taste choices, diversify by shop deterministically, then page. */
+/** Drawer: maximize explicit matches, diversify within that tier, then page. */
 export function computeDishRecommendations(input: Omit<RecommendInput, 'requestedShopCount'>,
   offset: number, requiredTasteTags: readonly string[], pageSize: number) {
-  const catalog = input.catalog.filter((entry) => requiredTasteTags.every((tag) => entry.dish.tasteTags?.includes(tag)));
-  const { candidates, diagnostics } = collectCandidates({ ...input, catalog });
-  const diversified = diversifyByShop(candidates);
-  return { data: { items: diversified.slice(offset, offset + pageSize).map((candidate) => ({
+  const { candidates, diagnostics } = collectCandidates(input, requiredTasteTags);
+  const { result, selected } = reserveNovelty(diversifyByShop(candidates), pageSize);
+  return { data: { items: result.slice(offset, offset + pageSize).map((candidate) => ({
     ...candidate.value, qualityScore: candidate.quality,
-  })), offset, pageSize, total: diversified.length }, diagnostics };
+    ...(requiredTasteTags.length > 1 ? { matchedTasteTags: candidate.matchedTasteTags } : {}),
+    ...(selected.has(candidate) ? { novelty: candidate.novelty } : {}),
+  })), offset, pageSize, total: result.length }, diagnostics };
 }

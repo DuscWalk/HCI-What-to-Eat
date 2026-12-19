@@ -6,7 +6,7 @@ function shop(id: string, patch: Partial<PreviewShop> = {}): PreviewShop {
   return { ...shops[0]!, id, sales: 1000, rating: 4.5, negativeReviewRatePermille: 20,
     dishes: [{ ...shops[0]!.dishes[0]!, id: `${id}-dish`, price: 20 }], ...patch };
 }
-const unrestricted = { budget: 0, eta: 0, taste: '不限' };
+const unrestricted = { budget: 0, eta: 0, tasteTags: [] };
 
 it('uses the agreed equal-weight formula and includes all eligible dishes', () => {
   const first = shop('a');
@@ -34,7 +34,16 @@ it('excludes filtered shops and unknown quality from the sales denominator', () 
 it('handles zero sales and applies all three conditions without filling an empty result', () => {
   const catalog = [shop('zero', { sales: 0, eta: 25 })];
   expect(rankPreviewDishes(catalog, unrestricted)[0]!.qualityScore).toBeCloseTo((0.9 + 0.98) / 3);
-  expect(rankPreviewDishes(catalog, { budget: 19, eta: 30, taste: '家常' })).toEqual([]);
-  expect(rankPreviewDishes(catalog, { budget: 20, eta: 24, taste: '家常' })).toEqual([]);
-  expect(rankPreviewDishes(catalog, { budget: 20, eta: 25, taste: '清淡' })).toEqual([]);
+  expect(rankPreviewDishes(catalog, { budget: 19, eta: 30, tasteTags: ['家常'] })).toEqual([]);
+  expect(rankPreviewDishes(catalog, { budget: 20, eta: 24, tasteTags: ['家常'] })).toEqual([]);
+  expect(rankPreviewDishes(catalog, { budget: 20, eta: 25, tasteTags: ['清淡'] })).toEqual([]);
+});
+
+it('keeps the best nonzero matches on the single-tag preview menu', () => {
+  const first = shop('a');
+  first.dishes.push({ ...first.dishes[0]!, id: 'light', taste: '清淡' });
+  const ids = (...tasteTags: string[]) => rankPreviewDishes([first], { ...unrestricted, tasteTags }).map(({ dish }) => dish.id);
+  expect(ids('家常', '甜口')).toEqual(['a-dish']);
+  expect(ids('家常', '清淡')).toEqual(['a-dish', 'light']);
+  expect(ids('甜口', '辣')).toEqual([]);
 });

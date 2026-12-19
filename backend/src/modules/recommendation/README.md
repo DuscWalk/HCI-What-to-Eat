@@ -44,10 +44,27 @@ occasion counts once.
   associations on every prior order at that shop. The low-risk new-shop
   threshold defaults to `null` and can be configured through
   `recommendationPolicy.lowRiskMinimumScore` on the server.
-- **Dish pages** hard-filter explicit taste tags, apply deterministic
-  round-robin diversification by shop (`diversifyByShop`) so consecutive items
-  spread across shops without duplicates across pages, and then slice by
-  `offset` and `pageSize`.
+- **Dish pages** use explicit menu tags for preset tastes. Custom filters use
+  normalized direct evidence (names, descriptions, aliases and explicit menu
+  features); negated ingredients, category-only and inferred recipe matches
+  do not count. After applying hard constraints such as price, ETA and allergens,
+  keep only the highest nonzero match count for explicit preferences, counting
+  synonyms once. For multiple choices, `matchedTasteTags` lists the matching
+  input labels in request order. No matches means an empty page. Long-term
+  preferences remain a soft ranking input and are not saved by this request.
+- The drawer applies `diversifyByShop`, reserves a discovery in each batch when
+  possible, then slices the resulting sequence by `offset` and `pageSize`.
+  An existing discovery counts; otherwise the next eligible dish moves up and
+  the displaced dish carries to the next batch. A one-dish batch keeps ranking
+  order. At most one item per aligned batch has a `novelty` marker. History
+  consent, a comparable offer and nonnegative taste affinity are required.
+- `FAMILIAR_SHOP_NEW_DISH` uses the prior-order rule above. For unvisited shops
+  only the displayed matching offer may qualify: rating ≥ 4.7, sales ≥ 500,
+  negative reviews ≤ 30 per mille and score ≥ 0.90 (`LOW_RISK_NEW_SHOP`).
+  When the negative-review rate alone is missing, rating ≥ 4.8 and sales ≥ 1000
+  can earn `HIGH_RATED_NEW_SHOP` instead. This never imputes a quality score.
+  `DEFAULT_DRAWER_POLICY` controls the trial; a null `lowRiskMinimumScore`
+  disables both new-shop paths. No model requests are made while browsing.
 
 The ranking code is in `recommendation.core.ts` and `taste.ts`. The service
 emits invalid-offer diagnostics after the database transaction.

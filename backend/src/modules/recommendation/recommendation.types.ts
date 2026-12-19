@@ -21,8 +21,10 @@ export type RecommendationDTO = {
 export type QualityWeights = { sales: number; rating: number; negativeReview: number };
 export type RecommendationPolicy = {
   qualityWeights: Readonly<QualityWeights>;
-  /** Null leaves LOW_RISK_NEW_SHOP disabled until a trial admission threshold is chosen. */
+  /** Null disables all new-shop promotions, not familiar-shop discoveries. */
   lowRiskMinimumScore: number | null;
+  /** The drawer may identify a high-rated shop without inventing a missing review rate. */
+  allowHighRatingFallback?: boolean;
 };
 export type RecommendInput = {
   catalog: readonly CatalogEntry[];
