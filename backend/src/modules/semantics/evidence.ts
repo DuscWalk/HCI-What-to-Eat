@@ -104,6 +104,11 @@ function recordEvidence(target: Map<string, number>, tag: string, strength: numb
   if (strength > (target.get(tag) ?? 0)) target.set(tag, strength);
 }
 
+// A standalone heat label describes this variant, not the dish family (e.g.
+// 麻辣烫（不辣）). Don't treat 可选不辣、微辣/不辣 or 不免辣 as that label.
+const mildVariant = /(?:^|[\s(【\[,;:])(?:不辣|免辣|无辣|不加辣)(?:版|款|口味)?(?=$|[\s)】\],;。!])/u;
+const spicyFlavors = ['辣', '辣味', '麻辣', '香辣', '酸辣', '鲜辣', '微辣', '中辣', '重辣', '特辣', '超辣', '爆辣', '偏辣'];
+
 // One strongest signal per concept. Explicit exclusions in the menu beat model guesses.
 export function evidenceFor(dish: DishFacts, configured: ReadonlySet<string>, model: readonly Feature[] = []) {
   const evidence = new Map<string, number>();
@@ -155,6 +160,9 @@ export function evidenceFor(dish: DishFacts, configured: ReadonlySet<string>, mo
     if (detail.includes(normalized) && !containsPositiveTerm(detail, normalized)) excluded.add(concept(tag));
     else if (containsPositiveTerm(detail, normalized)) add(tag, 1);
     else if (!TASTE_PRESETS.some(p => p === tag) && containsPositiveTerm(category, normalized)) add(tag, .5);
+  }
+  if (mildVariant.test(detail)) {
+    for (const tag of spicyFlavors) excluded.add(tag);
   }
   for (const tag of excluded) evidence.delete(tag);
   return evidence;
