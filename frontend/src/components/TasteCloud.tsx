@@ -1,7 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 type Taste = { name: string; weight: number; sources: string[]; unmatched: boolean };
 const MAX_SIZE = 30;
+// Scale durations and phase offsets together so the starting positions stay the same.
+const DRIFT_SPEED = .75;
+const driftTime = (seconds: number) => `${seconds / DRIFT_SPEED}s`;
 const levels = { less: '减少推荐', default: '默认强度', more: '增加推荐' };
 const level = (weight: number) => weight > 50 ? 'more' : weight < 50 ? 'less' : 'default';
 export const strengthLabel = (weight: number) => levels[level(weight)];
@@ -88,10 +91,11 @@ export function TasteCloud({ tastes, active, manualEnabled }: {
               aria-description={taste.unmatched ? '暂未匹配到菜品' : strengthLabel(weight)}
               aria-pressed={selected === name} data-active={active === name}
               data-strength={taste.unmatched ? 'unmatched' : level(weight)}
-              style={{ width }} onClick={() => setSelected(selected === name ? null : name)}>
+              style={{ width, '--weight': `${weight}%` } as CSSProperties}
+              onClick={() => setSelected(selected === name ? null : name)}>
               <span className="taste-key-drift" style={{
-                animationDuration: `${5 + index % 4 * .6}s, ${6.5 - index % 5 * .6}s`,
-                animationDelay: `-${index * 3.7}s, -${index * 2.1 + 1}s`,
+                animationDuration: `${driftTime(5 + index % 4 * .6)}, ${driftTime(6.5 - index % 5 * .6)}`,
+                animationDelay: `${driftTime(-index * 3.7)}, ${driftTime(-index * 2.1 - 1)}`,
               }}>
                 <span className="taste-key-text" style={{ fontSize: MAX_SIZE, transform: `scale(${fontSize / MAX_SIZE})` }}>
                   {name}
@@ -103,7 +107,7 @@ export function TasteCloud({ tastes, active, manualEnabled }: {
       ))}
     </div>
     <div className="taste-scale" aria-hidden="true">
-      <span data-strength="less">减少推荐</span><span>默认强度</span><span data-strength="more">增加推荐</span>
+      <span>减少推荐</span><span>默认强度</span><span>增加推荐</span>
     </div>
     {detail && <div className="taste-detail" role="status">
       <strong>{detail.name}</strong> · {detail.unmatched ? '暂未匹配到菜品' : strengthLabel(detail.weight)}

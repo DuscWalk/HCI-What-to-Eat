@@ -179,6 +179,7 @@ describe('SettingsPage', () => {
       expect(wordCloud).toHaveAttribute('data-adjusting', 'true');
       expect(textOf('清淡')).toBe(text);
       expect(original.style.width).toBe(slot);
+      expect(original.style.getPropertyValue('--weight')).toBe(`${weight}%`);
       expect(text.style.fontSize).toBe(initialFont);
       expect(word('清淡')).toHaveAttribute('data-active', 'true');
       expect(word('清淡')).toHaveAccessibleDescription(weight < 50 ? '减少推荐' : weight === 50 ? '默认强度' : '增加推荐');
@@ -689,8 +690,10 @@ describe('SettingsPage', () => {
     expect(screen.queryByText(/记录 [+-]/)).not.toBeInTheDocument();
     expect(screen.getByText(/暂未找到与“松露”/)).toBeVisible();
     expect(size('海鲜')).toBeCloseTo(19 + 36 * .22);
+    expect(word('海鲜').style.getPropertyValue('--weight')).toBe('86%');
     expect(size('芝士')).toBeCloseTo(19 + 12 * .22);
     expect(word('松露')).toHaveAccessibleDescription('暂未匹配到菜品');
+    expect(word('松露').style.getPropertyValue('--weight')).toBe('50%');
     expect(screen.queryByRole('slider', { name: '芝士的推荐强度' })).not.toBeInTheDocument();
     fireEvent.click(button('查看芝士偏好来源'));
     expect(screen.getByText(/近期点过：奶酪堡、芝士焗饭/)).toBeVisible();
