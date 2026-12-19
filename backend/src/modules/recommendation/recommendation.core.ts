@@ -10,8 +10,8 @@ import { qualityScore } from './quality.js';
 import { newShopPick, reserveNovelty, type Novelty } from './novelty.js';
 import { concept, evidenceFor } from '../semantics/evidence.js';
 import { TASTE_PRESETS } from '../profile/profile.schemas.js';
-import { occasions, resolveDiet } from '../semantics/profile.js';
-import { createTasteScorer, recentCooldownPenalty } from './taste.js';
+import { occasions, resolveDiet, type RecommendationReason } from '../semantics/profile.js';
+import { createTasteEvaluator, recentCooldownPenalty } from './taste.js';
 export { qualityScore } from './quality.js';
 
 /** 综合排序权重：口味优先（0.50），熟店（0.25）与质量（0.25）均衡。 */
@@ -42,7 +42,7 @@ function passesLogicalConditions(entry: CatalogEntry, conditions: Conditions): b
 
 type Candidate = {
   entry: CatalogEntry; value: RecommendationDish; requestedMatches: number; matchedTasteTags?: string[];
-  tasteScore: number;
+  tasteScore: number; reason?: RecommendationReason;
   familiarScore: number; cooldown: number; reliable: boolean; compositeScore: number;
   canTryNewDish: boolean; isNewShop: boolean; quality: number | null;
   novelty?: Novelty;
@@ -84,7 +84,7 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>, re
   const history = usableHistory(context, now);
   const manual = context.consents.taste ? context.authorizedPreferences.tasteWeights : {};
   const diet = input.diet ?? resolveDiet(catalog, manual, occasions(catalog, history, now, context.userId), now);
-  const longTermTaste = createTasteScorer({
+  const longTermTaste = createTasteEvaluator({
     manualWeights: diet.weights, index: diet.index,
     mappings: input.tasteMappings,
     dynamicBoosts: input.dynamicTasteBoosts,
@@ -142,8 +142,14 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>, re
       requestedMatches = requestedTastes.filter((tag) => entry.dish.tasteTags?.includes(tag)).length;
     }
     // 传入空数组 [] 时显式覆盖长期口味为 0；未传或传具体口味时均参与加权综合分。
-    const tasteScore = requestedTastes !== undefined && requestedTastes.length === 0 ? 0 : longTermTaste(subject);
-    eligible.push({ entry, matchedTasteTags, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
+    const { score: tasteScore, tag } = requestedTastes?.length === 0 ? { score: 0 } : longTermTaste(subject);
+    // Current filters take precedence. Don't explain an explicit result with a competing long-term taste.
+    let reason: RecommendationReason | undefined;
+    if (drawer && !required.length) {
+      if (tag) reason = { kind: 'TASTE', tag };
+      else if (reliable) reason = { kind: 'FREQUENT' };
+    }
+    eligible.push({ entry, matchedTasteTags, reason, value: { dish, matchingOfferIds: resolved.matchingOfferIds,
       lowestMatchingOfferId: resolved.lowestMatchingOfferId },
       requestedMatches, tasteScore, familiarScore, cooldown, reliable, compositeScore: 0,
       canTryNewDish, isNewShop: context.consents.history && context.records !== undefined && !shopHistory.length,
@@ -236,6 +242,7 @@ export function computeDishRecommendations(input: Omit<RecommendInput, 'requeste
   return { data: { items: result.slice(offset, offset + pageSize).map((candidate) => ({
     ...candidate.value, qualityScore: candidate.quality,
     ...(requiredTasteTags.length > 1 ? { matchedTasteTags: candidate.matchedTasteTags } : {}),
-    ...(selected.has(candidate) ? { novelty: candidate.novelty } : {}),
+    ...(selected.has(candidate) && { novelty: candidate.novelty }),
+    ...(!selected.has(candidate) && candidate.reason && { reason: candidate.reason }),
   })), offset, pageSize, total: result.length }, diagnostics };
 }

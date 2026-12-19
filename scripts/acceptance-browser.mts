@@ -371,9 +371,9 @@ try {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   // See results before pressing Confirm; tapping out to dismiss the keyboard keeps the selection.
-  await waitFor("document.querySelector('.taste-editor') && document.querySelectorAll('.taste-applied').length === 2 && document.querySelector('.recommend-match')?.textContent === '符合 1/2：芝士'");
+  await waitFor("document.querySelector('.taste-editor') && document.querySelectorAll('.taste-applied').length === 2 && document.querySelector('.recommend-match')?.textContent === '1/2 · 芝士'");
   await evaluate("document.querySelector('.results-heading').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))");
-  await waitFor("!document.querySelector('.taste-editor') && document.querySelectorAll('.taste-applied').length === 2 && document.querySelector('.recommend-match')?.textContent === '符合 1/2：芝士'");
+  await waitFor("!document.querySelector('.taste-editor') && document.querySelectorAll('.taste-applied').length === 2 && document.querySelector('.recommend-match')?.textContent === '1/2 · 芝士'");
   await click("document.querySelectorAll('.taste-applied')[1]");
   await waitFor("document.querySelectorAll('.taste-applied').length === 1 && document.querySelector('.recommend-item') && !document.querySelector('.recommend-match')");
   await click("document.querySelector('.taste-applied')");

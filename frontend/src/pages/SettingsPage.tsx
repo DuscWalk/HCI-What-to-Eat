@@ -522,12 +522,14 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
 }
 
 function SettingsPanel({
+  accountId,
   data,
   onSaved,
   notify,
   dismiss,
   onOpenRecords,
 }: {
+  accountId?: string;
   data: SettingsDTO;
   onSaved: (data: SettingsDTO) => void;
   notify: (tone: ToastTone, text: string) => void;
@@ -535,6 +537,29 @@ function SettingsPanel({
   onOpenRecords?: () => void;
 }) {
   const writing = useRef(false);
+  const [offerTaste, setOfferTaste] = useState<'top' | 'bottom' | null>(null);
+  const form = useRef<HTMLFieldSetElement>(null);
+  const offered = useRef(false);
+
+  useEffect(() => {
+    if (!offerTaste) return;
+    const timer = window.setTimeout(() => setOfferTaste(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [offerTaste]);
+
+  // Only a per-account seen flag lives on this device. Consent is always explicit and server-side.
+  function markOffered() {
+    if (offered.current) return false;
+    offered.current = true;
+    if (accountId) {
+      const key = `wte:taste-offer:${accountId}`;
+      try {
+        if (localStorage.getItem(key)) return false;
+        localStorage.setItem(key, '1');
+      } catch { /* Storage unavailable: still show at most once on this visit. */ }
+    }
+    return true;
+  }
   const [busy, setBusy] = useState(false);
 
   // 自动保存只提示失败；显式提交由对应表单提示成功。
@@ -542,6 +567,7 @@ function SettingsPanel({
     // One write at a time: a late response can never overwrite newer state.
     if (writing.current) return false;
     writing.current = true;
+    setOfferTaste(null);
     setBusy(true);
     dismiss();
     try {
@@ -559,13 +585,33 @@ function SettingsPanel({
   function save(patch: SettingsPatchInput) {
     return runAction('保存失败。', async () => {
       // Never adopt optimistic values: only the full server DTO may replace the controls.
-      onSaved(await patchMySettings(patch));
+      const updated = await patchMySettings(patch);
+      onSaved(updated);
+      if (patch.consents?.taste !== undefined) {
+        // Respect a deliberate opt-out, even if the user later changes more sliders.
+        markOffered();
+      } else if (patch.preferences?.tasteWeights && !updated.consents.taste) {
+        const adjusted = Object.entries(updated.preferences.tasteWeights).some(([tag, value]) =>
+          value !== DEFAULT_WEIGHT && value !== data.preferences.tasteWeights[tag]);
+        if (adjusted && markOffered()) {
+          const sliders = form.current?.querySelector('.taste-sliders')?.getBoundingClientRect();
+          const nearBottom = sliders && sliders.bottom > window.innerHeight - 180 && sliders.top > 80;
+          setOfferTaste(nearBottom ? 'top' : 'bottom');
+        }
+      }
     });
   }
 
   return (
-    <fieldset className="settings-form" aria-label="个性化设置" disabled={busy}>
+    <fieldset ref={form} className="settings-form" aria-label="个性化设置" disabled={busy}>
       <TasteCard data={data} save={save} busy={busy} />
+      {offerTaste && !data.consents.taste && (
+        <Toast toast={{ id: 0, tone: 'success', text: '已保存饮食偏好' }}
+          className={`taste-offer taste-offer--${offerTaste}`} onDismiss={() => setOfferTaste(null)}
+          action={{ label: '用于推荐', onClick: async () => {
+            if (await save({ consents: { taste: true } })) notify('success', '已启用饮食偏好');
+          } }} />
+      )}
       <ConsentCard data={data} save={save} onOpenRecords={onOpenRecords} />
       <MoreSettingsCard
         data={data}
@@ -577,7 +623,7 @@ function SettingsPanel({
   );
 }
 
-export function SettingsPage({ onOpenRecords, accountMenu }: { onOpenRecords?: () => void; accountMenu?: React.ReactNode } = {}) {
+export function SettingsPage({ accountId, onOpenRecords, accountMenu }: { accountId?: string; onOpenRecords?: () => void; accountMenu?: React.ReactNode } = {}) {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const { toast, notify, dismiss: dismissToast } = useToast();
@@ -613,6 +659,7 @@ export function SettingsPage({ onOpenRecords, accountMenu }: { onOpenRecords?: (
 
         {screen.kind === 'ready' && (
           <SettingsPanel
+            accountId={accountId}
             data={screen.data}
             onSaved={(data) => setScreen({ kind: 'ready', data })}
             notify={notify}

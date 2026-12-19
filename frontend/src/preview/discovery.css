@@ -179,7 +179,7 @@
 .recommend-conditions legend { float: left; padding: 0 10px 0 0; line-height: 38px; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
 .condition-options { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
 .recommend-item p { max-width: 100%; overflow-wrap: anywhere; }
-.novelty-tag { display: inline-block; margin-right: 5px; padding: 1px 5px; border-radius: 5px; font-size: 11px; font-weight: 600; color: var(--brand-deep); background: var(--brand-soft); white-space: nowrap; }
+.merchant-tags > .reason-tag, .recommend-shop > .reason-tag, .novelty-tag { display: inline-block; padding: 1px 5px; border-radius: 5px; font-size: 11px; font-weight: 600; color: var(--brand-deep); background: var(--brand-soft); white-space: nowrap; }
 .condition-options :is(button, .limit-custom) { flex: 1; min-width: 0; min-height: 32px; padding: 3px 0; border-radius: var(--radius-sm); color: var(--ink-muted); font-size: 12px; white-space: nowrap; transition: background .18s var(--ease), color .18s var(--ease); }
 @media (max-width: 360px) {
   .recommend-conditions legend { float: none; line-height: 20px; }
@@ -257,7 +257,12 @@
 .recommend-item > .qty-stepper { flex: none; }
 .recommend-item h4 { width: 100%; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .recommend-item p, .recommend-item small { color: var(--ink-muted); font-size: 12px; }
-.recommend-item .recommend-match { width: 100%; color: #805000; }
+.recommend-shop { width: 100%; }
+.recommend-shop > span { margin-right: 5px; }
+.recommend-shop .recommend-match {
+  max-width: min(100%, 14em); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: #805000;
+}
+.merchant-heading .reason-tag { flex-shrink: 0; }
 .recommend-item small { display: inline-flex; align-items: center; gap: 3px; }
 .recommend-item-copy > span { width: 100%; }
 .recommend-item b { font-size: 17px; }

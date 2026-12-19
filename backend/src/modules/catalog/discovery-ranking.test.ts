@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import type { RecommendationReason } from '../semantics/profile.js';
 import { discoveryQualityScore } from './discovery.js';
 import { rankDiscovery } from './discovery-ranking.js';
 import type { DishDTO, ShopDTO, ShopListingDTO } from './catalog.types.js';
@@ -176,4 +177,26 @@ it('varies close matches with the refresh seed and keeps the same seed stable', 
   expect(rank('00000001')).toEqual(first);
   expect(rank('00000002')).not.toEqual(first);
   expect(new Set(first)).toEqual(new Set(shops));
+});
+
+it('reports only actual preferred placements or repeat orders without changing ranking or shop objects', () => {
+  const food = [shop('甲', '清淡'), shop('乙', '香辣')];
+  const history: RecommendationHistoryRecord[] = [1, 2].map(i => ({
+    id: `order-${i}`, userId: 'user', shopId: '甲', dishId: null, kind: 'SELECTED',
+    source: 'USER_ACTION', occurredAt: now, deletedAt: null, useForRecommendation: true,
+  }));
+  const reasons = new Map<string, RecommendationReason>();
+  const ranked = rankDiscovery(food, { sort: 'QUALITY' }, () => 1, { 香辣: 90 }, history, now, undefined, reasons);
+  expect(ranked[0]).toBe(food[1]);
+  expect(ranked[1]).toBe(food[0]);
+  expect(reasons.get('乙')).toEqual({ kind: 'TASTE', tag: '香辣' });
+  expect(reasons.get('甲')).toEqual({ kind: 'FREQUENT' });
+  for (const query of [{ sort: 'RATING' }, { sort: 'DISTANCE' }, { sort: 'QUALITY', q: '小炒' }] as const) {
+    reasons.clear();
+    rankDiscovery(food, query, () => 1, { 香辣: 90 }, history, now, undefined, reasons);
+    expect(reasons.size).toBe(0);
+  }
+  rankDiscovery(food, { sort: 'QUALITY' }, () => 1, { 香辣: 50, 清淡: 0 },
+    [history[0]!, { ...history[1]!, kind: 'CANDIDATE_NOT_SELECTED' }], now, undefined, reasons);
+  expect(reasons.size).toBe(0);
 });

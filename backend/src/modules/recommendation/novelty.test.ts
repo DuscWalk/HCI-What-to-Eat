@@ -153,3 +153,39 @@ describe('one-off dietary choices', () => {
       .map(item => item.matchedTasteTags)).toEqual([['海鲜', '松露']]);
   });
 });
+
+test('explains the strongest positive contribution only if it actually helps the dish', () => {
+  const dish = entry(1);
+  dish.dish.name = '芝士牛肉饭';
+  const explain = (tasteWeights: Record<string, number>, taste = true) => draw([dish], { context: makeContext({
+    consents: { ...consents, taste }, authorizedPreferences: { tasteWeights }, records: [],
+  }) }).items[0]?.reason;
+  expect(explain({ 芝士: 70, 牛肉: 90 })).toEqual({ kind: 'TASTE', tag: '牛肉' });
+  expect(explain({ 芝士: 80, 牛肉: 0 })).toBeUndefined();
+  expect(explain({ 芝士: 50 })).toBeUndefined();
+  expect(explain({ 芝士: 100 }, false)).toBeUndefined();
+  const visits = regular(1);
+  expect(draw([dish], { context: makeContext({ consents, records: visits }), conditions: { tasteTags: [] } })
+    .items[0]?.reason).toEqual({ kind: 'FREQUENT' });
+});
+
+test('keeps an explicit request ahead of conflicting saved weights; uses long-term scores only within the best tier', () => {
+  const [usual, both, single] = [entry(1), entry(2), entry(3)] as const;
+  usual.dish.name = '芝士焗饭';
+  both.dish.name = '海鲜牛肉饭';
+  single.dish.name = '芝士海鲜饭';
+  const catalog = [usual, both, single];
+  const context = makeContext({ consents: { ...consents, history: false },
+    authorizedPreferences: { tasteWeights: { 芝士: 100, 牛肉: 0 } } });
+  const choose = (tasteTags?: string[], maxPriceCents?: number) => draw(catalog,
+    { context, conditions: { tasteTags, maxPriceCents } }).items;
+  expect(choose()[0]?.reason).toEqual({ kind: 'TASTE', tag: '芝士' });
+  expect(choose([]).every(x => !x.reason)).toBe(true);
+  expect(choose(['海鲜']).map(x => x.dish.name)).toEqual(['芝士海鲜饭', '海鲜牛肉饭']);
+  expect(choose(['海鲜', '牛肉']).map(x => x.dish.name)).toEqual(['海鲜牛肉饭']);
+  both.dishListings[0]!.priceCents = 2500;
+  const partial = choose(['海鲜', '牛肉'], 1500);
+  expect(partial.map(x => x.matchedTasteTags)).toEqual([['海鲜']]);
+  expect(partial[0]?.reason).toBeUndefined();
+  expect(choose()[0]?.reason).toEqual({ kind: 'TASTE', tag: '芝士' });
+});

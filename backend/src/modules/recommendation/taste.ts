@@ -62,7 +62,7 @@ export function recentCooldownPenalty(
  * 构建长期口味打分函数（结合手动滑块、历史偏移及可选的 L2 动态微调）。
  * 手动权重 100 → +1、50 → 0、0 → -1；历史偏移 ±15 → ±0.3。
  */
-export function createTasteScorer(options: {
+export function createTasteEvaluator(options: {
   index?: EvidenceIndex;
   manualWeights?: Readonly<Record<string, number>>;
   historyDeltas?: Readonly<Record<string, number>>;
@@ -92,9 +92,8 @@ export function createTasteScorer(options: {
     }
   }
 
-  if (!factors.size) return () => 0;
-
-  return (dish: DishTasteSubject): number => {
+  return (dish: DishTasteSubject): { score: number; tag?: string } => {
+    if (!factors.size) return { score: 0 };
     const dishTagSet = new Set(dish.tasteTags ?? []);
     let haystack: string | undefined;
     const textOf = () => {
@@ -110,16 +109,23 @@ export function createTasteScorer(options: {
 
     let scoreSum = 0;
     let matchedCount = 0;
+    let best = 0;
+    let preferred: string | undefined;
+    // Keep the strongest positive contribution from the same evidence used for the score.
+    function contribute(tag: string, value: number) {
+      scoreSum += value;
+      matchedCount++;
+      if (value > best) { best = value; preferred = tag; }
+    }
     for (const [tag, factor] of factors) {
       const resolved = dish.id && options.index?.get(dish.id);
       if (resolved && !mappings?.has(tag)) {
         const strength = resolved.get(tag) ?? 0;
-        if (strength > 0) { scoreSum += factor * strength; matchedCount++; }
+        if (strength > 0) contribute(tag, factor * strength);
         continue;
       }
       if (dishTagSet.has(tag)) {
-        scoreSum += factor;
-        matchedCount += 1;
+        contribute(tag, factor);
         continue;
       }
       const normalized = normalizeTasteTag(tag);
@@ -133,19 +139,21 @@ export function createTasteScorer(options: {
         if (strength < 0.6 && mapping.keywords.some((kw) => containsPositiveTerm(textOf(), normalizeTasteTag(kw)))) {
           strength = 0.6;
         }
-        if (strength > 0) {
-          scoreSum += factor * strength;
-          matchedCount += 1;
-        }
+        if (strength > 0) contribute(tag, factor * strength);
         continue;
       }
       // 线 A 尚未提供映射时，对非预设自定义词做带否定前缀过滤的菜名/分类文本兜底。
       if (!presetSet.has(tag) && containsPositiveTerm(textOf(), normalized)) {
-        scoreSum += factor * 0.5;
-        matchedCount += 1;
+        contribute(tag, factor * 0.5);
       }
     }
     // 对命中标签取均值并封顶在 [-1, 1]，避免多标签菜分数膨胀。
-    return matchedCount === 0 ? 0 : clamp(scoreSum / matchedCount, -1, 1);
+    const score = matchedCount === 0 ? 0 : clamp(scoreSum / matchedCount, -1, 1);
+    return score > 0 ? { score, tag: preferred } : { score };
   };
+}
+
+export function createTasteScorer(options: Parameters<typeof createTasteEvaluator>[0]) {
+  const evaluate = createTasteEvaluator(options);
+  return (dish: DishTasteSubject) => evaluate(dish).score;
 }

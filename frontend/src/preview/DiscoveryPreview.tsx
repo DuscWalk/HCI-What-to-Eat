@@ -2,7 +2,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Search, 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Account, AccountMode } from '../api/account';
 import { distanceLabel, money } from './format';
-import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions } from '../api/discovery';
+import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions, type RecommendationReason } from '../api/discovery';
 import { MainNavigation, type TabId } from '../components/MainNavigation';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
@@ -72,6 +72,15 @@ function previewDishes(shop: PreviewShop, query: string, categorySelected: boole
 const MENU_STICKY_TOP = 44;
 const MENU_HEADING_HEIGHT = 36;
 const MENU_BOTTOM_CLEARANCE = 96;
+
+function ReasonTag({ reason }: { reason?: RecommendationReason }) {
+  if (!reason) return null;
+  if (reason.kind === 'FREQUENT') return <span className="reason-tag">常点</span>;
+  const label = `根据${reason.tag}偏好推荐`;
+  return <span className="reason-tag" title={label} aria-label={label}>
+    {Array.from(reason.tag).length <= 3 ? `偏好·${reason.tag}` : '偏好推荐'}
+  </span>;
+}
 
 function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initialDish, renderAction, renderNote }: {
   dishes: PreviewDish[];
@@ -637,6 +646,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
                 <div className="merchant-heading">
                   <h3>{shop.name}<ChevronRight size={16} /></h3>
                   <div className="merchant-tags">
+                    <ReasonTag reason={shop.reason} />
                     {shop.tags.map(tag => <span key={tag}>{tag}</span>)}
                   </div>
                 </div>
@@ -656,7 +666,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     {activeTab !== 'home' && <main className="preview-secondary" aria-label="当前主页面" ref={secondarySurface} hidden={Boolean(detail)}>
         {guest ? <AccountPrompt tab={activeTab} open={mode => access?.openAccount(mode, activeTab)} />
           : activeTab === 'records' ? <RecordsPage onChooseShop={openRecordedShop} hasAccount={Boolean(access?.account)} />
-          : activeTab === 'settings' ? <SettingsPage onOpenRecords={() => selectTab('records')} accountMenu={access?.accountMenu} />
+          : activeTab === 'settings' ? <SettingsPage accountId={access?.account?.id} onOpenRecords={() => selectTab('records')} accountMenu={access?.accountMenu} />
           : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
         {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}
@@ -729,16 +739,22 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
           <div className="recommend-scroll">
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>{tasteTags.length > 1 ? '试试减少偏好，或放宽其他条件' : '请尝试调整筛选条件'}</p></div>}
-            {result.map(({ shop, dish, novelty, matchedTasteTags }) => (
+            {result.map(({ shop, dish, novelty, reason, matchedTasteTags }) => (
               <article className="recommend-item" key={dish.id}>
                 <FoodImage src={dish.image} name={dish.name} />
                 <div className="recommend-item-copy">
                   <h4>{dish.name}</h4>
-                  <p>{novelty && <span className="novelty-tag">{novelty === 'FAMILIAR_SHOP_NEW_DISH' ? '熟店尝新' : '高分店尝新'}</span>}{shop.name}</p>
-                  {matchedTasteTags && tasteTags.length > 1 && (
-                    <p className="recommend-match">{matchedTasteTags.length === tasteTags.length
-                      ? '符合全部偏好' : `符合 ${matchedTasteTags.length}/${tasteTags.length}：${matchedTasteTags.join('、')}`}</p>
-                  )}
+                  <p className="recommend-shop">
+                    {matchedTasteTags && tasteTags.length > 1 ? (
+                      <span className="recommend-match reason-tag" title={matchedTasteTags.join('、')}>
+                        {matchedTasteTags.length === tasteTags.length
+                          ? '全部匹配' : `${matchedTasteTags.length}/${tasteTags.length} · ${matchedTasteTags.join('、')}`}
+                      </span>
+                    ) : novelty ? (
+                      <span className="novelty-tag">{novelty === 'FAMILIAR_SHOP_NEW_DISH' ? '熟店尝新' : '高分尝新'}</span>
+                    ) : <ReasonTag reason={reason} />}
+                    {shop.name}
+                  </p>
                   {groupNote(dish)}
                   <small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small>
                   <Price value={dish.price} />

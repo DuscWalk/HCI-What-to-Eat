@@ -182,7 +182,7 @@ describe('cloud boundaries', () => {
       { index: 1, name: facts[1]!.name, features: [], related: ['奶酪'] },
     ];
     const call = async () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ items: rows }) } }] });
-    const cloud = createProvider({ WTE_MODEL_KEY: 'example-key' }, call)!;
+    const cloud = createProvider({ WTE_MODEL_ENDPOINT: 'https://menu.invalid/analyze', WTE_MODEL_KEY: 'example-key' }, call)!;
     const evidence = await cloud.menu(facts.map(menuFields));
     expect(validateFeatures(facts[0]!, evidence[0])).toEqual([
       { name: '肉酱', quote: '肉酱', evidence: 'explicit' },
@@ -196,15 +196,18 @@ describe('cloud boundaries', () => {
     const call = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json({ choices: [
       { finish_reason: 'stop', message: { content: JSON.stringify({ items: [{ index: 1, name: '披萨', features: [], related: [] }] }) } },
     ] }));
-    const env = { WTE_MODEL_KEY: 'example-key' };
+    const env = { WTE_MODEL_ENDPOINT: 'https://menu.invalid/analyze', WTE_MODEL_KEY: 'example-key' };
     const model = createProvider(env, call)!;
     expect(createProvider({})).toBeUndefined();
+    for (const endpoint of ['', 'invalid', 'http://menu.invalid', 'https://user@menu.invalid']) {
+      expect(createProvider({ ...env, WTE_MODEL_ENDPOINT: endpoint }, call)).toBeUndefined();
+    }
     expect(createProvider({ ...env, WTE_MODEL_DAILY_CALLS: '0' })).toBeUndefined();
     const input = { ...menuFields({ name: '披萨', tasteTags: [] }), userId, reason: '私人备注' };
     await expect(model.menu([input])).rejects.toThrow('alignment');
     expect(call).toHaveBeenCalledOnce();
     const [url, options] = call.mock.calls[0]!;
-    expect(url).toBe('https://www.aidjapi.top/v1/chat/completions');
+    expect(url).toBe(env.WTE_MODEL_ENDPOINT);
     expect(options?.redirect).toBe('error');
     const body = JSON.parse(String(options?.body));
     expect(body.model).toBe('deepseek-v4.1-flash');

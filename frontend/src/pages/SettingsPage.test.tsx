@@ -716,3 +716,61 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('button', { name: '添加偏好 麻辣' })).not.toBeInTheDocument();
   });
 });
+
+describe('first manual preference consent offer', () => {
+  it('saves first, then enables only the taste permission on explicit confirmation', async () => {
+    const fetch = await openSettings();
+    fireEvent.change(slider('家常'), { target: { value: '90' } });
+    expect(screen.queryByText('用于推荐')).toBeNull();
+    fireEvent.pointerUp(slider('家常'));
+    const enable = await screen.findByRole('button', { name: '用于推荐' });
+    expectPatches(fetch, { preferences: { tasteWeights: { 家常: 90 } } });
+    expect(toggle('饮食偏好')).not.toBeChecked();
+    expect(toggle('历史记录')).not.toBeChecked();
+    fireEvent.click(enable);
+    expect(await screen.findByText('已启用饮食偏好')).toBeVisible();
+    expect(toggle('饮食偏好')).toBeChecked();
+    expect(toggle('历史记录')).not.toBeChecked();
+    expectPatches(fetch, { preferences: { tasteWeights: { 家常: 90 } } }, { consents: { taste: true } });
+  });
+
+  it('allows dismissing a first custom addition and does not nag again on the same account', async () => {
+    const fetch = mockSettings();
+    const view = render(<SettingsPage accountId="first-test" />);
+    const input = await screen.findByRole('textbox', { name: '添加偏好' });
+    fireEvent.change(input, { target: { value: '芝士' } });
+    fireEvent.click(button('添加偏好'));
+    fireEvent.click(await screen.findByRole('button', { name: '关闭提示' }));
+    expect(toggle('饮食偏好')).not.toBeChecked();
+    expectPatches(fetch, { preferences: { tasteWeights: { 芝士: 80 } } });
+    view.unmount();
+    const again = render(<SettingsPage accountId="first-test" />);
+    await screen.findByRole('heading', { name: '饮食偏好' });
+    await drag('芝士', 65);
+    expect(screen.queryByText('用于推荐')).toBeNull();
+    again.unmount();
+    mockSettings();
+    render(<SettingsPage accountId="second-test" />);
+    await screen.findByRole('heading', { name: '饮食偏好' });
+    await drag('清淡', 10);
+    expect(await screen.findByText('用于推荐')).toBeVisible();
+    localStorage.removeItem('wte:taste-offer:first-test');
+    localStorage.removeItem('wte:taste-offer:second-test');
+  });
+
+  it('does not consume the offer on a failed save or show it after an explicit opt-out', async () => {
+    const fetch = await openSettings();
+    fetch.mockResolvedValueOnce(errorResponse(503, 'INTERNAL_ERROR', '稍后重试'));
+    await drag('甜口', 85);
+    expect(await screen.findByRole('alert')).toHaveTextContent('保存失败');
+    expect(screen.queryByText('用于推荐')).toBeNull();
+    await drag('甜口', 85);
+    expect(await screen.findByText('用于推荐')).toBeVisible();
+    fireEvent.click(button('用于推荐'));
+    await waitFor(() => expect(toggle('饮食偏好')).toBeChecked());
+    fireEvent.click(toggle('饮食偏好'));
+    await waitFor(() => expect(toggle('饮食偏好')).not.toBeChecked());
+    await drag('甜口', 25);
+    expect(screen.queryByText('用于推荐')).toBeNull();
+  });
+});

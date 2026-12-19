@@ -83,3 +83,15 @@ it('passes all selected preferences without saving them, and preserves the serve
   expect(page.items[0]?.novelty).toBe('HIGH_RATED_NEW_SHOP');
   expect(page.items[0]?.matchedTasteTags).toEqual(['家常', '海鲜']);
 });
+
+it('carries the server reason through both discovery adapters without inferring it from the dish', async () => {
+  const { shop, dish } = row();
+  const reason = { kind: 'TASTE', tag: '海鲜' };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { items: [{ shop, dishes: [dish], reason }], total: 1 } }))
+    .mockResolvedValueOnce(Response.json({ data: { items: [{ dish, reason }], total: 1, offset: 0, pageSize: 3 } }));
+  vi.stubGlobal('fetch', fetch);
+  const shops = await fetchDiscovery({ query: '', category: '全部美食', sort: '综合推荐' });
+  expect(shops[0]?.reason).toEqual(reason);
+  const page = await fetchDishRecommendations({ budget: 0, eta: 0, tasteTags: [] }, 0, { hasAccount: true });
+  expect(page.items[0]?.reason).toEqual(reason);
+});

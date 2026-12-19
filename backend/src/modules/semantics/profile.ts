@@ -23,6 +23,9 @@ export function buildDerivedTastePreferences(manual: Readonly<Record<string, num
   return { historyRecordCount, historyDeltas: { ...historyDeltas }, effectiveWeights };
 }
 
+// A ranking signal, not a claim about ingredients. Never return a user's weights or records.
+export type RecommendationReason = { kind: 'TASTE'; tag: string } | { kind: 'FREQUENT' };
+
 export type DietProfile = { derived: DerivedTastePreferences; index: EvidenceIndex; weights: Record<string, number> };
 export function evidenceIndex(catalog: readonly CatalogEntry[], configured: ReadonlySet<string>) {
   return new Map(catalog.map(({ dish, shop, description, semanticFeatures }) => [dish.id,

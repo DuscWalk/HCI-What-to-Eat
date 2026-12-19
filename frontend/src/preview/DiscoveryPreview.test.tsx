@@ -395,7 +395,7 @@ it('updates recommendations immediately and pages through six eligible dishes wi
   expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
   expect(results.getByText('第 1 / 1 批')).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: '香辣' }));
-  await screen.findAllByText('符合 1/2：清淡');
+  await screen.findAllByText('1/2 · 清淡');
   expect(names()).toEqual(['莓果酸奶杯', '田园水果沙拉', '茉莉鲜奶茶']);
   fireEvent.click(dialog.getByRole('button', { name: '清淡' }));
   await screen.findByRole('heading', { name: '暂无符合条件的菜品' });
@@ -953,4 +953,18 @@ it('uses saved and learned filters without changing settings, and clears them af
   fireEvent.click(within(screen.getByRole('group', { name: '偏好' })).getByRole('button', { name: '不限' }));
   await lastFilters([]);
   expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+});
+
+it('keeps reasons compact on home and in the drawer, including long custom tastes', async () => {
+  const shop = { ...shops[0]!, reason: { kind: 'TASTE' as const, tag: '海鲜' } };
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce([shop]);
+  vi.mocked(fetchDishRecommendations).mockResolvedValueOnce({ items: [
+    { shop, dish: shop.dishes[0]!, reason: { kind: 'FREQUENT' } },
+    { shop, dish: shop.dishes[1]!, reason: { kind: 'TASTE', tag: '香香脆脆的煎饺' } },
+  ], total: 2, offset: 0, pageSize: 3 });
+  render(<DiscoveryPreview />);
+  expect(await screen.findByText('偏好·海鲜')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
+  expect(await screen.findByText('常点')).toBeVisible();
+  expect(screen.getByText('偏好推荐')).toHaveAttribute('title', '根据香香脆脆的煎饺偏好推荐');
 });

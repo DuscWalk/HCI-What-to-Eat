@@ -2,7 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
 import { getTrustedProfileContext } from '../profile/index.js';
 import type { RecommendationHistoryLoader } from '../recommendation/recommendation.types.js';
-import { loadDiet } from '../semantics/profile.js';
+import { loadDiet, type RecommendationReason } from '../semantics/profile.js';
 import { loadCatalog, reportInvalidOffer } from './catalog.service.js';
 import { browseDishCategoryRelevance, discoverySearch, matchesBrowseCategory } from './discovery-match.js';
 import { categoryShopTier, mixCategoryShops, rankDiscovery } from './discovery-ranking.js';
@@ -100,16 +100,19 @@ export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery,
   const tasteWeights = diet?.weights ?? {};
   const usableHistory = history.filter(record => record.userId === profile?.userId && record.deletedAt === null
     && record.useForRecommendation && record.occurredAt <= now);
+  const reasons = new Map<string, RecommendationReason>();
   const ordered = category && !search && query.sort === 'QUALITY'
     ? mixCategoryShops([categoryShopTier.PRIMARY, categoryShopTier.SECTION, categoryShopTier.DISH, categoryShopTier.WEAK]
       .flatMap(tier => {
         const bucket = matched.filter(item => item.categoryTier === tier);
-        return bucket.length ? rankDiscovery(bucket, query, score, tasteWeights, usableHistory, now, diet?.index) : [];
+        return bucket.length ? rankDiscovery(bucket, query, score, tasteWeights, usableHistory, now, diet?.index, reasons) : [];
       }))
-    : rankDiscovery(matched, query, score, tasteWeights, usableHistory, now, diet?.index);
+    : rankDiscovery(matched, query, score, tasteWeights, usableHistory, now, diet?.index, reasons);
   const items = ordered.slice((query.page - 1) * query.pageSize, query.page * query.pageSize)
-    .map(({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }) =>
-      ({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }));
+    .map(({ shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels }) => {
+      const reason = reasons.get(shop.id);
+      return { shop, dishes, matchedDishIds, nameMatchedDishIds, relatedDishLabels, ...(reason && { reason }) };
+    });
   return { items,
     page: query.page, pageSize: query.pageSize, total: matched.length };
 }

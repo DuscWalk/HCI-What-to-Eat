@@ -11,13 +11,14 @@ type DishDTO = { category?: string | null; id: string; name: string; imageUrl: s
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 export type DisplayDish = { category?: string; id: string; name: string; image: string; taste: string; price: number | null;
   sales: number | null; offerId?: string | null; tag?: string };
-export type DisplayShop = { id: string; name: string; category: string; image: string; tags: string[];
+export type RecommendationReason = { kind: 'TASTE'; tag: string } | { kind: 'FREQUENT' };
+export type DisplayShop = { reason?: RecommendationReason; id: string; name: string; category: string; image: string; tags: string[];
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
   negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
   relatedDishLabels?: Record<string, string> };
 export type LiveConditions = { budget: number; eta: number; tasteTags: string[] };
 type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_SHOP';
-export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish; novelty?: Novelty; matchedTasteTags?: string[] }[]; offset: number; pageSize: number; total: number };
+export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish; novelty?: Novelty; reason?: RecommendationReason; matchedTasteTags?: string[] }[]; offset: number; pageSize: number; total: number };
 
 function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
   const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE');
@@ -46,13 +47,13 @@ export async function fetchDiscovery(input: { query: string; category: string; s
   let total = 0;
   for (let page = 1; page === 1 || items.length < total; page++) {
     params.set('page', String(page));
-    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[]; matchedDishIds?: string[];
+    const result = await apiRequest<Page<{ shop: ShopDTO; dishes: DishDTO[]; reason?: RecommendationReason; matchedDishIds?: string[];
       nameMatchedDishIds?: string[]; relatedDishLabels?: Record<string, string> }>>(`/discovery?${params}`, { signal, anonymous });
     total = result.total;
     for (const row of result.items) {
       const converted = row.dishes.map((dish) => displayDish(dish));
       items.push({ ...displayShop(row.shop, converted[0]?.listing), dishes: converted.map((dish) => dish.value),
-        matchedDishIds: row.matchedDishIds, nameMatchedDishIds: row.nameMatchedDishIds, relatedDishLabels: row.relatedDishLabels });
+        reason: row.reason, matchedDishIds: row.matchedDishIds, nameMatchedDishIds: row.nameMatchedDishIds, relatedDishLabels: row.relatedDishLabels });
     }
     if (!result.items.length) break;
   }
@@ -64,15 +65,15 @@ export async function fetchDishRecommendations(conditions: LiveConditions, offse
 }: { signal?: AbortSignal; hasAccount?: boolean; pageSize?: number } = {}): Promise<RecommendationPage> {
   if (!hasAccount) await ensureSession();
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  const data = await apiRequest<{ items: { dish: DishDTO; lowestMatchingOfferId: string | null; novelty?: Novelty; matchedTasteTags?: string[] }[];
+  const data = await apiRequest<{ items: { dish: DishDTO; lowestMatchingOfferId: string | null; novelty?: Novelty; reason?: RecommendationReason; matchedTasteTags?: string[] }[];
     offset: number; pageSize: number; total: number }>('/recommendations/dishes', { method: 'POST', signal, body: {
     conditions: { ...(conditions.budget ? { maxPriceCents: Math.round(conditions.budget * 100) } : {}),
       ...(conditions.eta ? { maxEtaMinutes: conditions.eta } : {}),
       // Omitted means inherit authorized saved tastes; [] would explicitly erase them for this request.
       ...(conditions.tasteTags.length ? { tasteTags: conditions.tasteTags } : {}) }, offset, pageSize,
   } });
-  return { ...data, items: data.items.map(({ dish, lowestMatchingOfferId, novelty, matchedTasteTags }) => {
+  return { ...data, items: data.items.map(({ dish, lowestMatchingOfferId, novelty, reason, matchedTasteTags }) => {
     const converted = displayDish(dish, lowestMatchingOfferId);
-    return { shop: displayShop(dish.shop, converted.listing), dish: converted.value, novelty, matchedTasteTags };
+    return { shop: displayShop(dish.shop, converted.listing), dish: converted.value, novelty, reason, matchedTasteTags };
   }) };
 }
