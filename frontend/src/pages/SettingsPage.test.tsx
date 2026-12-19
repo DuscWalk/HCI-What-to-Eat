@@ -60,7 +60,11 @@ const slider = (tag: string) => screen.getByRole('slider', { name: `${tag}的推
 const cloud = () => within(screen.getByRole('group', { name: '饮食偏好词云' }));
 const word = (tag: string) => cloud().getByRole('button', { name: `查看${tag}偏好来源` });
 const words = () => cloud().getAllByRole('button').map(item => item.textContent);
-const size = (tag: string) => Number.parseFloat(word(tag).style.fontSize);
+const textOf = (tag: string) => word(tag).querySelector<HTMLElement>('.taste-key-text')!;
+const size = (tag: string) => {
+  const { fontSize, transform } = textOf(tag).style;
+  return Number.parseFloat(fontSize) * Number(transform.match(/^scale\((.+)\)$/)?.[1]);
+};
 
 /** Drag a slider and let go: one PATCH per release. */
 async function drag(tag: string, weight: number) {
@@ -160,6 +164,11 @@ describe('SettingsPage', () => {
     const input = slider('清淡');
     const initial = words();
     const original = word('清淡');
+    const wordCloud = screen.getByRole('group', { name: '饮食偏好词云' });
+    const text = textOf('清淡');
+    const slot = original.style.width;
+    const initialFont = text.style.fontSize;
+    expect(wordCloud).toHaveAttribute('data-adjusting', 'false');
     const seaSize = size('海鲜');
     const neutral = size('清淡');
     let previous = 0;
@@ -167,6 +176,10 @@ describe('SettingsPage', () => {
     for (const weight of [0, 20, 46, 50, 54, 80, 100]) {
       fireEvent.change(input, { target: { value: String(weight) } });
       expect(word('清淡')).toBe(original);
+      expect(wordCloud).toHaveAttribute('data-adjusting', 'true');
+      expect(textOf('清淡')).toBe(text);
+      expect(original.style.width).toBe(slot);
+      expect(text.style.fontSize).toBe(initialFont);
       expect(word('清淡')).toHaveAttribute('data-active', 'true');
       expect(word('清淡')).toHaveAccessibleDescription(weight < 50 ? '减少推荐' : weight === 50 ? '默认强度' : '增加推荐');
       expect(size('清淡')).toBeGreaterThan(previous);
@@ -179,6 +192,8 @@ describe('SettingsPage', () => {
     fireEvent.pointerUp(input);
     await waitFor(() => expect(input).toBeEnabled());
     expect(word('清淡')).toHaveAttribute('data-active', 'false');
+    expect(wordCloud).toHaveAttribute('data-adjusting', 'false');
+    expect(size('清淡')).toBe(30);
     expect(words()).toEqual(initial);
     expectPatches(fetch, { preferences: { tasteWeights: { 海鲜: 80, 甜口: 60, 清淡: 100 } } });
   });

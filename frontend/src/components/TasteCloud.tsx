@@ -1,17 +1,19 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
 type Taste = { name: string; weight: number; sources: string[]; unmatched: boolean };
+const MAX_SIZE = 30;
 const levels = { less: '减少推荐', default: '默认强度', more: '增加推荐' };
 const level = (weight: number) => weight > 50 ? 'more' : weight < 50 ? 'less' : 'default';
 export const strengthLabel = (weight: number) => levels[level(weight)];
 
-// Budget each word at its maximum size. A draft changes the space between words,
-// never their rows or the position of the sliders below the cloud.
+// Reserve the maximum footprint once. Slider changes only scale the ink inside each slot.
 function arrange(names: string[], width: number) {
-  const words = names.map(name => ({ name, width: Math.min(width, Array.from(name).length * 30 + 12) }));
+  const words = names.map((name, index) => ({
+    name, index, width: Math.min(width, Array.from(name).length * MAX_SIZE + 12),
+  }));
   const gap = 10;
   const count = Math.max(3, Math.ceil(words.reduce((sum, w) => sum + w.width + gap, 0) / (width + gap)));
-  const rows = Array.from({ length: count }, () => ({ names: [] as string[], used: 0 }));
+  const rows = Array.from({ length: count }, () => ({ words: [] as typeof words, used: 0 }));
   const middle = rows[Math.floor(count / 2)];
   for (const [i, word] of words.entries()) {
     // Put the main word in the centre, leaving the two sides a little more air.
@@ -24,14 +26,21 @@ function arrange(names: string[], width: number) {
       }
     }
     if (!row) {
-      row = { names: [], used: 0 };
+      row = { words: [], used: 0 };
       rows.push(row);
     }
-    if (row.names.length % 2) row.names.unshift(word.name);
-    else row.names.push(word.name);
+    if (row.words.length % 2) row.words.unshift(word);
+    else row.words.push(word);
     row.used += word.width + gap;
   }
-  return rows.filter(row => row.names.length).map(row => row.names);
+  return rows.filter(row => row.words.length).map((row, i) => {
+    // Stagger the anchors only within the free space left at full strength.
+    const space = width - row.used + gap;
+    const spread = row.words.length === 2 ? Math.min(space * .65, names.length === 5 ? 52 : 20) : 0;
+    const offset = names.length === 5 ? (i - 1) * 15 : [-14, 10, -5, 14, -9, 4][i % 6];
+    const room = (space - spread) / 2;
+    return { words: row.words, gap: gap + spread, left: Math.max(-room, Math.min(room, offset)) };
+  });
 }
 
 export function TasteCloud({ tastes, active, manualEnabled }: {
@@ -68,10 +77,10 @@ export function TasteCloud({ tastes, active, manualEnabled }: {
   }, [active, width]);
 
   return <>
-    <div className="taste-cloud" role="group" aria-label="饮食偏好词云" ref={cloud} data-count={names.length}>
+    <div className="taste-cloud" role="group" aria-label="饮食偏好词云" ref={cloud} data-count={names.length} data-adjusting={active !== null}>
       {rows.map((row, i) => (
-        <div className="taste-cloud-row" key={i}>
-          {row.map(name => {
+        <div className="taste-cloud-row" key={i} style={{ gap: row.gap, left: row.left }}>
+          {row.words.map(({ name, index, width }) => {
             const taste = byName.get(name)!;
             const weight = taste.unmatched ? 50 : taste.weight;
             const fontSize = weight < 50 ? 14 + weight / 10 : 19 + (weight - 50) * .22;
@@ -79,8 +88,16 @@ export function TasteCloud({ tastes, active, manualEnabled }: {
               aria-description={taste.unmatched ? '暂未匹配到菜品' : strengthLabel(weight)}
               aria-pressed={selected === name} data-active={active === name}
               data-strength={taste.unmatched ? 'unmatched' : level(weight)}
-              style={{ fontSize, fontWeight: 450 + 3.5 * weight }}
-              onClick={() => setSelected(selected === name ? null : name)}>{name}</button>;
+              style={{ width }} onClick={() => setSelected(selected === name ? null : name)}>
+              <span className="taste-key-drift" style={{
+                animationDuration: `${5 + index % 4 * .6}s, ${6.5 - index % 5 * .6}s`,
+                animationDelay: `-${index * 3.7}s, -${index * 2.1 + 1}s`,
+              }}>
+                <span className="taste-key-text" style={{ fontSize: MAX_SIZE, transform: `scale(${fontSize / MAX_SIZE})` }}>
+                  {name}
+                </span>
+              </span>
+            </button>;
           })}
         </div>
       ))}

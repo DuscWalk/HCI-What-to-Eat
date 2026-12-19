@@ -413,9 +413,9 @@ try {
   const slider = `Array.from(document.querySelectorAll('.taste-slider input')).find(e => e.getAttribute('aria-label') === ${JSON.stringify(dishName + '的推荐强度')})`;
   const historySwitch = `Array.from(document.querySelectorAll('.setting-title')).find(e => e.textContent === '历史记录')`;
   await waitFor(`${slider}?.value === '80' && !document.querySelector('.settings-form').disabled`);
-  // Crossing 50 must not insert or remove a word, or shift the active slider.
+  // Resizing a label must not move any hit target, even when crossing the midpoint.
   const layout = `(() => [${slider}.getBoundingClientRect().top, document.querySelector('.taste-cloud').clientHeight,
-    document.querySelectorAll('.taste-key').length])()`;
+    Array.from(document.querySelectorAll('.taste-key'), w => [w.textContent, w.offsetLeft, w.offsetTop, w.offsetWidth, w.offsetHeight])])()`;
   const initial = await evaluate(layout);
   await evaluate(`${slider}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerType: 'mouse' }))`);
   for (const value of [60, 50, 40, 50, 80]) {
@@ -426,6 +426,8 @@ try {
     })()`);
     await waitFor(`${slider}.value === '${value}' && !!document.querySelector('.taste-key[data-active=true]')`);
     assert.deepEqual(await evaluate(layout), initial);
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('.taste-key-drift')).every(
+      el => el.getAnimations().filter(a => a instanceof CSSAnimation).every(a => a.playState === 'paused'))`), true);
   }
   await evaluate(`${slider}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, isPrimary: true, pointerType: 'mouse' }))`);
   await waitFor("!document.querySelector('.taste-key[data-active=true]')");
