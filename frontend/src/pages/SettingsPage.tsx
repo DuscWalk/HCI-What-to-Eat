@@ -26,9 +26,8 @@ import { TagInput } from '../components/TagInput';
 import { TasteDonut } from '../components/TasteDonut';
 import { Toast, useToast, type ToastTone } from '../components/Toast';
 import { PageHeader } from '../components/PageHeader';
+import { tastePresets } from '../api/profile';
 
-/** Same vocabulary as the home drawer's taste choices and the catalog's dish tags. */
-const tastePresets = ['家常', '清淡', '香辣', '酸辣', '甜口'];
 const MAX_TAGS = 20;
 const popupOptions: readonly (number | null)[] = [null, 300, 600, 1200];
 

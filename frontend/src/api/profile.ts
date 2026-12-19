@@ -3,6 +3,7 @@ import { apiRequest } from './http';
 export const GROUP_LIMIT_MAX = 10;
 export const RECOMMENDATION_COUNT_MAX = 5;
 export const DEFAULT_RECOMMENDATION_COUNT = 3;
+export const tastePresets = ['家常', '清淡', '香辣', '酸辣', '甜口'];
 export type DerivedTastePreferences = {
   /** 参与计算的有效点餐记录条数。 */
   historyRecordCount: number;

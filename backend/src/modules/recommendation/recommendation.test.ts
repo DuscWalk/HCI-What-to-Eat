@@ -283,3 +283,30 @@ describe('recommendation HTTP contract and authentication', () => {
     expect(query.statusCode).toBe(400);
   });
 });
+
+test('the live drawer combines custom filters and novelty, keeps consent independent and never writes a one-off choice', async () => {
+  const session = await startSession();
+  const { prisma } = database;
+  await prisma.dish.update({ where: { id: fixtureId(102) }, data: { name: '鲜虾仁意面' } });
+  await prisma.dish.update({ where: { id: fixtureId(201) }, data: { description: '三文鱼和牛油果' } });
+  await prisma.shopListing.update({ where: { id: fixtureId(2002) }, data: { ratingTenths: 48, salesCount: 1200, negativeReviewRatePermille: null } });
+  records.set(session.userId, orderedTwice(session.userId).map(row => ({ ...row, dishIds: [fixtureId(101)] })));
+  const query = async (maxPriceCents: number) => {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/recommendations/dishes',
+      headers: { ...HEADERS, cookie: session.cookie }, payload: { conditions: { tasteTags: ['海鲜', '清淡'], maxEtaMinutes: 20, maxPriceCents } } });
+    expect(response.statusCode).toBe(200);
+    return response.json().data;
+  };
+  const anonymous = await query(1000);
+  expect(anonymous.total).toBe(2);
+  expect(anonymous.items.map((item: { novelty?: string }) => item.novelty)).toEqual([undefined, undefined]);
+  expect(loadHistory).not.toHaveBeenCalled();
+  await patch(session, { consents: { history: true } });
+  const settings = await prisma.userSetting.findUnique({ where: { userId: session.userId } });
+  const personalized = await query(1000);
+  expect(personalized.items).toContainEqual(expect.objectContaining({ novelty: 'FAMILIAR_SHOP_NEW_DISH', dish: expect.objectContaining({ id: fixtureId(102) }) }));
+  expect((await query(999)).total).toBe(0);
+  expect(await prisma.userSetting.findUnique({ where: { userId: session.userId } })).toEqual(settings);
+  await patch(session, { consents: { history: false } });
+  expect(await query(1000)).toEqual(anonymous);
+});

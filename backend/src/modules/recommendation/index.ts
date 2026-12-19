@@ -3,7 +3,7 @@ export { recommend } from './recommendation.core.js';
 export { buildDerivedTastePreferences, createTasteScorer, HISTORY_DELTA_MAX } from './taste.js';
 export type { TasteMapping } from './taste.js';
 export { getRecommendations } from './recommendation.service.js';
-export { DEFAULT_QUALITY_WEIGHTS, DEFAULT_RECOMMENDATION_POLICY } from './recommendation.policy.js';
+export { DEFAULT_DRAWER_POLICY, DEFAULT_QUALITY_WEIGHTS, DEFAULT_RECOMMENDATION_POLICY } from './recommendation.policy.js';
 export type { Conditions } from './recommendation.schemas.js';
 export type {
   RecommendInput, RecommendationCategory, RecommendationContext, RecommendationDTO,

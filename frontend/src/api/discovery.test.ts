@@ -71,3 +71,14 @@ it('omits tasteTags for unlimited taste so authorized long-term preferences rema
   await fetchDishRecommendations({ budget: 0, eta: 0, taste: '不限' }, 0);
   expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ conditions: {}, offset: 0 });
 });
+
+it('passes the one-off preference without saving it, and preserves the server novelty marker', async () => {
+  const { dish } = row();
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { items: [{ dish, lowestMatchingOfferId: 'offer-1',
+    novelty: 'HIGH_RATED_NEW_SHOP' }], total: 1, offset: 0, pageSize: 3 } }));
+  vi.stubGlobal('fetch', fetch);
+  const page = await fetchDishRecommendations({ budget: 25, eta: 30, taste: '海鲜' }, 0, { hasAccount: true, pageSize: 3 });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetch.mock.calls[0]![1].body).conditions).toEqual({ maxPriceCents: 2500, maxEtaMinutes: 30, tasteTags: ['海鲜'] });
+  expect(page.items[0]?.novelty).toBe('HIGH_RATED_NEW_SHOP');
+});

@@ -876,3 +876,34 @@ it('deletes only the confirmed group from home and stores the remaining selectio
   expect(deleted).toEqual(['/api/v1/candidate-groups/group-2']);
   expect(localStorage.getItem('wte.candidateGroup')).toBe(GROUP.id);
 });
+
+it('uses saved and learned filters without changing settings, and clears them after revocation', async () => {
+  let consent = true;
+  const fetch = vi.fn(async (url: string | URL | Request) => {
+    const path = String(url);
+    const groups = groupsReply(url); if (groups) return groups;
+    if (path.endsWith('/session')) return Response.json({ data: { expiresAt: '2099-01-01T00:00:00Z' } });
+    if (path.endsWith('/me/settings')) return Response.json({ data: { ...defaultSettings,
+      preferences: { tasteWeights: { 芝士: 80, 清淡: 30 } }, consents: { taste: consent, history: consent, healthGoal: false },
+      derived: { historyRecordCount: 3, historyDeltas: {}, effectiveWeights: {}, suggestions: ['海鲜', '芝士'] } } });
+    return Response.json({ data: { items: [], total: 0, capabilities: {} } });
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<DiscoveryPreview connectedCandidates />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const select = await screen.findByRole('combobox', { name: '更多饮食偏好' });
+  expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(['更多饮食偏好', '芝士', '海鲜']);
+  await screen.findByRole('heading', { name: '推荐菜品' });
+  fireEvent.click(screen.getByRole('button', { name: '换一批' }));
+  await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith(expect.anything(), 3, expect.anything()));
+  fireEvent.change(select, { target: { value: '海鲜' } });
+  await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith({ budget: 0, eta: 0, taste: '海鲜' }, 0, expect.anything()));
+  expect(select).toHaveValue('海鲜');
+  fireEvent.click(screen.getByRole('button', { name: '收起' }));
+  consent = false;
+  fireEvent.click(screen.getByRole('button', { name: '个性化' }));
+  fireEvent.click(screen.getByRole('button', { name: '首页' }));
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith({ budget: 0, eta: 0, taste: '不限' }, 0, expect.anything()));
+  expect(screen.queryByRole('combobox', { name: '更多饮食偏好' })).toBeNull();
+});

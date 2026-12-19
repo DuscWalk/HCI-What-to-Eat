@@ -45,7 +45,7 @@ export function usePanelGestures({ drawer, helpOpen, closeHelp, cartOpen, openCa
       if (event.isPrimary === false || event.button !== 0) return;
       suppressClick.current = false;
       start.current = null;
-      if (!(event.target instanceof Element) || event.target.closest('input, textarea')) return;
+      if (!(event.target instanceof Element) || event.target.closest('input, textarea, select')) return;
       const point = { id: event.pointerId, x: event.clientX, y: event.clientY };
       const button = event.target.closest<HTMLButtonElement>('button[aria-controls="candidate-panel"]');
       if (button) {

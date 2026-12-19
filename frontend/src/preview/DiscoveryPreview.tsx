@@ -7,6 +7,7 @@ import { MainNavigation, type TabId } from '../components/MainNavigation';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { LimitFilter } from './LimitFilter';
+import { personalChoices, TasteFilter } from './TasteFilter';
 import { useRemoteData } from './useRemoteData';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
@@ -34,6 +35,15 @@ type GroupRef = { id: string; name: string };
 const LOCAL_GROUP: GroupRef = { id: 'local-1', name: '分组1' };
 const GROUP_KEY = 'wte.candidateGroup';
 const pickKey = (groupId: string, dishId: string) => `${groupId}|${dishId}`;
+// A revoked/deleted personal choice must not be sent on the next home visit.
+function refreshChoices(current: { conditions: PreviewConditions; extra: string[]; pageSize: number; batchIndex: number },
+  extra: string[], pageSize: number) {
+  const { conditions } = current;
+  const reset = current.extra.includes(conditions.taste) && !extra.includes(conditions.taste);
+  return { extra, pageSize, conditions: reset ? { ...conditions, taste: '不限' } : conditions,
+    batchIndex: reset || pageSize !== current.pageSize ? 0 : current.batchIndex };
+}
+
 const categories = ['全部美食', '奶茶咖啡', '家常炒菜', '米饭快餐', '粉面饺子', '轻食沙拉', '汉堡披萨', '甜品饮品', '麻辣烫冒菜', '烧烤炸串', '日韩料理'];
 
 function FoodImage({ src, name, className = '', priority = false }: { src: string; name: string; className?: string; priority?: boolean }) {
@@ -261,6 +271,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const helpOrigin = useRef<HelpOrigin | null>(null);
   const [recommendation, setRecommendation] = useState({
     conditions: { budget: 0, eta: 0, taste: '不限' } satisfies PreviewConditions,
+    extra: [] as string[],
     batchIndex: 0,
     pageSize: DEFAULT_RECOMMENDATION_COUNT,
   });
@@ -355,15 +366,18 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     let cancelled = false;
     let timer: number | undefined;
     void prepareSession().then(fetchMySettings)
-      .then(({ settings }) => {
+      .then(profile => {
         if (cancelled) return;
+        const { settings } = profile;
         const pageSize = settings.recommendationCount ?? DEFAULT_RECOMMENDATION_COUNT;
-        setRecommendation((current) => current.pageSize === pageSize ? current : { ...current, pageSize, batchIndex: 0 });
+        setRecommendation(current => refreshChoices(current, personalChoices(profile), pageSize));
         if (settings.autoPopupAfterSeconds === null || autoPopupUsed.current) return;
         const remaining = settings.autoPopupAfterSeconds * 1000 - (performance.now() - enteredAt);
         timer = window.setTimeout(() => setAutoPopupDue(true), Math.max(0, remaining));
       })
-      .catch(() => { /* Keep the current recommendation count if settings are unavailable. */ })
+      .catch(() => {
+        if (!cancelled) setRecommendation(current => refreshChoices(current, [], current.pageSize));
+      })
       .finally(() => { if (!cancelled) setLoadingHomeSettings(false); });
     return () => {
       cancelled = true;
@@ -673,14 +687,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         <section className="recommend-conditions" aria-label="本次条件">
           <LimitFilter kind="budget" value={budget} onChange={budget => updateConditions({ budget })} onError={message => notify('error', message)} />
           <LimitFilter kind="eta" value={eta} onChange={eta => updateConditions({ eta })} onError={message => notify('error', message)} />
-          <fieldset>
-            <legend>口味</legend>
-            <div className="condition-options">
-              {['不限', '家常', '清淡', '香辣', '酸辣', '甜口'].map(value => (
-                <button key={value} aria-pressed={taste === value} onClick={() => updateConditions({ taste: value })}>{value}</button>
-              ))}
-            </div>
-          </fieldset>
+          <TasteFilter value={taste} extra={settingsPending ? [] : recommendation.extra} onChange={taste => updateConditions({ taste })} />
           <button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button>
         </section>
         <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
@@ -688,12 +695,12 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
           <div className="recommend-scroll">
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>请尝试调整筛选条件</p></div>}
-            {result.map(({ shop, dish }) => (
+            {result.map(({ shop, dish, novelty }) => (
               <article className="recommend-item" key={dish.id}>
                 <FoodImage src={dish.image} name={dish.name} />
                 <div className="recommend-item-copy">
                   <h4>{dish.name}</h4>
-                  <p>{shop.name}</p>
+                  <p>{novelty && <span className="novelty-tag">{novelty === 'FAMILIAR_SHOP_NEW_DISH' ? '熟店尝新' : '高分店尝新'}</span>}{shop.name}</p>
                   {groupNote(dish)}
                   <small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small>
                   <Price value={dish.price} />
