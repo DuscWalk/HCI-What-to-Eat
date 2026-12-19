@@ -121,7 +121,14 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
 .header-selection, .menu-cart, .recommend-bag, .candidate-panel > header, .candidate-panel > footer, .candidate-empty {
   touch-action: pinch-zoom; user-select: none; -webkit-touch-callout: none;
 }
-.candidate-panel { position: fixed; z-index: 70; right: max(20px, calc((100vw - var(--content-max))/2)); bottom: calc(180px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: 344px; max-width: calc(100vw - 32px); max-height: min(560px, calc(100dvh - 220px)); border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-float); }
+/* 以袋子下方为固定起点：切换分组时只有列表和底部操作区改变高度。 */
+.candidate-panel {
+  --cart-top: calc(80px + env(safe-area-inset-top));
+  position: fixed; z-index: 70; top: var(--cart-top); right: max(20px, calc((100vw - var(--content-max))/2));
+  display: flex; flex-direction: column; width: 344px; max-width: calc(100vw - 32px);
+  max-height: min(560px, calc(100dvh - var(--cart-top) - var(--nav-clearance)));
+  border: 1px solid var(--line-strong); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-float);
+}
 .candidate-panel[aria-hidden="true"] { pointer-events: none; }
 .candidate-panel[aria-hidden="true"] > * { opacity: 0; transition: opacity .12s ease-in; }
 /* 外框从袋子展开时稍后显出内容，避免第一帧把文字挤到图标里。 */
@@ -159,6 +166,14 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
 .candidate-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; color: var(--ink-muted); font-size: 12px; }
 .clear-candidates { min-height: 40px; padding: 6px 10px; border-radius: var(--radius-sm); color: var(--danger-strong); background: var(--danger-soft); }
 .candidate-panel footer .discovery-primary { width: 100%; }
+@media (max-width: 720px) {
+  .candidate-panel { --cart-top: calc(60px + env(safe-area-inset-top)); }
+}
+@media (max-height: 480px) {
+  .candidate-panel { --cart-top: calc(8px + env(safe-area-inset-top)); max-height: calc(100dvh - var(--cart-top) - 8px - env(safe-area-inset-bottom)); }
+  .candidate-panel > header, .candidate-panel > footer { padding-block: 4px; }
+  .candidate-summary { margin-bottom: 4px; }
+}
 /* 商家页整页滚动（手机浏览器可收起地址栏）：打开时首页或记录页隐藏，返回后恢复原来的浏览位置；
    顶栏、左侧分类和分组标题吸顶，菜品随整页滚动。容器只是承接焦点，不画焦点框。 */
 .shop-detail-page { --detail-bar: 44px; flex: 1; background: var(--canvas); outline: none; }

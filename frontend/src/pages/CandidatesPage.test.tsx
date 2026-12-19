@@ -252,7 +252,7 @@ it('switches and creates groups, keeps quantities per group and only offers a ra
   expect(screen.queryByRole('list', { name: '可选店铺' })).not.toBeInTheDocument();
 });
 
-it('keeps a dish whose removal failed, and renames and deletes the group from 管理', async () => {
+it('keeps a dish whose removal failed, and renames and deletes the group from its tab', async () => {
   let removals = 0;
   const { calls } = server({ items: [{ groupId: 'g1', dish: rice }],
     fail: (method, url) => method === 'DELETE' && url.includes('/candidates/') && removals++ === 0 ? Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 }) : undefined });
@@ -264,7 +264,7 @@ it('keeps a dish whose removal failed, and renames and deletes the group from �
   expect(await screen.findByText('本组暂无菜品')).toBeVisible();
   expect(calls.filter(call => call.method === 'DELETE').map(call => call.url)).toEqual(['/api/v1/candidates/dish-1?groupId=g1', '/api/v1/candidates/dish-1?groupId=g1']);
 
-  fireEvent.click(screen.getByRole('button', { name: '管理' }));
+  fireEvent.doubleClick(tab('分组1，0道菜'));
   fireEvent.change(screen.getByRole('textbox', { name: '分组名称' }), { target: { value: ' 宵夜 ' } });
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByRole('button', { name: '宵夜，0道菜' })).toBeVisible();
@@ -284,7 +284,7 @@ it('only confirms a group rename after a successful save and keeps a failed name
   } });
   render(<CandidatesPage onHome={() => {}} />);
   await screen.findByText('本组暂无菜品');
-  fireEvent.click(screen.getByRole('button', { name: '管理' }));
+  fireEvent.doubleClick(tab('分组1，0道菜'));
   const input = screen.getByRole('textbox', { name: '分组名称' });
   fireEvent.change(input, { target: { value: '早餐' } });
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -311,13 +311,75 @@ function layoutTabs() {
   });
 }
 
+it('opens rename on two taps of the same tab, even when the newly visible close button moves under the finger', async () => {
+  const { calls } = server({ groups: mealGroups() });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  const lunch = await screen.findByRole('button', { name: '午餐，0道菜' });
+  const tap = { detail: 1, clientX: 150, clientY: 28 };
+  fireEvent.click(tab('早饭，0道菜'), tap);
+  fireEvent.click(lunch, tap);
+  expect(lunch).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(tab('删除分组「午餐」'), { ...tap, clientX: 152 });
+  const input = screen.getByRole('textbox', { name: '分组名称' });
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('午餐');
+  expect(tab('保存')).toBeDisabled();
+  fireEvent.change(input, { target: { value: '  ' } });
+  expect(tab('保存')).toBeDisabled();
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(lunch, tap);
+  fireEvent.click(lunch, tap);
+  fireEvent.change(screen.getByLabelText('分组名称'), { target: { value: '  午饭  ' } });
+  fireEvent.click(tab('保存'));
+  expect(await screen.findByText('保存成功')).toBeVisible();
+  expect(tab('午饭，0道菜')).toHaveAttribute('aria-pressed', 'true');
+  expect(calls.filter(call => call.method !== 'GET')).toEqual([{ method: 'PATCH', url: '/api/v1/candidate-groups/g2', body: { name: '午饭' } }]);
+});
+
+it('supports F2 on a non-selected tab and cancels a rename without saving', async () => {
+  const { calls } = server({ groups: mealGroups() });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  const dinner = await screen.findByRole('button', { name: '晚餐，0道菜' });
+  fireEvent.keyDown(dinner, { key: 'F2' });
+  expect(dinner).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('分组名称')).toHaveValue('晚餐');
+  fireEvent.change(screen.getByLabelText('分组名称'), { target: { value: '夜宵' } });
+  fireEvent.click(tab('取消'));
+  expect(dinner).toHaveTextContent('晚餐');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(calls.every(call => call.method === 'GET')).toBe(true);
+});
+
+it('keeps clear outside the scrolling strip, confirms the active group and preserves its tab and other groups', async () => {
+  const { calls } = server({ groups: mealGroups(), items: [{ groupId: 'g1', dish: rice }, { groupId: 'g2', dish: soup }] });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  const clear = await screen.findByRole('button', { name: '清空本组' });
+  const strip = screen.getByRole('group', { name: '候选分组' });
+  expect(strip.nextElementSibling).toBe(clear);
+  fireEvent.click(tab('晚餐，0道菜'));
+  expect(clear).toBeDisabled();
+  fireEvent.click(tab('午餐，1道菜'));
+  expect(clear).toBeEnabled();
+  fireEvent.click(clear);
+  expect(screen.getByRole('dialog', { name: '清空「午餐」？' })).toBeVisible();
+  fireEvent.click(tab('取消'));
+  expect(calls.some(call => call.method === 'DELETE')).toBe(false);
+  fireEvent.click(clear);
+  fireEvent.click(tab('确认清空'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(clear).toBeDisabled();
+  expect(tab('午餐，0道菜')).toHaveAttribute('aria-pressed', 'true');
+  expect(tab('早饭，1道菜')).toBeVisible();
+  expect(calls.filter(call => call.method === 'DELETE').map(call => call.url)).toEqual(['/api/v1/candidates?groupId=g2']);
+});
+
 it('holds any tab, previews sibling movement and saves once on release without switching the group or editing its name', async () => {
   const { calls } = server({ groups: mealGroups(), items: [{ groupId: 'g2', dish: rice }] });
   render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
   await screen.findByRole('button', { name: '午餐，1道菜' });
-  fireEvent.click(tab('管理'));
-  expect(screen.queryByText(/前移|后移/)).toBeNull();
-  fireEvent.change(screen.getByLabelText('分组名称'), { target: { value: '午饭' } });
+  expect(screen.queryByText(/管理|完成|前移|后移/)).toBeNull();
   layoutTabs();
   const breakfast = tab('早饭，0道菜');
   vi.useFakeTimers();
@@ -332,15 +394,15 @@ it('holds any tab, previews sibling movement and saves once on release without s
     fireEvent.pointerUp(breakfast, finger(245));
     fireEvent.click(breakfast, { detail: 1 });
   } finally { vi.useRealTimers(); }
-  await waitFor(() => expect(tab('完成')).toBeEnabled());
+  await waitFor(() => expect(tab('新建分组')).toBeEnabled());
   expect(order()).toEqual(['午餐', '晚餐', '早饭']);
   expect(calls.filter(call => call.method === 'PUT')).toMatchObject([{ body: { groupIds: ['g2', 'g3', 'g1'] } }]);
   expect(tab('午餐，1道菜')).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByLabelText('分组名称')).toHaveValue('午饭');
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(calls.some(call => call.method === 'PATCH')).toBe(false);
 });
 
-it('ignores a hold outside management, a quick swipe, pointer cancellation and a drop back on the same tab', async () => {
+it('does not switch or edit on quick swipes, cancelled drags or a long press without movement', async () => {
   const { calls } = server({ groups: mealGroups() });
   render(<CandidatesPage onHome={vi.fn()} />);
   const dinner = await screen.findByRole('button', { name: '晚餐，0道菜' });
@@ -348,18 +410,19 @@ it('ignores a hold outside management, a quick swipe, pointer cancellation and a
   vi.useFakeTimers();
   try {
     const hold = () => act(() => vi.advanceTimersByTime(310));
-    fireEvent.pointerDown(dinner, finger(240)); hold();
-    expect(document.querySelector('.group-tab--floating')).toBeNull();
-    fireEvent.pointerUp(dinner, finger(240));
-    fireEvent.click(tab('管理'));
     fireEvent.pointerDown(dinner, finger(240)); fireEvent.pointerMove(dinner, finger(30)); hold();
     expect(document.querySelector('.group-tab--floating')).toBeNull();
     fireEvent.pointerUp(dinner, finger(30));
+    fireEvent.click(dinner, { detail: 1 });
     fireEvent.pointerDown(dinner, finger(240)); hold(); fireEvent.pointerMove(dinner, finger(30));
     expect(tab('早饭，0道菜').parentElement).toHaveStyle({ transform: 'translateX(92px)' });
     fireEvent.pointerCancel(dinner, finger(30));
     expect(document.querySelector('.group-tab--floating')).toBeNull();
     fireEvent.pointerDown(dinner, finger(240)); hold(); fireEvent.pointerUp(dinner, finger(240));
+    fireEvent.click(dinner, { detail: 1 });
+    fireEvent.doubleClick(dinner);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(tab('早饭，0道菜')).toHaveAttribute('aria-pressed', 'true');
   } finally { vi.useRealTimers(); }
   expect(order()).toEqual(['早饭', '午餐', '晚餐']);
   expect(calls.some(call => call.method === 'PUT')).toBe(false);
@@ -369,7 +432,6 @@ it('restores the previous order and selected tab on a rejected keyboard reorder'
   server({ groups: mealGroups(), fail: method => method === 'PUT' ? Response.json({ error: { code: 'CANDIDATE_STATE_CONFLICT', message: 'conflict' } }, { status: 409 }) : undefined });
   render(<CandidatesPage onHome={vi.fn()} />);
   await screen.findByRole('button', { name: '早饭，0道菜' });
-  fireEvent.click(tab('管理'));
   fireEvent.keyDown(tab('午餐，0道菜'), { altKey: true, key: 'ArrowLeft' });
   expect(order()).toEqual(['午餐', '早饭', '晚餐']);
   expect(await screen.findByRole('alert')).toBeVisible();
@@ -377,12 +439,11 @@ it('restores the previous order and selected tab on a rejected keyboard reorder'
   expect(tab('早饭，0道菜')).toHaveAttribute('aria-pressed', 'true');
 });
 
-it('stays in management through consecutive group deletions until the user taps 完成', async () => {
+it('shows a single close button only on the current tab, including after consecutive deletions', async () => {
   const { calls } = server({ groups: mealGroups() });
   render(<CandidatesPage onHome={vi.fn()} groupId="g2" />);
   await screen.findByRole('button', { name: '午餐，0道菜' });
-  expect(screen.queryByRole('button', { name: /删除分组/ })).toBeNull();
-  fireEvent.click(tab('管理'));
+  expect(screen.queryByRole('button', { name: '管理' })).toBeNull();
   expect(screen.queryByText('删除本组')).toBeNull();
   fireEvent.click(tab('删除分组「午餐」'));
   fireEvent.click(tab('取消'));
@@ -396,14 +457,11 @@ it('stays in management through consecutive group deletions until the user taps 
     const dialog = screen.getByRole('dialog', { name: `删除「${name}」？` });
     fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    expect(tab('完成')).toBeEnabled();
     expect(tab(`删除分组「${next}」`)).toBeEnabled();
-    expect(screen.getByLabelText('分组名称')).toHaveValue(next);
+    expect(tab(`${next}，0道菜`)).toHaveAttribute('aria-pressed', 'true');
   }
   expect(calls.filter(call => call.method === 'DELETE')).toHaveLength(2);
-  fireEvent.click(tab('完成'));
-  expect(tab('管理')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /删除分组/ })).toBeNull();
+  expect(screen.getAllByRole('button', { name: /删除分组/ })).toHaveLength(1);
   expect(screen.queryByLabelText('分组名称')).toBeNull();
 });
 
