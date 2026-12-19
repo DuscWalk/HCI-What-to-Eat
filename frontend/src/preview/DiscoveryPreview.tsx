@@ -275,7 +275,9 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [previewTags, setPreviewTags] = useState<string[] | null>(null);
-  const [loadingHomeSettings, setLoadingHomeSettings] = useState(connectedCandidates && !guest);
+  const [homeSettingsStatus, setHomeSettingsStatus] = useState<'loading' | 'ready' | 'error'>(
+    connectedCandidates && !guest ? 'loading' : 'ready');
+  const [settingsRetry, setSettingsRetry] = useState(0);
   const [autoPopupDue, setAutoPopupDue] = useState(false);
   const autoPopupUsed = useRef(false);
   const [hint, setHint] = useState(false);
@@ -371,6 +373,13 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     return () => window.removeEventListener('keydown', onKey);
   }, [cartOpen, detail, helpOpen, hint]);
   useEffect(() => {
+    // A settings retry in an open drawer isn't a new visit: don't re-arm the reminder.
+    if (activeTab !== 'home') {
+      autoPopupUsed.current = false;
+      setAutoPopupDue(false);
+    }
+  }, [activeTab]);
+  useEffect(() => {
     // Start each home visit with the latest saved reminder setting.
     if (!connectedCandidates || guest || activeTab !== 'home') return;
     const enteredAt = performance.now();
@@ -379,6 +388,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     void prepareSession().then(fetchMySettings)
       .then(profile => {
         if (cancelled) return;
+        setHomeSettingsStatus('ready');
         const { settings } = profile;
         const pageSize = settings.recommendationCount ?? DEFAULT_RECOMMENDATION_COUNT;
         setRecommendation(current => refreshChoices(current, personalChoices(profile), pageSize));
@@ -387,17 +397,16 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         timer = window.setTimeout(() => setAutoPopupDue(true), Math.max(0, remaining));
       })
       .catch(() => {
-        if (!cancelled) setRecommendation(current => refreshChoices(current, [], current.pageSize));
-      })
-      .finally(() => { if (!cancelled) setLoadingHomeSettings(false); });
+        if (cancelled) return;
+        setRecommendation(current => refreshChoices(current, [], current.pageSize));
+        setHomeSettingsStatus('error');
+      });
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      autoPopupUsed.current = false;
-      setAutoPopupDue(false);
-      setLoadingHomeSettings(true);
+      setHomeSettingsStatus('loading');
     };
-  }, [connectedCandidates, guest, activeTab]);
+  }, [connectedCandidates, guest, activeTab, settingsRetry]);
   useEffect(() => {
     if (activeTab !== 'home' || detail || cartOpen || replacement || groupAction || sortOpen || helpOpen) {
       setHint(false);
@@ -550,7 +559,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     });
   }
   const { conditions: applied, pageSize } = recommendation;
-  const settingsPending = connectedCandidates && !guest && loadingHomeSettings;
+  const settingsPending = connectedCandidates && !guest && homeSettingsStatus === 'loading';
   const visibleTags = useMemo(() => settingsPending
     ? applied.tasteTags.filter(tag => !recommendation.extra.includes(tag))
     : applied.tasteTags, [settingsPending, applied.tasteTags, recommendation.extra]);
@@ -711,13 +720,14 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
           <LimitFilter kind="eta" value={eta} onChange={eta => updateConditions({ eta })} onError={message => notify('error', message)} />
           <TasteFilter key={String(helpOpen)}
             value={visibleTags} onPreview={setPreviewTags}
-            extra={settingsPending ? [] : recommendation.extra}
+            extra={settingsPending ? [] : recommendation.extra} loading={settingsPending}
+            onRetry={homeSettingsStatus === 'error' ? () => setSettingsRetry(attempt => attempt + 1) : undefined}
             onChange={tasteTags => updateConditions({ tasteTags })} onError={message => notify('error', message)} />
           <button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button>
         </section>
         <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
           <div className="results-heading">
-            <h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐加载失败' : result.length ? '推荐菜品' : '暂无符合条件的菜品'}</h3>
+            <h3>{settingsPending || recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐加载失败' : result.length ? '推荐菜品' : '暂无符合条件的菜品'}</h3>
             {totalRecommendations > 0 && (
               <span>
                 {showTotal && `共 ${totalRecommendations} 道`}

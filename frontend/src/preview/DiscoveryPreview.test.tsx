@@ -968,3 +968,34 @@ it('keeps reasons compact on home and in the drawer, including long custom taste
   expect(await screen.findByText('常点')).toBeVisible();
   expect(screen.getByText('偏好推荐')).toHaveAttribute('title', '根据香香脆脆的煎饺偏好推荐');
 });
+
+it('distinguishes a failed settings request from empty preferences and retries without losing input', async () => {
+  let finishRetry!: (response: Response) => void;
+  const retry = new Promise<Response>(resolve => { finishRetry = resolve; });
+  let attempts = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request) => {
+    const groups = groupsReply(url); if (groups) return groups;
+    const path = String(url);
+    if (path.endsWith('/session')) return Response.json({ data: { expiresAt: '2099-01-01T00:00:00.000Z' } });
+    if (path.endsWith('/me/settings')) return ++attempts === 1
+      ? Response.json({ error: { code: 'INTERNAL_ERROR' } }, { status: 500 }) : retry;
+    return Response.json({ data: { items: [], total: 0, capabilities: {} } });
+  }));
+  render(<DiscoveryPreview connectedCandidates />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开帮我选' }));
+  const tastes = within(screen.getByRole('group', { name: '偏好' }));
+  fireEvent.click(tastes.getByRole('button', { name: '自定义' }));
+  await tastes.findByText('偏好加载失败');
+  const input = tastes.getByRole('textbox');
+  fireEvent.change(input, { target: { value: '牛肉' } });
+  fireEvent.click(tastes.getByRole('button', { name: '重试' }));
+  await tastes.findByText('正在加载偏好…');
+  finishRetry(Response.json({ data: { ...defaultSettings,
+    preferences: { tasteWeights: { 芝士: 75, 海鲜: 50, 麻辣: 65, 清淡: 70 } },
+    consents: { taste: true, history: false, healthGoal: false } } }));
+  const options = within(await tastes.findByRole('group', { name: '已有偏好' }));
+  expect(options.getAllByRole('button').map(button => button.textContent)).toEqual(['芝士', '海鲜', '麻辣']);
+  expect(tastes.queryByRole('status')).toBeNull();
+  expect(tastes.getByRole('textbox')).toHaveValue('牛肉');
+  expect(attempts).toBe(2);
+});

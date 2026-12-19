@@ -1,7 +1,14 @@
 import { PrismaClient } from '@prisma/client';
 
-export function createPrismaClient(databaseUrl?: string): PrismaClient {
-  return databaseUrl === undefined ? new PrismaClient() : new PrismaClient({ datasourceUrl: databaseUrl });
+export function createPrismaClient(databaseUrl = process.env.DATABASE_URL): PrismaClient {
+  if (databaseUrl === undefined) return new PrismaClient();
+  // Prisma's SQLite transactions use BEGIN IMMEDIATE, even for read snapshots.
+  // Queue concurrent home requests in the pool instead of blocking one another
+  // on the file lock. Preserve explicit pool settings and other URL options.
+  if (databaseUrl.startsWith('file:') && !/[?&]connection_limit=/.test(databaseUrl)) {
+    databaseUrl += `${databaseUrl.includes('?') ? '&' : '?'}connection_limit=1`;
+  }
+  return new PrismaClient({ datasourceUrl: databaseUrl });
 }
 
 export async function initializeDatabase(prisma: PrismaClient): Promise<void> {
