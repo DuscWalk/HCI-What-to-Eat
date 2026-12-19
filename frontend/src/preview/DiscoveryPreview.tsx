@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { Account, AccountMode } from '../api/account';
 import { distanceLabel, money } from './format';
 import { fetchDiscovery, fetchDishRecommendations, type DisplayDish as PreviewDish, type DisplayShop as PreviewShop, type LiveConditions as PreviewConditions, type RecommendationReason } from '../api/discovery';
-import { MainNavigation, type TabId } from '../components/MainNavigation';
+import { MainNavigation, rememberMainTab, type TabId } from '../components/MainNavigation';
 import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { LimitFilter } from './LimitFilter';
@@ -204,6 +204,10 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const prepareSession = () => access ? Promise.resolve() : ensureSession();
   const groupKey = access?.account ? `${GROUP_KEY}.${access.account.id}` : GROUP_KEY;
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  const accountId = access && (access.account?.id ?? null);
+  useLayoutEffect(() => {
+    if (accountId !== undefined) rememberMainTab(accountId, activeTab);
+  }, [accountId, activeTab]);
   const [homeRevision, setHomeRevision] = useState(0);
   // Revalidate on tab return without randomly reshuffling the user's scroll position.
   const [homeSeed, setHomeSeed] = useState(Math.random);
@@ -585,12 +589,14 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     else notify('error', homeData.status === 'loading' ? '正在加载菜单，请稍后再试' : homeData.error || '暂未找到该店铺');
   }
   useEffect(() => {
-    const shopId = new URLSearchParams(window.location.search).get('shopId');
+    const url = new URL(window.location.href);
+    const shopId = url.searchParams.get('shopId');
     if (!shopId || homeData.status !== 'ready') return;
     const shop = homeData.data?.find(shop => shop.id === shopId);
     if (shop) openDetail(shop);
     else notify('error', '暂未找到该店铺');
-    window.history.replaceState(null, '', window.location.pathname);
+    url.searchParams.delete('shopId');
+    try { window.history.replaceState(window.history.state, '', url); } catch { /* The shop can still open. */ }
   }, [homeData.status, homeData.data]);
   const recommendationData = useRemoteData(JSON.stringify([conditions, batchIndex, pageSize, settingsPending]), helpOpen && !settingsPending, (signal) =>
     fetchDishRecommendations(conditions, batchIndex * pageSize, {

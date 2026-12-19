@@ -96,6 +96,12 @@ try {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
   }
   const nav = (label: string) => click(`Array.from(document.querySelectorAll('nav[aria-label="主导航"] button')).find(b => b.textContent.trim() === ${JSON.stringify(label)})`);
+  async function reloadOnTab(label: string) {
+    const previous = await evaluate('performance.timeOrigin');
+    await cdp('Page.reload');
+    await waitFor(`performance.timeOrigin !== ${previous} && document.querySelector('nav [aria-current="page"]') !== null`);
+    assert.equal(await evaluate(`document.querySelector('nav [aria-current="page"]').textContent.trim()`), label);
+  }
   const button = (scope: string, label: string) => `Array.from(document.querySelectorAll(${JSON.stringify(scope + ' button')})).find(b => b.textContent.trim() === ${JSON.stringify(label)})`;
   const screenshot = async (name: string) => writeFile(join(output, name), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })).data, 'base64'));
   async function submitAccount(action: '登录' | '注册', username: string) {
@@ -212,8 +218,8 @@ try {
   await waitFor("document.body.innerText.includes('赶时间') && document.body.innerText.includes('不参与推荐')");
   const edited = await db.record.findUniqueOrThrow({ where: { id: record.id } });
   assert.equal(edited.reason, '赶时间'); assert.equal(edited.useForRecommendation, false);
-  await cdp('Page.reload'); await waitFor("document.querySelector('.merchant-card') !== null");
-  await nav('记录'); await waitFor("document.querySelector('.shop-summary') !== null");
+  await reloadOnTab('记录');
+  await waitFor("document.querySelector('.shop-summary') !== null");
   await click("document.querySelector('.shop-summary')"); await waitFor("document.querySelectorAll('.memory').length === 2");
   assert.equal(await evaluate("document.body.innerText.includes('赶时间') && document.body.innerText.includes('不参与推荐')"), true); passed(current);
 
@@ -267,6 +273,7 @@ try {
     let secondaryTitle: string | undefined;
     for (const [tab, selector, name] of [['首页', '.discovery-home', 'home'], ['候选', '.b-page', 'candidates'], ['记录', '.records-view', 'records'], ['个性化', '.page-content', 'settings']] as const) {
       await nav(tab);
+      if (size === 'mobile' && (tab === '候选' || tab === '个性化')) await reloadOnTab(tab);
       await waitFor(`document.querySelector(${JSON.stringify(selector)}) !== null`);
       if (tab === '首页') await waitFor("document.querySelector('.merchant-card') !== null");
       if (tab === '候选') await waitFor("document.querySelector('.b-shop-card') !== null");
