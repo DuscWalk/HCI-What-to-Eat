@@ -481,8 +481,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .taste-key[data-strength="unmatched"] .taste-key-text { text-decoration: underline dotted; text-underline-offset: 3px; }
 .taste-key[aria-pressed="true"] .taste-key-drift::before { opacity: .55; }
 .taste-key[data-active="true"] .taste-key-drift::before {
-  opacity: calc(.24 + var(--intensity) * .62);
-  box-shadow: 0 0 calc(7px + var(--intensity) * 36px) calc(var(--intensity) * 35px - 5px) #ffda4b;
+  opacity: calc(.22 + var(--intensity) * .36);
+  box-shadow: 0 0 calc(8px + var(--intensity) * 22px) calc(var(--intensity) * 20px - 4px) #ffda4b;
 }
 @keyframes taste-sway { from { translate: -5px 0; } to { translate: 5px 0; } }
 @keyframes taste-bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
