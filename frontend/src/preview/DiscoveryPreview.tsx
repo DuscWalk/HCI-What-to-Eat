@@ -265,6 +265,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   }
   const [cartOpen, setCartOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [previewTags, setPreviewTags] = useState<string[] | null>(null);
   const [loadingHomeSettings, setLoadingHomeSettings] = useState(connectedCandidates && !guest);
   const [autoPopupDue, setAutoPopupDue] = useState(false);
   const autoPopupUsed = useRef(false);
@@ -539,7 +540,14 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
       return { ...previous, conditions, batchIndex: 0 };
     });
   }
-  const { conditions, batchIndex, pageSize } = recommendation;
+  const { conditions: applied, pageSize } = recommendation;
+  const settingsPending = connectedCandidates && !guest && loadingHomeSettings;
+  const visibleTags = useMemo(() => settingsPending
+    ? applied.tasteTags.filter(tag => !recommendation.extra.includes(tag))
+    : applied.tasteTags, [settingsPending, applied.tasteTags, recommendation.extra]);
+  // Preview on page one without losing the confirmed filters or page on Cancel.
+  const conditions = previewTags ? { ...applied, tasteTags: previewTags } : applied;
+  const batchIndex = previewTags ? 0 : recommendation.batchIndex;
   const { budget, eta, tasteTags } = conditions;
   const customTastes = tasteTags.filter(isCustomTaste);
   const browse = activeTab === 'records' ? { query: '', category: '全部美食', sort } : { query: query.trim(), category, sort };
@@ -564,7 +572,6 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     else notify('error', '暂未找到该店铺');
     window.history.replaceState(null, '', window.location.pathname);
   }, [homeData.status, homeData.data]);
-  const settingsPending = connectedCandidates && !guest && loadingHomeSettings;
   const recommendationData = useRemoteData(JSON.stringify([conditions, batchIndex, pageSize, settingsPending]), helpOpen && !settingsPending, (signal) =>
     fetchDishRecommendations(conditions, batchIndex * pageSize, {
       signal, hasAccount: Boolean(access?.account), pageSize,
@@ -573,6 +580,8 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const totalRecommendations = recommendationData.status === 'ready' ? recommendationData.data?.total ?? 0 : 0;
   const batchCount = Math.ceil(totalRecommendations / pageSize);
   const hasMore = batchIndex + 1 < batchCount;
+  const showTotal = tasteTags.length > 1;
+  const showBatch = !showTotal || batchCount > 1;
   function nextBatch() {
     if (hasMore) setRecommendation((previous) => ({ ...previous, batchIndex: previous.batchIndex + 1 }));
   }
@@ -691,13 +700,22 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
           <LimitFilter kind="budget" value={budget} onChange={budget => updateConditions({ budget })} onError={message => notify('error', message)} />
           <LimitFilter kind="eta" value={eta} onChange={eta => updateConditions({ eta })} onError={message => notify('error', message)} />
           <TasteFilter key={String(helpOpen)}
-            value={settingsPending ? tasteTags.filter(tag => !recommendation.extra.includes(tag)) : tasteTags}
+            value={visibleTags} onPreview={setPreviewTags}
             extra={settingsPending ? [] : recommendation.extra}
             onChange={tasteTags => updateConditions({ tasteTags })} onError={message => notify('error', message)} />
           <button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button>
         </section>
         <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
-          <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐加载失败' : result.length ? '推荐菜品' : '暂无符合条件的菜品'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
+          <div className="results-heading">
+            <h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐加载失败' : result.length ? '推荐菜品' : '暂无符合条件的菜品'}</h3>
+            {totalRecommendations > 0 && (
+              <span>
+                {showTotal && `共 ${totalRecommendations} 道`}
+                {showTotal && showBatch && ' · '}
+                {showBatch && <span>第 {batchIndex + 1} / {batchCount} 批</span>}
+              </span>
+            )}
+          </div>
           {!settingsPending && customTastes.length > 0 && (
             <div className="taste-applied-list" role="group" aria-label="已选自定义偏好">
               {customTastes.map(tag => (

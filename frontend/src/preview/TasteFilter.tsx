@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { tastePresets, type SettingsDTO } from '../api/profile';
 
 const MAX_TASTES = 20;
+const PREVIEW_DELAY = 260;
 
 export function isCustomTaste(value: string) {
   return value !== '不限' && !tastePresets.includes(value);
@@ -14,29 +15,68 @@ export function personalChoices({ preferences, consents, derived }: SettingsDTO)
   return [...new Set([...saved, ...learned])].filter(isCustomTaste);
 }
 
-type Draft = { toggled: string[]; text: string };
+type Draft = { toggled: string[]; text: string; composing?: boolean };
 
 function toggleTag(tags: string[], tag: string) {
   return tags.includes(tag) ? tags.filter(item => item !== tag) : [...tags, tag];
 }
 
-export function TasteFilter({ value, extra, onChange, onError }: {
-  value: string[]; extra: readonly string[]; onChange: (value: string[]) => void; onError: (message: string) => void;
+function parseSelection(checked: string[], text: string) {
+  const typed = text.split(/[、,，]/).map(tag => tag.trim()).filter(Boolean);
+  if (typed.some(tag => tag.length > 32)) return '每项偏好最多 32 个字';
+  if (typed.length === 1 && typed[0] === '不限') return [];
+  const next = [...new Set([...checked, ...typed.filter(tag => tag !== '不限')])];
+  return next.length > MAX_TASTES ? `最多可选择 ${MAX_TASTES} 项偏好` : next;
+}
+
+export function TasteFilter({ value, extra, onChange, onPreview, onError }: {
+  value: string[]; extra: readonly string[]; onChange: (value: string[]) => void;
+  onPreview: (value: string[] | null) => void; onError: (message: string) => void;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
-  const editing = draft !== null;
-  // Settings can arrive while the editor is open. Apply only the changes the
-  // user made to the latest authorized choices, without replacing their input.
-  const checked = draft ? draft.toggled.reduce(toggleTag, value) : value;
+  // The editor stays based on the last confirmed selection, not on its own
+  // preview. Replacing 牛 with 牛肉 must not leave 牛 in the request.
+  const toggled = draft?.toggled;
+  const checked = useMemo(() => toggled ? toggled.reduce(toggleTag, value) : value, [toggled, value]);
+  const selection = useMemo(() => parseSelection(checked, draft?.text ?? ''), [checked, draft?.text]);
+  const dirty = !!(draft?.text.trim() || draft?.toggled.length);
   const field = useRef<HTMLFieldSetElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   // Keep checked shortcuts in place until confirmation, even for one-off entries.
   const choices = [...new Set([...extra, ...value.filter(isCustomTaste)])];
 
   useEffect(() => {
-    if (!editing) return;
+    if (!draft || !dirty || typeof selection === 'string') {
+      onPreview(null);
+      return;
+    }
+    if (draft.composing) return;
+    // Coalesce consecutive taps; never send unfinished IME syllables.
+    const timer = window.setTimeout(() => onPreview(selection), PREVIEW_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [draft, dirty, selection, onPreview]);
+
+  function finish(restoreFocus = true) {
+    onPreview(null);
+    setDraft(null);
+    if (restoreFocus) requestAnimationFrame(() => {
+      if (document.activeElement === document.body) trigger.current?.focus({ preventScroll: true });
+    });
+  }
+
+  function apply(restoreFocus = true) {
+    if (!draft || draft.composing) return;
+    if (typeof selection === 'string') return onError(selection);
+    if (dirty) onChange(selection);
+    finish(restoreFocus);
+  }
+
+  useEffect(() => {
+    if (!draft) return;
+    // Tapping away to hide a phone keyboard should keep the visible results.
+    // Only explicit cancellation (including Escape) discards the changes.
     function dismiss(event: Event) {
-      if (!field.current?.contains(event.target as Node)) setDraft(null);
+      if (!field.current?.contains(event.target as Node)) apply(false);
     }
     document.addEventListener('pointerdown', dismiss, true);
     document.addEventListener('focusin', dismiss);
@@ -44,43 +84,19 @@ export function TasteFilter({ value, extra, onChange, onError }: {
       document.removeEventListener('pointerdown', dismiss, true);
       document.removeEventListener('focusin', dismiss);
     };
-  }, [editing]);
-
-  function finish() {
-    setDraft(null);
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) trigger.current?.focus({ preventScroll: true });
-    });
-  }
-
-  function withinLimit(tags: string[]) {
-    if (tags.length <= MAX_TASTES) return true;
-    onError(`最多可选择 ${MAX_TASTES} 项偏好`);
-    return false;
-  }
+  }, [draft, selection, onChange, onError]);
 
   function toggle(tag: string) {
     const next = toggleTag(checked, tag);
-    if (!withinLimit(next)) return;
+    if (next.length > MAX_TASTES) return onError(`最多可选择 ${MAX_TASTES} 项偏好`);
     if (draft) setDraft({ ...draft, toggled: toggleTag(draft.toggled, tag) });
     else onChange(next);
   }
 
-  function apply() {
-    if (!draft) return;
-    const typed = draft.text.split(/[、,，]/).map(tag => tag.trim()).filter(Boolean);
-    if (typed.some(tag => tag.length > 32)) return onError('每项偏好最多 32 个字');
-    const next = typed.length === 1 && typed[0] === '不限' ? []
-      : [...new Set([...checked, ...typed.filter(tag => tag !== '不限')])];
-    if (!withinLimit(next)) return;
-    onChange(next);
-    finish();
-  }
-
   return <fieldset ref={field} className="taste-filter" onKeyDown={event => {
-    if (editing && event.key === 'Escape') {
+    if (draft && event.key === 'Escape') {
       event.stopPropagation();
-      if (!event.nativeEvent.isComposing) finish();
+      if (!event.nativeEvent.isComposing && !draft.composing) finish();
     }
   }}>
     <legend>偏好</legend>
@@ -96,14 +112,16 @@ export function TasteFilter({ value, extra, onChange, onError }: {
         <div className="condition-options taste-editor">
           <input autoFocus={!choices.length} aria-label="自定义饮食偏好" placeholder="可用顿号分隔" maxLength={MAX_TASTES * 33 - 1}
             autoComplete="off" enterKeyHint="done" value={draft.text} onChange={event => setDraft({ ...draft, text: event.target.value })}
+            onCompositionStart={() => setDraft({ ...draft, composing: true })}
+            onCompositionEnd={event => setDraft({ ...draft, composing: false, text: event.currentTarget.value })}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && !draft.composing) {
                 event.preventDefault();
                 apply();
               }
             }} />
-          <button type="button" onClick={finish}>取消</button>
-          <button type="button" className="taste-apply" disabled={!draft.text.trim() && !draft.toggled.length} onClick={apply}>确定</button>
+          <button type="button" onClick={() => finish()}>取消</button>
+          <button type="button" className="taste-apply" disabled={!dirty} onClick={() => apply()}>确定</button>
         </div>
         {choices.length > 0 && <div className="taste-choices" role="group" aria-label="已有偏好">
           {choices.map(tag => <button type="button" key={tag} aria-pressed={checked.includes(tag)}

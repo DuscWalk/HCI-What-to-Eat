@@ -203,8 +203,8 @@
 .limit-custom input:not(:focus) { opacity: 0; }
 .limit-custom:focus-within span { visibility: hidden; }
 .condition-options :is(button[aria-pressed="true"], .limit-custom[data-selected="true"]) { background: var(--surface); color: var(--brand-deep); box-shadow: 0 1px 4px #1d1d1f14; font-weight: 600; }
-/* 偏好入口不随授权或已保存的偏好数量变化。编辑时复用原行，快捷选项悬浮在下方。 */
-.taste-editor-panel { position: relative; z-index: 3; }
+/* 偏好入口不随授权或已保存的偏好数量变化。编辑时快捷项占用「换一批」的位置，让实时结果始终可见。 */
+.recommend-conditions:has(.taste-choices) .recommend-submit { display: none; }
 .taste-options { gap: 1px; }
 .taste-options button[aria-pressed="true"]:not(:first-child) {
   color: #704100; background: var(--brand-line); box-shadow: none;
@@ -219,9 +219,8 @@
 .condition-options.taste-editor .taste-apply { color: var(--brand-deep); background: var(--brand); font-weight: 600; }
 .taste-editor .taste-apply:disabled { opacity: .5; }
 .taste-choices {
-  position: absolute; z-index: 2; inset: calc(100% + 4px) 0 auto; display: flex; flex-wrap: wrap; gap: 6px;
-  padding: 8px; max-height: clamp(54px, 19dvh, 146px); overflow-y: auto; overscroll-behavior: contain;
-  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-float);
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding-block: 2px;
+  max-height: clamp(38px, 16dvh, 118px); overflow-y: auto; overscroll-behavior: contain;
 }
 .taste-choices button, .taste-applied {
   display: inline-flex; flex: none; align-items: center; gap: 5px; max-width: 100%; padding: 5px 10px;
@@ -239,7 +238,12 @@
 @media (max-height: 640px) { .taste-applied-list { max-height: 28px; } }
 .taste-applied span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .taste-applied svg { flex: none; }
-@media (max-height: 480px) { .taste-choices { top: auto; bottom: calc(100% + 4px); } }
+@media (max-height: 580px) { .taste-choices { max-height: 38px; } }
+/* With the phone keyboard open, keep space for a matching dish below the filters. */
+@media (max-height: 500px) and (max-width: 479px) {
+  .recommend-drawer { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .recommend-drawer:is(.is-open, .is-closing) ~ :is(.nav-fade, .discovery-nav) { visibility: hidden; }
+}
 .recommend-conditions .recommend-submit { width: 100%; min-height: 38px; margin-top: 2px; }
 .recommend-results { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 10px 12px 0; }
 .recommend-header, .recommend-conditions, .results-heading, .recommend-footer { touch-action: pinch-zoom; }

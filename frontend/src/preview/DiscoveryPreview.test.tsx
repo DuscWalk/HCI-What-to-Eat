@@ -907,13 +907,23 @@ it('uses saved and learned filters without changing settings, and clears them af
   expect(choices.getAllByRole('button').map(option => option.textContent)).toEqual(['芝士', '海鲜']);
   const lastFilters = (tags: string[]) => waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith(
     { budget: 0, eta: 0, tasteTags: tags }, 0, expect.anything()));
+  // Preview the actual mixed-input sequence before confirming. Cancel must restore page two.
+  fireEvent.click(choices.getByRole('button', { name: '芝士' }));
+  fireEvent.click(choices.getByRole('button', { name: '海鲜' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '自定义饮食偏好' }), { target: { value: '牛肉' } });
+  await lastFilters(['芝士', '海鲜', '牛肉']);
+  fireEvent.click(screen.getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(fetchDishRecommendations).toHaveBeenLastCalledWith(
+    { budget: 0, eta: 0, tasteTags: [] }, 3, expect.anything()));
+  fireEvent.click(custom());
+  const reopened = within(screen.getByRole('group', { name: '已有偏好' }));
   const calls = vi.mocked(fetchDishRecommendations).mock.calls.length;
-  const seafood = choices.getByRole('button', { name: '海鲜' });
+  const seafood = reopened.getByRole('button', { name: '海鲜' });
   fireEvent.pointerDown(seafood, { clientX: 120, clientY: 220, pointerId: 1 });
   fireEvent.pointerMove(seafood, { clientX: 111, clientY: 221, pointerId: 1 });
   fireEvent.pointerUp(seafood, { clientX: 111, clientY: 221, pointerId: 1 });
   fireEvent.click(seafood);
-  fireEvent.click(choices.getByRole('button', { name: '芝士' }));
+  fireEvent.click(reopened.getByRole('button', { name: '芝士' }));
   expect(fetchDishRecommendations).toHaveBeenCalledTimes(calls);
   fireEvent.click(screen.getByRole('button', { name: '确定' }));
   await lastFilters(['海鲜', '芝士']);

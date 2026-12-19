@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { defaultSettings } from '../test/settingsFixture';
 import { personalChoices, TasteFilter } from './TasteFilter';
@@ -21,8 +21,9 @@ const enter = (value: string) => fireEvent.change(input(), { target: { value } }
 function setup(value: string[] = [], extra: string[] = []) {
   const onChange = vi.fn();
   const onError = vi.fn();
-  render(<TasteFilter value={value} extra={extra} onChange={onChange} onError={onError} />);
-  return { onChange, onError };
+  const onPreview = vi.fn();
+  render(<TasteFilter value={value} extra={extra} onChange={onChange} onPreview={onPreview} onError={onError} />);
+  return { onChange, onPreview, onError };
 }
 
 it.each([[], ['海鲜'], ['海鲜', '黑松露奶油意大利面']].map(extra => ({ extra })))('keeps the same controls with $extra and makes shortcuts optional', ({ extra }) => {
@@ -69,9 +70,9 @@ it('keeps presets and toggles multiple saved and typed filters in one request', 
   expect(onChange).toHaveBeenCalledWith(['家常', '芝士', '海鲜', '番茄', '鸡蛋']);
 });
 
-it('discards edits on escape, cancel or outside tap without dropping active filters', () => {
+it('discards edits only on escape or cancel without dropping active filters', () => {
   const { onChange } = setup(['牛肉'], ['海鲜']);
-  for (const method of ['escape', 'cancel', 'outside']) {
+  for (const method of ['escape', 'cancel']) {
     click('自定义');
     expect(input()).toHaveValue('');
     expect(button('牛肉')).toHaveAttribute('aria-pressed', 'true');
@@ -81,7 +82,6 @@ it('discards edits on escape, cancel or outside tap without dropping active filt
     enter('鸡肉');
     if (method === 'escape') fireEvent.keyDown(input(), { key: 'Escape' });
     if (method === 'cancel') click('取消');
-    if (method === 'outside') fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('textbox')).toBeNull();
   }
   expect(onChange).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ it('respects the server limits including presets, allowing the user to correct a
 
 it('keeps typed text and respects updated choices when settings arrive mid-edit', () => {
   const onChange = vi.fn();
-  const view = (value: string[], extra: string[]) => <TasteFilter value={value} extra={extra} onChange={onChange} onError={vi.fn()} />;
+  const view = (value: string[], extra: string[]) => <TasteFilter value={value} extra={extra} onChange={onChange} onPreview={vi.fn()} onError={vi.fn()} />;
   const { rerender } = render(view(['家常'], []));
   click('自定义');
   enter('柠檬');
@@ -114,4 +114,49 @@ it('keeps typed text and respects updated choices when settings arrive mid-edit'
   click('海鲜');
   click('确定');
   expect(onChange).toHaveBeenCalledWith(['家常', '芝士', '海鲜', '柠檬']);
+});
+
+it('previews complete selections, ignoring composition, replaced text and invalid entries', () => {
+  vi.useFakeTimers();
+  try {
+    const { onPreview, onChange } = setup([], ['芝士', '海鲜']);
+    const pause = () => act(() => { vi.advanceTimersByTime(350); });
+    click('自定义');
+    onPreview.mockClear();
+    click('芝士');
+    click('海鲜');
+    pause();
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    expect(onPreview).toHaveBeenLastCalledWith(['芝士', '海鲜']);
+    fireEvent.compositionStart(input());
+    enter('niurou');
+    pause();
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    enter('牛肉');
+    fireEvent.compositionEnd(input());
+    pause();
+    expect(onPreview).toHaveBeenLastCalledWith(['芝士', '海鲜', '牛肉']);
+    enter('鸡');
+    enter('鸡蛋');
+    pause();
+    expect(onPreview).toHaveBeenCalledTimes(3);
+    expect(onPreview).toHaveBeenLastCalledWith(['芝士', '海鲜', '鸡蛋']);
+    enter('鸡'.repeat(33));
+    pause();
+    expect(onPreview).toHaveBeenLastCalledWith(null);
+    click('取消');
+    expect(onPreview).toHaveBeenLastCalledWith(null);
+    expect(onChange).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it('keeps all selections when dismissing the keyboard with a tap outside', () => {
+  const { onChange } = setup([], ['芝士', '海鲜']);
+  click('自定义');
+  click('芝士');
+  click('海鲜');
+  enter('牛肉');
+  fireEvent.pointerDown(document.body);
+  expect(onChange).toHaveBeenCalledWith(['芝士', '海鲜', '牛肉']);
+  expect(screen.queryByRole('textbox')).toBeNull();
 });
