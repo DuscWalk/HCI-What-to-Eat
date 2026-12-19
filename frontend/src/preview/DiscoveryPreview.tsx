@@ -8,8 +8,8 @@ import { SwipeToDelete } from '../components/SwipeToDelete';
 import { PlaceholderTab } from '../components/PlaceholderTab';
 import { LimitFilter } from './LimitFilter';
 import { isCustomTaste, personalChoices, TasteFilter } from './TasteFilter';
-import { useRemoteData } from './useRemoteData';
-import { HomeRefresh } from './HomeRefresh';
+import { useRemoteData } from '../useRemoteData';
+import { PullRefresh } from '../components/PullRefresh';
 import './discovery.css';
 import { HelpLauncher, type HelpOrigin } from './HelpLauncher';
 import { bagFrames, helpFrames, usePanelMotion } from './usePanelMotion';
@@ -193,6 +193,8 @@ function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initi
 
 type AccountAccess = {
   account: Account | null;
+  checking: boolean;
+  checkAccount: () => void;
   openAccount: (mode: AccountMode, tab: TabId) => void;
   accountMenu: ReactNode;
 };
@@ -390,7 +392,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     const enteredAt = performance.now();
     let cancelled = false;
     let timer: number | undefined;
-    void prepareSession().then(fetchMySettings)
+    void prepareSession().then(() => fetchMySettings())
       .then(profile => {
         if (cancelled) return;
         setHomeSettingsStatus('ready');
@@ -657,7 +659,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         </div>
     </div>
     {activeTab === 'home' && !detail && !helpVisible && !cartVisible && !sortOpen && !groupAction && !replacement && (
-      <HomeRefresh key={browseKey} surface={homeSurface} loading={homeData.status === 'loading'} onRefresh={refreshHome} />
+      <PullRefresh key={browseKey} surface={homeSurface} loading={homeData.status === 'loading'} onRefresh={refreshHome} />
     )}
     </div>
 
@@ -692,10 +694,13 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     </div>
 
     {activeTab !== 'home' && <main className="preview-secondary" aria-label="当前主页面" ref={secondarySurface} hidden={Boolean(detail)}>
-        {guest ? <AccountPrompt tab={activeTab} open={mode => access?.openAccount(mode, activeTab)} />
-          : activeTab === 'records' ? <RecordsPage onChooseShop={openRecordedShop} hasAccount={Boolean(access?.account)} />
-          : activeTab === 'settings' ? <SettingsPage accountId={access?.account?.id} onOpenRecords={() => selectTab('records')} accountMenu={access?.accountMenu} />
-          : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
+        {guest ? <>
+          <PullRefresh key={activeTab} surface={secondarySurface} loading={Boolean(access?.checking)} onRefresh={() => access?.checkAccount()} />
+          <AccountPrompt tab={activeTab} open={mode => access?.openAccount(mode, activeTab)} />
+        </>
+          : activeTab === 'records' ? <RecordsPage refreshSurface={detail ? undefined : secondarySurface} onChooseShop={openRecordedShop} hasAccount={Boolean(access?.account)} />
+          : activeTab === 'settings' ? <SettingsPage refreshSurface={secondarySurface} accountId={access?.account?.id} onOpenRecords={() => selectTab('records')} accountMenu={access?.accountMenu} />
+          : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage refreshSurface={secondarySurface} onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
         {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}
 

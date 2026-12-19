@@ -9,7 +9,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject, type FormEvent, type PointerEvent } from 'react';
 import {
   fetchMySettings,
   GROUP_LIMIT_MAX,
@@ -18,6 +18,8 @@ import {
   type SettingsDTO,
   type SettingsPatchInput,
 } from '../api';
+import { PullRefresh } from '../components/PullRefresh';
+import { useRemoteData } from '../useRemoteData';
 import { requestMessage } from '../requestMessage';
 import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
@@ -33,7 +35,6 @@ const popupOptions: readonly (number | null)[] = [null, 300, 600, 1200];
 
 type Preferences = SettingsDTO['preferences'];
 type Weights = Preferences['tasteWeights'];
-type Screen = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; data: SettingsDTO };
 type Save = (patch: SettingsPatchInput) => Promise<boolean>;
 
 const DEFAULT_WEIGHT = 50;
@@ -523,6 +524,8 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
 
 function SettingsPanel({
   accountId,
+  busy,
+  setBusy,
   data,
   onSaved,
   notify,
@@ -532,6 +535,8 @@ function SettingsPanel({
   accountId?: string;
   data: SettingsDTO;
   onSaved: (data: SettingsDTO) => void;
+  busy: boolean;
+  setBusy: (active: boolean) => void;
   notify: (tone: ToastTone, text: string) => void;
   dismiss: () => void;
   onOpenRecords?: () => void;
@@ -560,7 +565,6 @@ function SettingsPanel({
     }
     return true;
   }
-  const [busy, setBusy] = useState(false);
 
   // 自动保存只提示失败；显式提交由对应表单提示成功。
   async function runAction(failure: string, action: () => Promise<void>) {
@@ -623,45 +627,42 @@ function SettingsPanel({
   );
 }
 
-export function SettingsPage({ accountId, onOpenRecords, accountMenu }: { accountId?: string; onOpenRecords?: () => void; accountMenu?: React.ReactNode } = {}) {
-  const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
-  const [attempt, setAttempt] = useState(0);
+export function SettingsPage({ accountId, onOpenRecords, accountMenu, refreshSurface }: {
+  accountId?: string; onOpenRecords?: () => void; accountMenu?: React.ReactNode; refreshSurface?: RefObject<HTMLElement>;
+} = {}) {
+  const settings = useRemoteData(accountId ?? 'settings', true, fetchMySettings, 0);
+  const [writing, setWriting] = useState(false);
   const { toast, notify, dismiss: dismissToast } = useToast();
-
-  useEffect(() => {
-    let ignore = false;
-    void fetchMySettings().then(
-      (data) => { if (!ignore) setScreen({ kind: 'ready', data }); },
-      (error: unknown) => { if (!ignore) setScreen({ kind: 'error', message: requestMessage(error) }); },
-    );
-    return () => { ignore = true; };
-  }, [attempt]);
 
   return (
     <>
+      <PullRefresh surface={refreshSurface} loading={settings.status === 'loading'} disabled={writing}
+        failed={Boolean(settings.data && settings.error)} onRefresh={settings.retry} />
       <div className="page-content settings-page">
         <PageHeader title="个性化" actions={accountMenu} />
 
-        {screen.kind === 'loading' && (
+        {!settings.data && settings.status === 'loading' && (
           <div className="state-panel" role="status">正在加载设置…</div>
         )}
 
-        {screen.kind === 'error' && (
+        {!settings.data && settings.status === 'error' && (
           <div className="state-panel" data-tone="error">
             <h2>设置加载失败</h2>
-            <p role="alert">{screen.message}</p>
-            <button className="button button-primary" type="button" onClick={() => {
-              setScreen({ kind: 'loading' });
-              setAttempt((previous) => previous + 1);
-            }}>重试</button>
+            <p role="alert">{settings.error}</p>
+            <button className="button button-primary" type="button" onClick={settings.retry}>重试</button>
           </div>
         )}
 
-        {screen.kind === 'ready' && (
+        {settings.data && (
           <SettingsPanel
             accountId={accountId}
-            data={screen.data}
-            onSaved={(data) => setScreen({ kind: 'ready', data })}
+            data={settings.data}
+            busy={writing}
+            setBusy={active => {
+              if (active) settings.cancelRefresh();
+              setWriting(active);
+            }}
+            onSaved={settings.replace}
             notify={notify}
             dismiss={dismissToast}
             onOpenRecords={onOpenRecords}

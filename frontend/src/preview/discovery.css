@@ -18,12 +18,27 @@
 .header-selection b, .menu-cart b { display: grid; place-items: center; min-width: 22px; height: 22px; padding-inline: 4px; border-radius: 999px; background: var(--brand); color: var(--ink-strong); font-size: 12px; font-variant-numeric: tabular-nums; }
 .discovery-top { position: sticky; z-index: 20; top: 0; background: var(--canvas); }
 /* Keep the browser from starting a second, document-level refresh. */
-html.home-pull-enabled { overscroll-behavior-y: none; }
+html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: none; }
 .home-pull {
   position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 6px; padding: 7px 12px; white-space: nowrap;
   border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 13px;
   box-shadow: 0 2px 12px #0002; pointer-events: none;
+}
+/* Secondary pages have no sticky discovery header. Feedback never moves the page. */
+.preview-secondary { position: relative; }
+.preview-secondary .home-pull { z-index: 10; top: 14px; }
+.preview-secondary .home-pull--retry { pointer-events: auto; min-height: 38px; }
+.records-view .home-pull {
+  left: auto; right: max(16px, (100% - 576px) / 2); transform: none;
+}
+@media (max-width: 420px) {
+  .preview-secondary .pull-retry-context { display: none; }
+  .b-page .home-pull { padding-inline: 8px; gap: 4px; }
+}
+@media (max-width: 370px) {
+  .b-page .home-pull { padding: 8px; }
+  .b-page .pull-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .home-pull--armed { background: var(--brand-soft); }
 .home-pull--armed svg { transform: rotate(180deg); }

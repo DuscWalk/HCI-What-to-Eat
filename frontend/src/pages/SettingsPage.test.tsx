@@ -81,7 +81,7 @@ describe('SettingsPage', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('正在加载设置');
     expect(await screen.findByRole('heading', { name: '饮食偏好' })).toBeVisible();
-    expect(fetch.mock.calls).toStrictEqual([['/api/v1/me/settings', { method: 'GET', credentials: 'include' }]]);
+    expect(fetch.mock.calls).toStrictEqual([['/api/v1/me/settings', { method: 'GET', credentials: 'include', signal: expect.any(AbortSignal) }]]);
     expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent))
       .toEqual(['饮食偏好', '数据授权', '更多设置']);
     for (const tag of ['家常', '清淡', '香辣', '酸辣', '甜口']) {
