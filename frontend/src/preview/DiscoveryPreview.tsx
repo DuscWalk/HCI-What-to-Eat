@@ -1,4 +1,5 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Search, ShoppingBag, Soup, Sparkles, Star, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, MapPin, Search, ShoppingBag, Soup, Sparkles, Star, X } from 'lucide-react';
+import { includeLocalShop } from './includeLocalShop';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Account, AccountMode } from '../api/account';
 import { distanceLabel, money } from './format';
@@ -53,9 +54,16 @@ function Price({ value }: { value: number | null }) {
   return <span className={value === null ? 'price-unknown' : undefined}>{value === null ? '金额未知' : <>¥<b>{money(value)}</b></>}</span>;
 }
 
+function MeituanLink({ shop }: { shop: PreviewShop }) {
+  if (!shop.meituan) return null;
+  return <a className="meituan-link" href={shop.meituan.url} target="_blank" rel="noopener noreferrer"
+    aria-label={`去美团外卖打开${shop.name}（新标签页）`}>去美团外卖<ArrowUpRight size={16} aria-hidden="true" /></a>;
+}
+
 function previewDishes(shop: PreviewShop, query: string, categorySelected: boolean) {
   if (!categorySelected && !query.trim() && shop.dishes.length <= 3 && !shop.matchedDishIds?.length) return shop.dishes;
-  const matchOrder = new Map(shop.matchedDishIds?.map((id, index) => [id, index]));
+  const order = [...new Set([...(shop.matchedDishIds ?? []), ...(shop.meituan?.featuredIds ?? [])])];
+  const matchOrder = new Map(order.map((id, index) => [id, index]));
   const priority = (id: string) => matchOrder.get(id) ?? matchOrder.size;
   return [...shop.dishes].sort((a, b) =>
     priority(a.id) - priority(b.id)
@@ -179,7 +187,7 @@ function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initi
           <MenuImage className="food-photo" src={dish.image} alt={dish.name} />
           <div className="detail-dish-copy">
             <h3>{dish.name}</h3>
-            <p>{dish.taste} · 月售 {dish.sales ?? '未知'}</p>
+            <p>{dish.taste} · 月售 {dish.sales ?? '未知'}{dish.tag && ` · ${dish.tag}`}</p>
             {renderNote?.(dish)}
             <Price value={dish.price} />
           </div>
@@ -199,8 +207,8 @@ type AccountAccess = {
   accountMenu: ReactNode;
 };
 
-export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'home', access }: {
-  connectedCandidates?: boolean; initialTab?: TabId; access?: AccountAccess;
+export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'home', access, localShop }: {
+  connectedCandidates?: boolean; initialTab?: TabId; access?: AccountAccess; localShop?: PreviewShop;
 }) {
   const guest = Boolean(access && !access.account);
   const prepareSession = () => access ? Promise.resolve() : ensureSession();
@@ -582,7 +590,8 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
       await ensureSession().then(() => { discoverySessionReady.current = true; }).catch(() => undefined);
     }
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    return fetchDiscovery({ ...browse, homeSeed }, signal, guest);
+    const shops = await fetchDiscovery({ ...browse, homeSeed }, signal, guest);
+    return localShop ? includeLocalShop(shops, localShop, browse) : shops;
   }, homeRevision);
   const visible = homeData.data ?? [];
   function openRecordedShop(shopId: string) {
@@ -615,6 +624,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   }
   // 美团式加购，加的是当前分组里的份数。
   function addButton(shop: PreviewShop, dish: PreviewDish) {
+    if (shop.meituan) return null;
     const quantity = quantityOf(dish);
     return <QuantityStepper name={dish.name} quantity={quantity} disabled={!guest && (candidateBusy || !currentGroup)}
       onChange={(next, button) => {
@@ -665,7 +675,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
 
     <main className="discovery-main" aria-label="美食首页">
       <section className="shops-section" ref={merchantList} tabIndex={0} aria-label="商家列表">
-        <div className="shop-grid">{visible.map((shop, index) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) openDetail(shop); }}>
+        <div className="shop-grid">{visible.map((shop, index) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button, a')) openDetail(shop); }}>
           <div className="merchant-top">
             <button className="merchant-identity" aria-label={`进入${shop.name}`} onClick={() => openDetail(shop)}>
               <MenuImage className="food-photo" src={shop.image} alt={shop.name} priority={index === 0} />
@@ -680,11 +690,15 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
                     {shop.tags.map(tag => <span key={tag}>{tag}</span>)}
                   </div>
                 </div>
-                <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</span></div>
+                <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {shop.meituan?.salesLabel ?? shop.sales?.toLocaleString() ?? '未知'}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</span></div>
               </div>
             </button>
           </div>
           <div className="merchant-dishes">{previewDishes(shop, query, category !== '全部美食').map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><MenuImage wide priority={index === 0} className="food-photo" src={dish.image} alt={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
+          {shop.meituan && <div className="meituan-footer">
+            <span>{shop.dishes.length} 道菜 · 预估配送费 ¥{shop.meituan.deliveryFee}</span>
+            <MeituanLink shop={shop} />
+          </div>}
         </article>)}</div>
         {homeData.status === 'loading' && !visible.length && <div className="discovery-empty" role="status">正在加载商家…</div>}
         {homeData.status === 'error' && !visible.length && <div className="discovery-empty"><h3>商家列表加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重新加载</button></div>}
@@ -707,9 +721,11 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     {detail && <div className="shop-detail-page" ref={detailPage} role="region" tabIndex={-1} aria-label={`${detail.name}商家页面`}>
       <div className="detail-inner">
         <div className="detail-toolbar"><button className="detail-back" onClick={() => { setCartOpen(false); setDetail(null); }}><ChevronLeft size={19} />{activeTab === 'records' ? '返回记录' : '返回首页'}</button>
-          <button ref={cartButton} className="menu-cart" aria-label={cartLabel} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={17} />{selected.length > 0 && <b>{selected.length}</b>}<span>{currentGroup?.name ?? '候选'}</span></button>
+          {detail.meituan ? <MeituanLink shop={detail} /> :
+            <button ref={cartButton} className="menu-cart" aria-label={cartLabel} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={17} />{selected.length > 0 && <b>{selected.length}</b>}<span>{currentGroup?.name ?? '候选'}</span></button>}
         </div>
-        <header className="detail-shop-header"><MenuImage className="food-photo" src={detail.image} alt={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '暂无配送时间' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
+        <header className="detail-shop-header"><MenuImage className="food-photo" src={detail.image} alt={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {detail.meituan?.salesLabel ?? detail.sales?.toLocaleString() ?? '未知'}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '暂无配送时间' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
+        {detail.meituan && <p className="meituan-note">菜单采集于 {detail.meituan.capturedOn}，请在美团选菜并确认价格和配送时间。</p>}
         <ShopMenu dishes={detail.dishes} searchTerm={query.trim()}
           searchMatchIds={activeTab === 'home' && query.trim() ? detail.nameMatchedDishIds : undefined}
           relatedDishLabels={activeTab === 'home' && query.trim() ? detail.relatedDishLabels : undefined}

@@ -4,6 +4,8 @@ import '../test/pointerEvent';
 import { DiscoveryPreview } from './DiscoveryPreview';
 import { fetchDiscovery, fetchDishRecommendations } from '../api/discovery';
 import { shops } from './catalog';
+import { superModel } from './superModel';
+import { includeLocalShop } from './includeLocalShop';
 import { defaultSettings } from '../test/settingsFixture';
 
 vi.mock('../api/discovery', async () => {
@@ -57,6 +59,44 @@ async function openConnectedHome(autoPopupAfterSeconds: number | null) {
 
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const helpDrawer = () => screen.queryByRole('dialog', { name: '帮我选' });
+
+it('keeps the live shop separate from candidate IDs and opens only its own Meituan storefront', async () => {
+  render(<DiscoveryPreview localShop={superModel} />);
+  const enter = await screen.findByRole('button', { name: '进入' + superModel.name });
+  const home = within(screen.getByRole('region', { name: '商家列表' }));
+  expect(home.getAllByRole('article')).toHaveLength(shops.length + 1);
+  expect(home.getByRole('button', { name: /查看Thai Kra pao泰式现炒打抛饭/ })).toBeVisible();
+  expect(home.getByRole('button', { name: /查看优选·紫苏小煎鸡菠萝拌饭/ })).toBeVisible();
+  expect(home.getByRole('button', { name: '加入候选：田园鸡肉饭' })).toBeEnabled();
+  const link = home.getByRole('link', { name: /去美团外卖/ });
+  expect(link).toHaveAttribute('href', 'https://dpurl.cn/hXHjBhrz');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  link.addEventListener('click', event => event.preventDefault());
+  fireEvent.click(link);
+  expect(screen.queryByRole('region', { name: '店内菜单' })).toBeNull();
+  fireEvent.click(enter);
+  const menu = within(screen.getByRole('region', { name: '店内菜单' }));
+  expect(menu.getAllByRole('article')).toHaveLength(41);
+  expect(menu.queryByRole('button', { name: /加入候选/ })).toBeNull();
+  expect(menu.getByText('优选·紫苏小煎鸡菠萝拌饭（配鲜椒酱）')).toBeVisible();
+  expect(screen.getByRole('link', { name: /去美团外卖/ })).toHaveAttribute('href', 'https://dpurl.cn/hXHjBhrz');
+});
+
+it('filters the local menu, prioritizes matching dishes and respects explicit sorting', () => {
+  const filter = { category: '全部美食', query: '', sort: '综合推荐' };
+  const list = [shops[0]!, { ...shops[1]!, distance: 3000, rating: 4 }];
+  const found = includeLocalShop([], superModel, { ...filter, query: '打抛饭' });
+  expect(found[0]?.nameMatchedDishIds).toEqual(['supermodel-16']);
+  expect(includeLocalShop([], superModel, { ...filter, query: '超模厨房', category: '轻食沙拉' })).toHaveLength(1);
+  expect(includeLocalShop([], superModel, { ...filter, category: '奶茶咖啡' })).toHaveLength(0);
+  expect(includeLocalShop([], superModel, { ...filter, query: '无关商家' })).toHaveLength(0);
+  for (const sort of ['评分优先', '距离最近']) {
+    expect(includeLocalShop(list, superModel, { ...filter, sort }).map(s => s.id))
+      .toEqual([list[0]!.id, superModel.id, list[1]!.id]);
+  }
+  expect(list).toHaveLength(2);
+});
 
 it('allows independent preset toggles and resets all preferences with 不限', async () => {
   render(<DiscoveryPreview />);

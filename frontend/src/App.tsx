@@ -4,6 +4,7 @@ import { resetRemovals } from './candidateUndo';
 import { restoreMainTab, type TabId } from './components/MainNavigation';
 import { AccountMenu, AccountPage } from './pages/AccountPage';
 import { DiscoveryPreview } from './preview/DiscoveryPreview';
+import { superModel } from './preview/superModel';
 
 const ACCOUNT_CHANGE_KEY = 'wte.accountChange';
 
@@ -75,7 +76,7 @@ export function App() {
   const { account, initialTab } = session;
   return <>
     <div hidden={form !== null}>
-      <DiscoveryPreview key={account?.id ?? 'guest'} connectedCandidates initialTab={initialTab} access={{
+      <DiscoveryPreview key={account?.id ?? 'guest'} connectedCandidates localShop={superModel} initialTab={initialTab} access={{
         account, checking, checkAccount,
         openAccount(mode, tab) {
           returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

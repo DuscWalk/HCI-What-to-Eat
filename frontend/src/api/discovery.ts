@@ -13,6 +13,7 @@ export type DisplayDish = { category?: string; id: string; name: string; image: 
   sales: number | null; offerId?: string | null; tag?: string };
 export type RecommendationReason = { kind: 'TASTE'; tag: string } | { kind: 'FREQUENT' };
 export type DisplayShop = { reason?: RecommendationReason; id: string; name: string; category: string; image: string; tags: string[];
+  meituan?: { url: string; capturedOn: string; salesLabel: string; deliveryFee: number; featuredIds: string[] };
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
   negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
   relatedDishLabels?: Record<string, string> };
