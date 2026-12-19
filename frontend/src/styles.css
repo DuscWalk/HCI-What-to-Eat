@@ -571,18 +571,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand-strong);
 .taste-slider[data-strength="more"] .taste-slider-fill { background: var(--brand-line); }
 .taste-slider[data-strength="less"] .taste-slider-fill { background: #dceefa; }
 
-.taste-slider::after {
-  content: '';
-  position: absolute;
-  inset: 3px auto 3px calc(50% - 1px);
-  width: 2px;
-  border-block: 5px solid var(--ink-muted);
-  opacity: .45;
-  pointer-events: none;
-}
-
-.taste-slider[data-strength="default"]::after { border-color: var(--brand-deep); opacity: .8; }
-
 .taste-slider-name, .taste-slider-level, .taste-slider-remove {
   position: relative;
   pointer-events: none;
