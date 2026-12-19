@@ -2,6 +2,7 @@ import {
   ChevronDown,
   History,
   Lock,
+  Plus,
   ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
@@ -46,10 +47,26 @@ export function strengthLabel(weight: number) {
   return '默认强度';
 }
 
-/** Sliders move freely; only a drag passing close to the middle settles on the default, so it is easy to find again. */
-const DEFAULT_DETENT = 3;
+const SNAP_DISTANCE = 5;
+const RELEASE_DISTANCE = 10;
 const KEY_STEP = 5;
 const keySteps: Record<string, number> = { ArrowRight: KEY_STEP, ArrowUp: KEY_STEP, ArrowLeft: -KEY_STEP, ArrowDown: -KEY_STEP };
+
+type SliderGesture = { tag: string; previous: number; snapped: boolean };
+
+// 只在靠近或越过中点时吸附，从中点向外短划仍能微调。吸附后留出松手时的抖动余量。
+function snapToDefault(gesture: SliderGesture, value: number, tap: boolean) {
+  const offset = value - DEFAULT_WEIGHT;
+  const previous = gesture.previous - DEFAULT_WEIGHT;
+  const distance = Math.abs(offset);
+  if (tap) return distance <= SNAP_DISTANCE ? DEFAULT_WEIGHT : value;
+  gesture.previous = value;
+  if (distance > RELEASE_DISTANCE) gesture.snapped = false;
+  else if (previous * offset < 0 || (distance <= SNAP_DISTANCE && distance < Math.abs(previous))) {
+    gesture.snapped = true;
+  }
+  return gesture.snapped ? DEFAULT_WEIGHT : value;
+}
 
 type TasteDrag = {
   id: number; x: number; y: number; weight: number; width: number;
@@ -82,7 +99,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   const [returnFocus, setReturnFocus] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const sliders = useRef(new Map<string, HTMLInputElement>());
-  const dragging = useRef<string | null>(null);
+  const dragging = useRef<SliderGesture | null>(null);
   const touch = useRef<TasteDrag | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const distributionHeading = useId();
@@ -91,7 +108,18 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   const tastes = [...tastePresets, ...Object.keys(view).filter((tag) => !tastePresets.includes(tag))];
   const weightOf = (tag: string) => view[tag] ?? DEFAULT_WEIGHT;
   const derived = consents.history && data.derived && data.derived.historyRecordCount > 0 ? data.derived : undefined;
-  const deltaOf = (tag: string) => derived?.historyDeltas[tag] ?? 0;
+  const unmatched = consents.taste ? data.derived?.unmatched ?? [] : [];
+  const suggestions = derived?.suggestions?.filter(name => !tastes.includes(name)).slice(0, 3) ?? [];
+  const atLimit = Object.keys(normalizeWeights(preferences.tasteWeights)).length >= MAX_TAGS;
+  const addPreference = (tag: string) => save({ preferences: {
+    tasteWeights: { ...preferences.tasteWeights, [tag]: NEW_TASTE_WEIGHT },
+  } });
+  // Mirror the server's blend: the midpoint allows learning, the endpoints stay absolute.
+  const effective = (tag: string, manual = DEFAULT_WEIGHT) => {
+    const base = consents.taste ? manual : DEFAULT_WEIGHT;
+    const delta = derived && Object.hasOwn(derived.historyDeltas, tag) ? derived.historyDeltas[tag]! : 0;
+    return Math.round(base + delta * (1 - Math.abs(base - DEFAULT_WEIGHT) / DEFAULT_WEIGHT));
+  };
   const clampWeight = (value: number) => Math.min(100, Math.max(0, value));
 
   useEffect(() => {
@@ -136,11 +164,9 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   }, [busy, returnFocus]);
 
   function change(tag: string, value: number) {
-    // 从默认值起步时不吸附，避免短划被中点吃掉。
-    const drag = touch.current;
-    const snap = !drag || drag.intent === 'pending' || Math.abs(drag.weight - DEFAULT_WEIGHT) > DEFAULT_DETENT;
-    const weight = snap && dragging.current === tag && Math.abs(value - DEFAULT_WEIGHT) <= DEFAULT_DETENT
-      ? DEFAULT_WEIGHT : Math.min(100, Math.max(0, value));
+    const gesture = dragging.current;
+    const raw = clampWeight(value);
+    const weight = gesture?.tag === tag ? snapToDefault(gesture, raw, touch.current?.intent === 'pending') : raw;
     setDraft({ ...view, [tag]: weight });
     window.clearTimeout(timer.current);
     if (!dragging.current) timer.current = window.setTimeout(() => setCommitRequested(true), COMMIT_DELAY_MS);
@@ -154,7 +180,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   function startDrag(event: PointerEvent<HTMLInputElement>, tag: string, weight: number) {
     if (event.isPrimary === false || event.button > 0 || event.currentTarget.matches(':disabled')) return;
     window.clearTimeout(timer.current);
-    dragging.current = tag;
+    dragging.current = { tag, previous: weight, snapped: false };
     if (event.pointerType !== 'touch') return;
     const width = event.currentTarget.getBoundingClientRect().width;
     if (!width) return;
@@ -197,11 +223,11 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
   }
 
   return (
-    <SettingsCard title="口味偏好" icon={<Utensils size={17} />}>
+    <SettingsCard title="饮食偏好" icon={<Utensils size={17} />}>
       {!consents.taste && (
         <div className="consent-hint">
           <Lock size={14} aria-hidden="true" />
-          <p>口味偏好暂未用于推荐</p>
+          <p>手动设置的偏好暂未用于推荐</p>
           <button
             className="button button-ghost button-small"
             type="button"
@@ -214,31 +240,34 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
 
       <div className="pref-section" role="group" aria-labelledby={distributionHeading}>
         <div className="pref-head">
-          <h3 id={distributionHeading}>口味偏好分布</h3>
+          <h3 id={distributionHeading}>饮食偏好分布</h3>
           {derived && <p>已结合 {derived.historyRecordCount} 次点餐记录</p>}
         </div>
-        <TasteDonut
-          presets={tastePresets}
-          tastes={tastes.map((name) => {
-            const delta = deltaOf(name);
-            return {
-              name,
-              weight: clampWeight(weightOf(name) + delta),
-              saved: clampWeight((preferences.tasteWeights[name] ?? DEFAULT_WEIGHT) + delta),
-            };
-          })}
-        />
+        <TasteDonut tastes={[...tastes, ...suggestions].filter(name => !unmatched.includes(name)).map(name => ({
+          name,
+          weight: effective(name, view[name]),
+          saved: effective(name, preferences.tasteWeights[name]),
+          sources: derived?.sources && Object.hasOwn(derived.sources, name) ? derived.sources[name]! : [],
+        }))} />
+        {suggestions.length > 0 && !atLimit && (
+          <div className="taste-suggestions">
+            <p>根据近期记录，你可能还喜欢</p>
+            <div>{suggestions.map(name => (
+              <button key={name} type="button" aria-label={`添加偏好 ${name}`} onClick={() => void addPreference(name)}>
+                <Plus size={14} aria-hidden="true" />{name}
+              </button>
+            ))}</div>
+          </div>
+        )}
       </div>
 
       <div className="pref-section" role="group" aria-labelledby={adjustHeading}>
         <div className="pref-head">
-          <h3 id={adjustHeading}>口味偏好调节</h3>
+          <h3 id={adjustHeading}>调整推荐偏好</h3>
         </div>
         <ul ref={list} className="taste-sliders">
           {tastes.map((tag) => {
             const weight = weightOf(tag);
-            const delta = deltaOf(tag);
-            const deltaText = delta !== 0 ? `记录 ${delta > 0 ? `+${delta}` : delta}` : null;
             const label = strengthLabel(weight);
             const custom = !tastePresets.includes(tag);
             return (
@@ -250,7 +279,6 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
               >
                 <span className="taste-slider-fill" aria-hidden="true" />
                 <span className="taste-slider-name" aria-hidden="true">{tag}</span>
-                {deltaText && <span className="taste-slider-delta" aria-hidden="true">{deltaText}</span>}
                 <span className="taste-slider-level" aria-hidden="true">{label}</span>
                 <input
                   ref={(node) => {
@@ -263,7 +291,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
                   step={1}
                   value={weight}
                   aria-label={`${tag}的推荐强度`}
-                  aria-valuetext={deltaText ? `${label}，${weight}，${deltaText}` : `${label}，${weight}`}
+                  aria-valuetext={`${label}，${weight}`}
                   onChange={(event) => { if (!touch.current) change(tag, Number(event.target.value)); }}
                   onKeyDown={(event) => {
                     // One step of 1 is too fine for the keyboard; arrows move by 5, Home/End stay native.
@@ -282,7 +310,7 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
                   <button
                     className="taste-slider-remove"
                     type="button"
-                    aria-label={`移除口味 ${tag}`}
+                    aria-label={`移除偏好 ${tag}`}
                     onClick={() => removeCustom(tag)}
                   >
                     <X size={14} aria-hidden="true" />
@@ -292,13 +320,14 @@ function TasteCard({ data, save, busy }: { data: SettingsDTO; save: Save; busy: 
             );
           })}
         </ul>
+        {unmatched.length > 0 && <p className="taste-explanation">暂未找到与“{unmatched.join('、')}”相关的菜品，已保留偏好。</p>}
         <TagInput
-          label="添加口味"
-          placeholder="输入口味，例如：麻辣"
+          label="添加偏好"
+          placeholder="例如：芝士、海鲜、麻辣"
           isTaken={(tag) => tastes.includes(tag)}
-          fullMessage={Object.keys(normalizeWeights(preferences.tasteWeights)).length >= MAX_TAGS
-            ? `最多可设置 ${MAX_TAGS} 种口味，请先移除一种或恢复默认值。` : null}
-          onAdd={(tag) => save({ preferences: { tasteWeights: { ...preferences.tasteWeights, [tag]: NEW_TASTE_WEIGHT } } })}
+          fullMessage={atLimit
+            ? `最多可设置 ${MAX_TAGS} 种偏好，请先移除一种或恢复默认值。` : null}
+          onAdd={addPreference}
         />
       </div>
     </SettingsCard>
@@ -312,7 +341,7 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
     <SettingsCard title="数据授权" icon={<ShieldCheck size={17} />} tone="green">
       <div className="toggle-list">
         <SettingToggle
-          title="口味偏好"
+          title="饮食偏好"
           checked={consents.taste}
           icon={<Utensils size={16} />}
           onChange={(taste) => { void save({ consents: { taste } }); }}

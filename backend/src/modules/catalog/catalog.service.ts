@@ -1,3 +1,4 @@
+import { publishedFeatures } from '../semantics/evidence.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
@@ -53,8 +54,13 @@ function dishMetadata(row: DishRow): CatalogEntry['dish'] {
 
 /** A consistent raw listing snapshot; recommendation resolves offers once with its own conditions. */
 export async function loadCatalog(prisma: CatalogDb): Promise<CatalogEntry[]> {
-  const rows = await prisma.dish.findMany({ include: dishInclude, orderBy: { id: 'asc' } });
-  return rows.map((row) => ({ dish: dishMetadata(row), shop: toShopDTO(row.shop), dishListings: row.listings }));
+  const rows = await prisma.dish.findMany({ include: { ...dishInclude, semantics: true }, orderBy: { id: 'asc' } });
+  return rows.map(row => {
+    const dish = dishMetadata(row), shop = toShopDTO(row.shop);
+    const facts = { ...dish, shopCategory: shop.category, description: row.description };
+    return { dish, shop, dishListings: row.listings, description: row.description,
+      semanticFeatures: publishedFeatures(facts, row.semantics) };
+  });
 }
 
 export function toDishDTO(row: DishRow, diagnose: CatalogDiagnostics = reportInvalidOffer): DishDTO {

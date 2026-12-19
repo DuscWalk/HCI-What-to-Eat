@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { loadDiet } from '../semantics/profile.js';
 import { z } from 'zod';
 import type { AuthSession } from '../../common/auth.js';
 import { AppError } from '../../common/errors.js';
@@ -40,7 +41,9 @@ async function loadRecommendationSnapshot(dependencies: RecommendationDependenci
       context.records = parsed.data.filter((record) => record.userId === session.userId
         && record.deletedAt === null && record.useForRecommendation && record.occurredAt <= now);
     }
-    return { catalog: await loadCatalog(tx), conditions, context,
+    const catalog = await loadCatalog(tx);
+    const diet = await loadDiet(tx, catalog, session.userId, now, profile.authorizedPreferences.tasteWeights, context.records ?? []);
+    return { catalog, diet, conditions, context,
       requestedShopCount: profile.settings.recommendationCount };
   });
 }

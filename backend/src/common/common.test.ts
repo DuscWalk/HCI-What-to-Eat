@@ -111,7 +111,7 @@ describe('initial migration', () => {
       SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name
     `;
     expect(tables.map(({ name }) => name)).toEqual([
-      '_prisma_migrations', 'candidate_group_shops', 'candidate_groups', 'candidates', 'dish_listings', 'dishes', 'record_dishes', 'records', 'sessions', 'shop_listings', 'shops', 'user_settings', 'users',
+      '_prisma_migrations', 'candidate_group_shops', 'candidate_groups', 'candidates', 'diet_snapshots', 'dish_listings', 'dish_semantics', 'dishes', 'record_dishes', 'records', 'semantic_budgets', 'semantic_jobs', 'sessions', 'shop_listings', 'shops', 'user_settings', 'users',
     ]);
     for (const client of [prisma, holder]) {
       const [pragma] = await client.$queryRaw<{ foreign_keys: bigint | number }[]>`PRAGMA foreign_keys`;

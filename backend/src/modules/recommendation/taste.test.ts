@@ -1,12 +1,25 @@
+import { blend, occasions, resolveDiet } from '../semantics/profile.js';
 import { describe, expect, test } from 'vitest';
 import { fixtureId, makeContext, makeEntry, makeHistory, RECOMMENDATION_NOW as now } from '../../testing/recommendation.js';
 import { computeDishRecommendations, recommend } from './recommendation.core.js';
 import {
-  buildDerivedTastePreferences, computeHistoryTasteDeltas, containsPositiveTerm, createTasteScorer,
+  buildDerivedTastePreferences, containsPositiveTerm, createTasteScorer,
   HISTORY_DELTA_MAX, recentCooldownPenalty, type TasteMapping,
 } from './taste.js';
 
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
+
+function learned(records: ReturnType<typeof makeHistory>[], tags: Map<string, readonly string[] | null>) {
+  const catalog = [...tags].map(([id, list]) => {
+    const entry = makeEntry(1, 101);
+    entry.dish.id = id;
+    entry.dish.tasteTags = list ? [...list] : null;
+    return entry;
+  });
+  const current = records.map(row => ({ ...row, shopId: fixtureId(1) }));
+  const meals = occasions(catalog, current, now, records[0]!.userId);
+  return resolveDiet(catalog, {}, meals, now).derived;
+}
 
 describe('history taste deltas and derived preferences', () => {
   const tags = new Map<string, readonly string[] | null>([
@@ -25,33 +38,34 @@ describe('history taste deltas and derived preferences', () => {
       makeHistory({ id: fixtureId(8003), kind: 'SELECTED', source: 'USER_ACTION', dishId: fixtureId(101), useForRecommendation: false }),
       makeHistory({ id: fixtureId(8004), kind: 'SELECTED', source: 'USER_ACTION', dishId: fixtureId(106) }),
     ];
-    expect(computeHistoryTasteDeltas(records, tags)).toEqual({ historyRecordCount: 0, historyDeltas: {} });
+    expect(learned(records, tags)).toMatchObject({ historyRecordCount: 0, historyDeltas: {} });
   });
 
   test('ramps confidence gently on the first record and caps deltas at ±HISTORY_DELTA_MAX', () => {
-    const one = computeHistoryTasteDeltas([
+    const one = learned([
       makeHistory({ id: fixtureId(8001), kind: 'SELECTED', source: 'USER_ACTION', dishId: fixtureId(101) }),
     ], tags);
     expect(one.historyRecordCount).toBe(1);
     expect(one.historyDeltas.香辣).toBeGreaterThan(0);
     expect(one.historyDeltas.香辣).toBeLessThan(HISTORY_DELTA_MAX);
 
-    const many = computeHistoryTasteDeltas([1, 2, 3, 4].map((n) =>
+    const many = learned([1, 2, 3, 4].map((n) =>
       makeHistory({ id: fixtureId(8000 + n), kind: 'SELECTED', source: 'USER_ACTION', dishId: fixtureId(101) })), tags);
     expect(many.historyRecordCount).toBe(4);
     expect(many.historyDeltas.香辣).toBe(HISTORY_DELTA_MAX);
-    expect(many.historyDeltas.清淡).toBe(-6);
+    expect(many.historyDeltas.清淡).toBeUndefined(); // Not ordered is not a dislike.
 
-    const balanced = computeHistoryTasteDeltas([101, 102, 103, 104, 105].map((d, i) =>
+    const balanced = learned([101, 102, 103, 104, 105].map((d, i) =>
       makeHistory({ id: fixtureId(8100 + i), kind: 'SELECTED', source: 'USER_ACTION', dishId: fixtureId(d) })), tags);
     expect(balanced.historyRecordCount).toBe(5);
-    expect(balanced.historyDeltas).toEqual({});
+    expect(new Set(Object.values(balanced.historyDeltas)).size).toBe(1);
   });
 
   test('clamps effectiveWeights to 0..100 without dropping custom tastes', () => {
     const derived = buildDerivedTastePreferences({ 香辣: 95, 清淡: 2, 麻辣: 80 }, 3, { 香辣: 15, 清淡: -6 });
-    expect(derived.effectiveWeights.香辣).toBe(100);
-    expect(derived.effectiveWeights.清淡).toBe(0);
+    expect(derived.effectiveWeights.香辣).toBe(97);
+    expect(derived.effectiveWeights.清淡).toBe(2);
+    expect([0, 20, 40, 50, 60, 80, 100].map(m => blend(m, 15))).toEqual([0, 26, 52, 65, 72, 86, 100]);
     expect(derived.effectiveWeights.麻辣).toBe(80);
     expect(derived.effectiveWeights.家常).toBe(50);
   });
@@ -102,7 +116,7 @@ describe('time decay, cooldown, weighted ranking and shop diversification', () =
       makeHistory({ id: fixtureId(8201), kind: 'SELECTED', source: 'USER_ACTION', dishId: fixtureId(102), occurredAt: now }),
       makeHistory({ id: fixtureId(8202), kind: 'SELECTED', source: 'USER_ACTION', dishId: fixtureId(101), occurredAt: daysAgo(60) }),
     ];
-    const { historyDeltas } = computeHistoryTasteDeltas(records, tags, now);
+    const { historyDeltas } = learned(records, tags);
     expect(historyDeltas.清淡 ?? 0).toBeGreaterThan(historyDeltas.香辣 ?? 0);
   });
 

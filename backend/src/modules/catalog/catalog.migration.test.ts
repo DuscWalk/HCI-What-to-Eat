@@ -55,7 +55,7 @@ test('upgrades an existing profile database without losing settings, sessions, o
       '20261201000100_candidates_catalog_contract',
       '20261201010000_records',
       '20261215140000_candidate_quantity',
-      '20261216120000_candidate_groups', '20261217120000_user_accounts',
+      '20261216120000_candidate_groups', '20261217120000_user_accounts', '20261218160000_diet_semantics', '20261218163000_semantic_budget',
     ]);
     await expect(prisma.$executeRaw`
       INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at)

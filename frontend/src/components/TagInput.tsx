@@ -10,7 +10,7 @@ export function TagInput({
   fullMessage,
   onAdd,
 }: {
-  /** Accessible name of the input and the add button, e.g. “添加口味”. */
+  /** Accessible name of the input and the add button, e.g. “添加偏好”. */
   label: string;
   placeholder: string;
   isTaken: (tag: string) => boolean;
@@ -25,9 +25,9 @@ export function TagInput({
 
   function submit() {
     const tag = draft.trim();
-    const problem = !tag ? '请输入口味名称'
-      : tag.length > 32 ? '口味名称不能超过 32 个字符'
-        : isTaken(tag) ? '该口味已添加'
+    const problem = !tag ? '请输入偏好名称'
+      : tag.length > 32 ? '偏好名称不能超过 32 个字符'
+        : isTaken(tag) ? '该偏好已添加'
           : fullMessage;
     if (problem) {
       setError(problem);

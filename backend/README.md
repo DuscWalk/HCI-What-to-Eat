@@ -50,3 +50,7 @@ $env:TEMP = $testTempRoot
 $env:TMP = $testTempRoot
 npm test -- --maxWorkers=2 --minWorkers=1
 ```
+
+## 饮食偏好后台任务
+
+[菜单语义、偏好学习及运行说明](src/modules/semantics/README.md)。不配置云端密钥也能运行后端和完整测试。数据库迁移后再启动新服务，`npm run diet -- --dry-run` 可预览待处理数量。

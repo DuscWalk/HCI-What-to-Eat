@@ -21,6 +21,7 @@ export type Conditions = z.infer<typeof conditionsSchema>;
 export const historyRecordSchema = z.object({
   id: z.string().uuid(), userId: z.string().uuid(), shopId: z.string().uuid(), dishId: z.string().uuid().nullable(),
   dishIds: z.array(z.string().uuid()).optional(),
+  dishNames: z.array(z.string()).optional(),
   kind: z.enum(['SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED']),
   source: z.enum(['USER_ACTION', 'MOCK_HISTORY']), occurredAt: z.date(),
   deletedAt: z.date().nullable(), useForRecommendation: z.boolean(),
