@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Dices, GripHorizontal, Soup, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Dices, Soup, Trash2, X } from 'lucide-react';
 import {
   CANDIDATE_GROUP_NAME_MAX, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
   deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, newRequestId, platformLabels, removeCandidate, renameCandidateGroup, reorderCandidateGroups, setCandidateQuantity,
@@ -26,15 +26,18 @@ import { dishUnitPrice, fastestShopIds, platformSavings, randomOptions, rankShop
 function Photo({ dish }: { dish: CandidateDish }) {
   return <MenuImage src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} />;
 }
-export function CandidateDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function CandidateDialog({ title, children, onClose, initialFocus }: {
+  title: string; children: ReactNode; onClose: () => void; initialFocus?: RefObject<HTMLInputElement>;
+}) {
   const dialog = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.focus();
+    (initialFocus?.current ?? dialog.current)?.focus({ preventScroll: true });
+    initialFocus?.current?.select();
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = overflow; previous?.focus(); };
-  }, []);
+    return () => { document.body.style.overflow = overflow; previous?.focus({ preventScroll: true }); };
+  }, [initialFocus]);
   return <div className="b-overlay app-dialog-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}><div className="b-dialog app-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onKeyDown={e => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
     if (e.key === 'Tab') {
@@ -88,12 +91,12 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
   const [settings, setSettings] = useState<SettingsDTO | null>(null);
   const [chosen, setChosen] = useState(groupId);
   useEffect(() => setChosen(groupId), [groupId]);
-  const [manage, setManage] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const { toast, notify, dismiss } = useToast();
   const [error, setError] = useTransientError();
-  const [nameDraft, setNameDraft] = useState('');
+  const nameInput = useRef<HTMLInputElement>(null);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null);
   const [platform, setPlatform] = useState<PlatformFilter>('ALL');
   const [sort, setSort] = useState<OfferSort>('ETA');
@@ -118,7 +121,6 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
     for (const item of items) map.set(item.groupId, (map.get(item.groupId) ?? 0) + 1);
     return map;
   }, [items]);
-  useEffect(() => { setNameDraft(current?.name ?? ''); }, [current?.id, current?.name]);
 
   function apply(list: { items: CandidateGroup[]; limit: number }, page: CandidatePage) {
     setGroups(list.items); setGroupLimit(list.limit);
@@ -202,11 +204,21 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
       }
     });
   }
+  function startRename(group: Pick<CandidateGroup, 'id' | 'name'>) {
+    snapshot.cancelRefresh();
+    if (group.id !== current?.id) selectGroup(group.id);
+    dismiss(); setError(''); setNameDraft(group.name);
+  }
+  function cancelRename() {
+    if (lock.current) return;
+    setNameDraft(null); setError('');
+  }
   function rename() {
-    const name = nameDraft.trim();
+    const name = nameDraft?.trim();
     if (!current || !name || name === current.name) return;
     void action(async () => {
       const updated = await renameCandidateGroup(current.id, name);
+      setNameDraft(null);
       notify('success', '保存成功');
       setGroups(previous => previous?.map(row => row.id === updated.id ? updated : row) ?? null);
     });
@@ -230,7 +242,6 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
     const pick = candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0]!;
     lastDrawn.current = pick.key;
     setError('');
-    setManage(false);
     setDrawnKey(pick.key);
   }
   function renderOffers(shopName: string, offers: ShopOffer[]) {
@@ -261,25 +272,20 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
   }
 
   return <section className={`b-page${showRandom ? ' b-page--with-random' : ''}`} aria-label="候选页面" aria-busy={busy}>
-    <PullRefresh surface={refreshSurface} loading={snapshot.status === 'loading'} disabled={busy || !!confirming || !!drawn}
+    <PullRefresh surface={refreshSurface} loading={snapshot.status === 'loading'} disabled={busy || nameDraft !== null || !!confirming || !!drawn}
       failed={Boolean(groups && snapshot.error)} onRefresh={snapshot.retry} />
     <PageHeader title="我的候选" summary={current ? `${current.name} · ${groupItems.length} / ${settings?.settings.candidateLimit ?? '—'} 道菜` : '正在加载候选…'}
-      actions={<>
-        <UndoButton className="button button-ghost b-undo" removal={undoable} disabled={busy} onUndo={undo} />
-        <button className="button button-ghost" disabled={busy || !current} onClick={() => setManage(!manage)}>{manage ? '完成' : '管理'}</button>
-      </>} />
-    {(loadError || (error && !confirming && !drawn)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => { setError(''); snapshot.retry(); }}>重新加载</button></div>}
+      actions={<UndoButton className="button button-ghost b-undo" removal={undoable} disabled={busy} onUndo={undo} />} />
+    {(loadError || (error && nameDraft === null && !confirming && !drawn)) && <div className="b-error" role="alert">{loadError || error}<button disabled={busy} onClick={() => { setError(''); snapshot.retry(); }}>重新加载</button></div>}
     {groups && current && <>
-      {manage && groups.length > 1 && <p className="b-group-sort-hint"><GripHorizontal size={16} aria-hidden="true" />长按分组名，拖动排序</p>}
-      <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup}
-        onMove={manage ? moveGroup : undefined} onDelete={manage ? () => setConfirming('delete') : undefined}
-        canCreate={groups.length < groupLimit} disabled={busy} />
+      <div className="b-group-bar">
+        <GroupTabs groups={groups} current={current.id} counts={counts} onSelect={selectGroup} onCreate={createGroup}
+          onMove={moveGroup} onRename={startRename} onDelete={() => setConfirming('delete')}
+          canCreate={groups.length < groupLimit} disabled={busy} />
+        <button type="button" className="b-group-clear" aria-label="清空本组" disabled={busy || !groupItems.length}
+          onClick={() => setConfirming('clear')}><Trash2 size={15} aria-hidden="true" />清空<span>本组</span></button>
+      </div>
       <div className="b-group-panel" role="region" aria-label={`${current.name}的菜`}>
-        {manage && <form className="b-group-manage" onSubmit={e => { e.preventDefault(); rename(); }}>
-          <label><span>分组名称</span><input value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} onChange={e => { dismiss(); setError(''); setNameDraft(e.target.value); }} /></label>
-          <button type="submit" className="button button-ghost" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
-          <button type="button" className="b-group-clear" disabled={busy || !groupItems.length} onClick={() => setConfirming('clear')}>清空本组</button>
-        </form>}
         {!groupItems.length ? <div className="b-empty"><Soup size={34} strokeWidth={1.7} /><h2>本组暂无菜品</h2><p>点击菜品旁的“+”即可添加</p><button className="b-primary button button-primary" onClick={onHome}>前往首页</button></div>
           : <>
             <div className="b-filters">
@@ -357,6 +363,17 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
           <Dices size={17} aria-hidden="true" />换一个
         </button>
       </div>
+    </CandidateDialog>}
+    {nameDraft !== null && current && <CandidateDialog title="修改分组名称" initialFocus={nameInput} onClose={cancelRename}>
+      <form className="b-group-rename" onSubmit={e => { e.preventDefault(); rename(); }}>
+        <input ref={nameInput} aria-label="分组名称" value={nameDraft} maxLength={CANDIDATE_GROUP_NAME_MAX} disabled={busy}
+          onChange={e => { setError(''); setNameDraft(e.target.value); }} />
+        {error && <p className="field-error" role="alert">{error}</p>}
+        <div className="app-dialog-actions">
+          <button type="button" className="button button-ghost" disabled={busy} onClick={cancelRename}>取消</button>
+          <button type="submit" className="button button-primary" disabled={busy || !nameDraft.trim() || nameDraft.trim() === current.name}>保存</button>
+        </div>
+      </form>
     </CandidateDialog>}
     {confirming && current && <GroupActionDialog action={confirming} name={current.name} busy={busy} error={error}
       onCancel={() => setConfirming(null)} onConfirm={() => void action(async () => {

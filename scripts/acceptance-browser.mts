@@ -159,7 +159,20 @@ try {
   // The random pool is one option per group × shop, not per dish.
   await click("document.querySelectorAll('.merchant-card')[1]?.querySelector('.mini-dish .qty-button--plus')");
   await waitFor("document.querySelectorAll('.merchant-card')[1]?.querySelector('.mini-dish .qty-count')?.textContent === '1'");
-  await nav('候选'); await waitFor("document.querySelectorAll('.b-group-panel .b-shop-dish').length === 3");
+  // 切换内容高度不同的分组时，袋子浮窗的顶部、分组栏不能随底部按钮跳动。
+  await click("document.querySelector('.header-selection')");
+  await waitFor("document.querySelectorAll('.candidate-panel .candidate-item').length === 3 && !document.querySelector('.candidate-panel').getAnimations().length");
+  const cartPosition = () => evaluate(`['.candidate-panel', '.candidate-panel .group-tabs'].map(s => document.querySelector(s).getBoundingClientRect().top)`);
+  const cartTop = await cartPosition();
+  await click("document.querySelector('.candidate-panel .group-tab--add')");
+  await waitFor("document.querySelectorAll('.candidate-panel .group-tab-slot').length === 2 && !!document.querySelector('.candidate-panel .candidate-empty')");
+  assert.deepEqual(await cartPosition(), cartTop);
+  await click("document.querySelector('.candidate-panel .group-tab-delete')");
+  await click(button('.b-dialog', '确认删除'));
+  await waitFor("document.querySelectorAll('.candidate-panel .group-tab-slot').length === 1 && document.querySelectorAll('.candidate-panel .candidate-item').length === 3");
+  assert.deepEqual(await cartPosition(), cartTop);
+  await click(button('.candidate-panel', '前往候选页'));
+  await waitFor("document.querySelectorAll('.b-group-panel .b-shop-dish').length === 3");
   assert.equal(await evaluate("document.querySelectorAll('.b-group-panel .b-shop-card').length"), 2); passed(current);
 
   current = 'B03 随机弹窗只建议、不生成记录';
