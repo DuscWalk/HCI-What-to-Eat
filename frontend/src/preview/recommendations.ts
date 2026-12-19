@@ -1,19 +1,20 @@
 import type { PreviewDish, PreviewShop } from './catalog';
+import type { LiveConditions } from '../api/discovery';
 
-export type PreviewConditions = { budget: number; eta: number; taste: string };
-export type RankedPreviewDish = { shop: PreviewShop; dish: PreviewDish; qualityScore: number | null };
+export type RankedPreviewDish = { shop: PreviewShop; dish: PreviewDish; qualityScore: number | null; matchedTasteTags?: string[] };
 export const RECOMMENDATION_BATCH_SIZE = 3;
 
-/** Isolated preview ranking. Production ranking still belongs to the backend. */
-export function rankPreviewDishes(catalog: readonly PreviewShop[], conditions: PreviewConditions): RankedPreviewDish[] {
+/** Preview dishes carry one tag, so one is the best possible nonzero match. */
+export function rankPreviewDishes(catalog: readonly PreviewShop[], conditions: LiveConditions): RankedPreviewDish[] {
   const matches = catalog.flatMap((shop) => shop.dishes
     .filter((dish) => (!conditions.budget || dish.price <= conditions.budget)
       && (!conditions.eta || shop.eta <= conditions.eta)
-      && (conditions.taste === '不限' || dish.taste === conditions.taste))
+      && (!conditions.tasteTags.length || conditions.tasteTags.includes(dish.taste)))
     .map((dish) => ({ shop, dish })));
   const maxSales = matches.reduce((max, { shop }) => shop.negativeReviewRatePermille === null
     ? max : Math.max(max, shop.sales), 0);
   return matches.map(({ shop, dish }) => ({ shop, dish,
+    ...(conditions.tasteTags.length > 1 ? { matchedTasteTags: [dish.taste] } : {}),
     // Same normalization and equal weights as the agreed quality formula.
     qualityScore: shop.negativeReviewRatePermille === null ? null
       : ((maxSales === 0 ? 0 : shop.sales / maxSales)

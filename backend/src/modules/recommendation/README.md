@@ -47,7 +47,10 @@ occasion counts once.
 - **Dish pages** use explicit menu tags for preset tastes. Custom filters use
   normalized direct evidence (names, descriptions, aliases and explicit menu
   features); negated ingredients, category-only and inferred recipe matches
-  cannot satisfy a hard filter. All requested tags must match. Long-term
+  do not count. After applying hard constraints such as price, ETA and allergens,
+  keep only the highest nonzero match count for explicit preferences, counting
+  synonyms once. For multiple choices, `matchedTasteTags` lists the matching
+  input labels in request order. No matches means an empty page. Long-term
   preferences remain a soft ranking input and are not saved by this request.
 - The drawer applies `diversifyByShop`, reserves a discovery in each batch when
   possible, then slices the resulting sequence by `offset` and `pageSize`.

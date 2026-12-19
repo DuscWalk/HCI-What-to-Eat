@@ -106,4 +106,50 @@ describe('one-off dietary choices', () => {
     expect(ids('海鲜')).toEqual([fixtureId(6)]);
     expect(ids('没有匹配的自定义名称')).toEqual([]);
   });
+
+  test('chooses the best match within the budget and delivery time, not before them', () => {
+    const all = entry(1), pair = entry(2), single = entry(3), unrelated = entry(4);
+    all.dish.name = '芝士海鲜饭';
+    pair.dish.name = '奶酪饭';
+    all.dish.tasteTags = pair.dish.tasteTags = single.dish.tasteTags = ['家常'];
+    all.dishListings[0]!.packagingFeeCents = 100;
+    pair.shop.platformListings[0]!.etaMinutes = 25;
+    const tasteTags = ['家常', '芝士', '海鲜'];
+    for (const catalog of [[all, pair, single, unrelated], [unrelated, single, pair, all]]) {
+      const matches = (maxPriceCents: number, maxEtaMinutes: number) =>
+        draw(catalog, { conditions: { tasteTags, maxPriceCents, maxEtaMinutes } }).items.map(item => item.matchedTasteTags);
+      expect(matches(1100, 25)).toEqual([tasteTags]);
+      expect(matches(1099, 25)).toEqual([['家常', '芝士']]);
+      expect(matches(1099, 24)).toEqual([['家常']]);
+      expect(matches(999, 25)).toEqual([]);
+    }
+  });
+
+  test('uses only the best nonzero matches after hard constraints and before novelty or pagination', () => {
+    const [all, pair, otherPair, one, none] = [entry(1), entry(2), entry(3), high(4), high(5)] as const;
+    all.dish.name = '芝士三文鱼松露饭';
+    all.dish.allergenTags = ['鸡蛋'];
+    pair.dish.name = '奶酪松露饭';
+    otherPair.dish.name = '三文鱼松露饭';
+    one.dish.name = '芝士饭';
+    none.dish.name = '米饭';
+    const catalog = [none, one, all, pair, otherPair];
+    const tasteTags = ['芝士', '海鲜', '松露'];
+    const exact = draw(catalog, { conditions: { tasteTags } });
+    expect(exact.total).toBe(1);
+    expect(exact.items[0]).toMatchObject({ dish: { name: all.dish.name }, matchedTasteTags: tasteTags });
+    const conditions = { tasteTags, avoidTags: ['鸡蛋'] };
+    const best = draw(catalog, { conditions });
+    expect(best.total).toBe(2);
+    expect(best.items.map(item => item.matchedTasteTags)).toEqual([['芝士', '松露'], ['海鲜', '松露']]);
+    for (const offset of [0, 1, 2]) {
+      const page = draw(catalog, { conditions }, offset, 1);
+      expect(page.total).toBe(2);
+      expect(page.items).toEqual(best.items.slice(offset, offset + 1));
+    }
+    expect(draw([one, none], { conditions }).items.map(item => item.matchedTasteTags)).toEqual([['芝士']]);
+    expect(draw([none], { conditions }).items).toEqual([]);
+    expect(draw([one, otherPair], { conditions: { tasteTags: [...tasteTags, '奶酪', 'cheese'] } }).items
+      .map(item => item.matchedTasteTags)).toEqual([['海鲜', '松露']]);
+  });
 });

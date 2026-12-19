@@ -57,7 +57,7 @@ it('creates a session then requests the next server batch with price in cents', 
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { expiresAt: '2099-01-01' } }))
     .mockResolvedValueOnce(Response.json({ data: { items: [{ dish, lowestMatchingOfferId: 'offer-1' }], total: 3, offset: 2, pageSize: 2 } }));
   vi.stubGlobal('fetch', fetch);
-  const result = await fetchDishRecommendations({ budget: 25, eta: 30, taste: '家常' }, 2, { pageSize: 2 });
+  const result = await fetchDishRecommendations({ budget: 25, eta: 30, tasteTags: ['家常'] }, 2, { pageSize: 2 });
   expect(fetch.mock.calls[0]![0]).toBe('/api/v1/session');
   expect(fetch.mock.calls[1]![0]).toBe('/api/v1/recommendations/dishes');
   expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ conditions: { maxPriceCents: 2500, maxEtaMinutes: 30, tasteTags: ['家常'] }, offset: 2, pageSize: 2 });
@@ -68,17 +68,18 @@ it('omits tasteTags for unlimited taste so authorized long-term preferences rema
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { expiresAt: '2099-01-01' } }))
     .mockResolvedValueOnce(Response.json({ data: { items: [], total: 0, offset: 0, pageSize: 3 } }));
   vi.stubGlobal('fetch', fetch);
-  await fetchDishRecommendations({ budget: 0, eta: 0, taste: '不限' }, 0);
+  await fetchDishRecommendations({ budget: 0, eta: 0, tasteTags: [] }, 0);
   expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ conditions: {}, offset: 0 });
 });
 
-it('passes the one-off preference without saving it, and preserves the server novelty marker', async () => {
+it('passes all selected preferences without saving them, and preserves the server novelty marker', async () => {
   const { dish } = row();
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ data: { items: [{ dish, lowestMatchingOfferId: 'offer-1',
-    novelty: 'HIGH_RATED_NEW_SHOP' }], total: 1, offset: 0, pageSize: 3 } }));
+    novelty: 'HIGH_RATED_NEW_SHOP', matchedTasteTags: ['家常', '海鲜'] }], total: 1, offset: 0, pageSize: 3 } }));
   vi.stubGlobal('fetch', fetch);
-  const page = await fetchDishRecommendations({ budget: 25, eta: 30, taste: '海鲜' }, 0, { hasAccount: true, pageSize: 3 });
+  const page = await fetchDishRecommendations({ budget: 25, eta: 30, tasteTags: ['家常', '海鲜', '芝士'] }, 0, { hasAccount: true, pageSize: 3 });
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(fetch.mock.calls[0]![1].body).conditions).toEqual({ maxPriceCents: 2500, maxEtaMinutes: 30, tasteTags: ['海鲜'] });
+  expect(JSON.parse(fetch.mock.calls[0]![1].body).conditions).toEqual({ maxPriceCents: 2500, maxEtaMinutes: 30, tasteTags: ['家常', '海鲜', '芝士'] });
   expect(page.items[0]?.novelty).toBe('HIGH_RATED_NEW_SHOP');
+  expect(page.items[0]?.matchedTasteTags).toEqual(['家常', '海鲜']);
 });

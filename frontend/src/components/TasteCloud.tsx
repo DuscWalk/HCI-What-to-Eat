@@ -91,7 +91,7 @@ export function TasteCloud({ tastes, active, manualEnabled }: {
               aria-description={taste.unmatched ? '暂未匹配到菜品' : strengthLabel(weight)}
               aria-pressed={selected === name} data-active={active === name}
               data-strength={taste.unmatched ? 'unmatched' : level(weight)}
-              style={{ width, '--weight': `${weight}%` } as CSSProperties}
+              style={{ width, '--weight': `${weight}%`, '--intensity': weight / 100 } as CSSProperties}
               onClick={() => setSelected(selected === name ? null : name)}>
               <span className="taste-key-drift" style={{
                 animationDuration: `${driftTime(5 + index % 4 * .6)}, ${driftTime(6.5 - index % 5 * .6)}`,

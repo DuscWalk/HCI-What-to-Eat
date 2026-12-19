@@ -39,8 +39,9 @@ const pickKey = (groupId: string, dishId: string) => `${groupId}|${dishId}`;
 function refreshChoices(current: { conditions: PreviewConditions; extra: string[]; pageSize: number; batchIndex: number },
   extra: string[], pageSize: number) {
   const { conditions } = current;
-  const reset = current.extra.includes(conditions.taste) && !extra.includes(conditions.taste);
-  return { extra, pageSize, conditions: reset ? { ...conditions, taste: '不限' } : conditions,
+  const tasteTags = conditions.tasteTags.filter(tag => !current.extra.includes(tag) || extra.includes(tag));
+  const reset = tasteTags.length !== conditions.tasteTags.length;
+  return { extra, pageSize, conditions: reset ? { ...conditions, tasteTags } : conditions,
     batchIndex: reset || pageSize !== current.pageSize ? 0 : current.batchIndex };
 }
 
@@ -270,7 +271,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const [hint, setHint] = useState(false);
   const helpOrigin = useRef<HelpOrigin | null>(null);
   const [recommendation, setRecommendation] = useState({
-    conditions: { budget: 0, eta: 0, taste: '不限' } satisfies PreviewConditions,
+    conditions: { budget: 0, eta: 0, tasteTags: [] as string[] } satisfies PreviewConditions,
     extra: [] as string[],
     batchIndex: 0,
     pageSize: DEFAULT_RECOMMENDATION_COUNT,
@@ -533,12 +534,14 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     setRecommendation((previous) => {
       const conditions = { ...previous.conditions, ...patch };
       if (conditions.budget === previous.conditions.budget && conditions.eta === previous.conditions.eta
-        && conditions.taste === previous.conditions.taste) return previous;
+        && conditions.tasteTags.length === previous.conditions.tasteTags.length
+        && conditions.tasteTags.every((tag, i) => tag === previous.conditions.tasteTags[i])) return previous;
       return { ...previous, conditions, batchIndex: 0 };
     });
   }
   const { conditions, batchIndex, pageSize } = recommendation;
-  const { budget, eta, taste } = conditions;
+  const { budget, eta, tasteTags } = conditions;
+  const customTastes = tasteTags.filter(isCustomTaste);
   const browse = activeTab === 'records' ? { query: '', category: '全部美食', sort } : { query: query.trim(), category, sort };
   const homeData = useRemoteData(JSON.stringify([browse, homeRevision]), true, async signal => {
     if (connectedCandidates && !access && !discoverySessionReady.current) {
@@ -687,25 +690,37 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         <section className="recommend-conditions" aria-label="本次条件">
           <LimitFilter kind="budget" value={budget} onChange={budget => updateConditions({ budget })} onError={message => notify('error', message)} />
           <LimitFilter kind="eta" value={eta} onChange={eta => updateConditions({ eta })} onError={message => notify('error', message)} />
-          <TasteFilter key={String(helpOpen)} value={taste} extra={settingsPending ? [] : recommendation.extra} onChange={taste => updateConditions({ taste })} />
+          <TasteFilter key={String(helpOpen)}
+            value={settingsPending ? tasteTags.filter(tag => !recommendation.extra.includes(tag)) : tasteTags}
+            extra={settingsPending ? [] : recommendation.extra}
+            onChange={tasteTags => updateConditions({ tasteTags })} onError={message => notify('error', message)} />
           <button className="discovery-primary recommend-submit" disabled={!hasMore} onClick={nextBatch}><Sparkles size={17} />换一批</button>
         </section>
         <section className="recommend-results" aria-label="推荐结果" aria-live="polite">
           <div className="results-heading"><h3>{recommendationData.status === 'loading' ? '正在推荐…' : recommendationData.status === 'error' ? '推荐加载失败' : result.length ? '推荐菜品' : '暂无符合条件的菜品'}</h3>{totalRecommendations > 0 && <span>第 {batchIndex + 1} / {batchCount} 批</span>}</div>
-          {!settingsPending && isCustomTaste(taste) && (
-            <button type="button" className="taste-applied" aria-label={`清除偏好筛选：${taste}`} onClick={() => updateConditions({ taste: '不限' })}>
-              <span>{taste}</span><X size={13} aria-hidden="true" />
-            </button>
+          {!settingsPending && customTastes.length > 0 && (
+            <div className="taste-applied-list" role="group" aria-label="已选自定义偏好">
+              {customTastes.map(tag => (
+                <button type="button" key={tag} className="taste-applied" aria-label={`清除偏好筛选：${tag}`}
+                  onClick={() => updateConditions({ tasteTags: tasteTags.filter(item => item !== tag) })}>
+                  <span>{tag}</span><X size={13} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
           )}
           <div className="recommend-scroll">
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
-            {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>请尝试调整筛选条件</p></div>}
-            {result.map(({ shop, dish, novelty }) => (
+            {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>{tasteTags.length > 1 ? '试试减少偏好，或放宽其他条件' : '请尝试调整筛选条件'}</p></div>}
+            {result.map(({ shop, dish, novelty, matchedTasteTags }) => (
               <article className="recommend-item" key={dish.id}>
                 <FoodImage src={dish.image} name={dish.name} />
                 <div className="recommend-item-copy">
                   <h4>{dish.name}</h4>
                   <p>{novelty && <span className="novelty-tag">{novelty === 'FAMILIAR_SHOP_NEW_DISH' ? '熟店尝新' : '高分店尝新'}</span>}{shop.name}</p>
+                  {matchedTasteTags && tasteTags.length > 1 && (
+                    <p className="recommend-match">{matchedTasteTags.length === tasteTags.length
+                      ? '符合全部偏好' : `符合 ${matchedTasteTags.length}/${tasteTags.length}：${matchedTasteTags.join('、')}`}</p>
+                  )}
                   {groupNote(dish)}
                   <small><Star size={12} fill="currentColor" /> {shop.rating ?? '暂无评分'} · {shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small>
                   <Price value={dish.price} />

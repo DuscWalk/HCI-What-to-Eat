@@ -362,6 +362,18 @@ try {
   })()`);
   await click("document.querySelector('.taste-apply')");
   await waitFor("document.querySelector('.taste-applied')?.textContent === '芝士' && document.querySelector('.recommend-item')?.textContent.includes('芝士')");
+  // A second, unavailable preference must not hide direct cheese matches.
+  await click("document.querySelector('.taste-custom')");
+  await waitFor("document.querySelector('.taste-choices [aria-pressed=true]')?.textContent === '芝士'");
+  await evaluate(`(() => {
+    const input = document.querySelector('.taste-editor input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '无对应菜单偏好');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await click("document.querySelector('.taste-apply')");
+  await waitFor("document.querySelectorAll('.taste-applied').length === 2 && document.querySelector('.recommend-match')?.textContent === '符合 1/2：芝士'");
+  await click("document.querySelectorAll('.taste-applied')[1]");
+  await waitFor("document.querySelectorAll('.taste-applied').length === 1 && document.querySelector('.recommend-item') && !document.querySelector('.recommend-match')");
   await click("document.querySelector('.taste-applied')");
   await waitFor("!document.querySelector('.taste-applied') && !!document.querySelector('.recommend-item')");
   await click("document.querySelector('.recommend-footer button')");
