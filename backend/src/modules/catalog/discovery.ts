@@ -5,7 +5,7 @@ import type { RecommendationHistoryLoader } from '../recommendation/recommendati
 import { loadDiet, type RecommendationReason } from '../semantics/profile.js';
 import { readCatalogSnapshot } from './catalog.snapshot.js';
 import { reportInvalidOffer } from './catalog.service.js';
-import { browseDishCategoryRelevance, discoverySearch, matchesBrowseCategory } from './discovery-match.js';
+import { discoverySearch } from './discovery-match.js';
 import { categoryShopTier, mixCategoryShops, rankDiscovery } from './discovery-ranking.js';
 import { compareText, resolveDishOffers } from './offers.js';
 import type { CatalogDiagnostics, DishDTO, ShopDTO, ShopListingDTO } from './catalog.types.js';
@@ -40,6 +40,14 @@ function previewSales(dish: DishDTO) {
   return dish.offers.find((offer) => offer.id === dish.lowestComparableOfferId)?.salesCount ?? 0;
 }
 
+/** 首页分类按商家明确保存的标签筛选；一个字段可以包含多个标签。 */
+function hasShopCategory(shopCategory: string | null, category: string): boolean {
+  if (!shopCategory) return false;
+  const requested = category.normalize('NFKC').trim().toLowerCase();
+  return shopCategory.normalize('NFKC').split(/[、,;|/]+/u)
+    .some(label => label.trim().toLowerCase() === requested);
+}
+
 export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery, diagnose: CatalogDiagnostics = reportInvalidOffer,
   personalization?: { userId: string; now: Date; loadHistory: RecommendationHistoryLoader }) {
   const { catalog, profile, history, diet } = await runSqliteWriteTransaction(prisma, async tx => {
@@ -62,26 +70,21 @@ export async function listDiscovery(prisma: PrismaClient, query: DiscoveryQuery,
   const search = query.q ? discoverySearch(query.q) : undefined;
   const category = query.category;
   const matched = [...groups.values()].flatMap<MatchedGroup>((group) => {
-    if (!search && !category) return [{ ...group, shopNameTier: 0, bestDishMatch: 0, categoryTier: 0 }];
     const { shop, dishes } = group;
+    if (category && !hasShopCategory(shop.category, category)) return [];
+    if (!search) return [{ ...group, shopNameTier: 0, bestDishMatch: 0,
+      categoryTier: category ? categoryShopTier.PRIMARY : 0 }];
     const shopNameTier = search?.shopNameTier(shop.name) ?? 0;
     const shopMatchesSearch = !search || shopNameTier > 0 || search.match(shop.name, shop.category).relevance > 0;
     const matchedDishes = dishes.flatMap((dish) => {
       const { relevance, relatedLabel } = search?.match(dish.name, dish.category, dish.tasteTags ?? []) ?? { relevance: 0 };
       if (!shopMatchesSearch && relevance === 0) return [];
-      if (!category) return relevance > 0 ? [{ dish, relevance, relatedLabel, categoryMatch: 0 }] : [];
-      if (!dish.offers.some(offer => offer.availability === 'AVAILABLE')) return [];
-      const categoryMatch = browseDishCategoryRelevance(category, dish.name, dish.category, shop.category);
-      return categoryMatch > 0 ? [{ dish, relevance, relatedLabel, categoryMatch }] : [];
+      if (category && !dish.offers.some(offer => offer.availability === 'AVAILABLE')) return [];
+      return relevance > 0 ? [{ dish, relevance, relatedLabel }] : [];
     });
-    if (!matchedDishes.length && (category || !shopMatchesSearch)) return [];
-    matchedDishes.sort((a, b) => b.relevance - a.relevance || b.categoryMatch - a.categoryMatch
-      || previewSales(b.dish) - previewSales(a.dish));
-    const bestCategoryMatch = Math.max(0, ...matchedDishes.map(dish => dish.categoryMatch));
-    let categoryTier: number = categoryShopTier.WEAK;
-    if (category && matchesBrowseCategory(category, shop.category)) categoryTier = categoryShopTier.PRIMARY;
-    else if (bestCategoryMatch === 3) categoryTier = categoryShopTier.SECTION;
-    else if (bestCategoryMatch === 2) categoryTier = categoryShopTier.DISH;
+    if (!matchedDishes.length && !shopMatchesSearch) return [];
+    matchedDishes.sort((a, b) => b.relevance - a.relevance || previewSales(b.dish) - previewSales(a.dish));
+    const categoryTier = category ? categoryShopTier.PRIMARY : categoryShopTier.WEAK;
     const nameMatchedDishIds = search ? matchedDishes.filter(({ relevance, relatedLabel }) => relevance > 0 && !relatedLabel)
       .map(({ dish }) => dish.id) : undefined;
     const relatedDishLabels = search ? Object.fromEntries(matchedDishes.flatMap(({ dish, relatedLabel }) =>

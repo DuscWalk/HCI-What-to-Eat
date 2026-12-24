@@ -1,3 +1,4 @@
+import { storefrontUrl } from './storefronts';
 import type { Candidate, CandidateGroup, PlatformCode, ShopListing } from '../api/candidates';
 
 /** 预设通用满减/神券档位（门槛按菜品小计 + 打包费计算，不含配送费）。 */
@@ -103,7 +104,7 @@ function estimate(
 
   const deliveryCents = delivery ?? 0;
   const rawSubtotal = dishSubtotalCents + packagingCents;
-  const matched = bestCoupon(rawSubtotal, coupons[listing.platformCode] ?? []);
+  const matched = listing.snapshotDate || listing.isSample || storefrontUrl(listing) ? null : bestCoupon(rawSubtotal, coupons[listing.platformCode] ?? []);
   const couponDiscount = matched?.discountCents ?? 0;
   const useCoupon = matched !== null && couponDiscount > itemDiscountCents;
   const discountCents = useCoupon ? couponDiscount : itemDiscountCents;

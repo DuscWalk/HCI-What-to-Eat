@@ -1,19 +1,18 @@
 import { apiRequest, ensureSession } from './http';
 
-type ListingDTO = { id: string; availability: string; etaMinutes: number | null; ratingTenths: number | null;
+type ListingDTO = { snapshotDate?: string; isSample?: boolean; videoSample?: boolean; branchUnverified?: boolean; id: string; availability: string; etaMinutes: number | null; ratingTenths: number | null;
   salesCount: number | null; negativeReviewRatePermille: number | null };
 type ShopDTO = { id: string; name: string; imageUrl: string | null; category: string | null; distanceMeters: number | null;
   platformListings: ListingDTO[] };
 type OfferDTO = { id: string; shopListingId: string; availability: string; salesCount: number | null;
-  priceStatus: string; price: { totalCents: number | null } | null };
-type DishDTO = { category?: string | null; id: string; name: string; imageUrl: string | null; tasteTags: string[] | null;
+  priceStatus: string; price: { components?: { dishCents: number | null }; totalCents: number | null } | null };
+type DishDTO = { priceLabel?: string; snapshotNote?: string | null; category?: string | null; id: string; name: string; imageUrl: string | null; tasteTags: string[] | null;
   shop: ShopDTO; offers: OfferDTO[]; lowestComparableOfferId: string | null };
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
-export type DisplayDish = { category?: string; id: string; name: string; image: string; taste: string; price: number | null;
+export type DisplayDish = { snapshotNote?: string | null; category?: string; id: string; name: string; image: string; taste: string; price: number | null;
   sales: number | null; offerId?: string | null; tag?: string };
 export type RecommendationReason = { kind: 'TASTE'; tag: string } | { kind: 'FREQUENT' };
-export type DisplayShop = { reason?: RecommendationReason; id: string; name: string; category: string; image: string; tags: string[];
-  meituan?: { url: string; capturedOn: string; salesLabel: string; deliveryFee: number; featuredIds: string[] };
+export type DisplayShop = { snapshotDate?: string; isSample?: boolean; videoSample?: boolean; branchUnverified?: boolean; reason?: RecommendationReason; id: string; name: string; category: string; image: string; tags: string[];
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
   negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
   relatedDishLabels?: Record<string, string> };
@@ -22,18 +21,22 @@ type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_
 export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish; novelty?: Novelty; reason?: RecommendationReason; matchedTasteTags?: string[] }[]; offset: number; pageSize: number; total: number };
 
 function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
-  const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE');
+  const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE') ?? shop.platformListings[0];
   const category = shop.category?.trim();
-  return { id: shop.id, name: shop.name, category: category || '其他', image: shop.imageUrl ?? '/food/fallback.svg',
-    tags: category ? [category] : [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
+  return { id: shop.id, name: shop.name, category: category || '其他', image: shop.imageUrl ?? (chosen?.videoSample ? '' : '/food/fallback.svg'),
+    videoSample: chosen?.videoSample, isSample: chosen?.isSample, branchUnverified: chosen?.branchUnverified,
+    snapshotDate: chosen?.snapshotDate, tags: category ? [category] : [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
     rating: chosen?.ratingTenths == null ? null : chosen.ratingTenths / 10, sales: chosen?.salesCount ?? null,
     negativeReviewRatePermille: chosen?.negativeReviewRatePermille ?? null, dishes: [] };
 }
 function displayDish(dish: DishDTO, offerId = dish.lowestComparableOfferId) {
   const offer = dish.offers.find((item) => item.id === offerId && item.availability === 'AVAILABLE' && item.priceStatus === 'COMPLETE');
-  const value: DisplayDish = { category: dish.category?.trim() || undefined, id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg',
-    taste: dish.tasteTags?.join('、') || '口味未提供', price: offer?.price?.totalCents == null ? null : offer.price.totalCents / 100,
-    sales: offer?.salesCount ?? null, offerId: offer?.id ?? null };
+  const snapshot = dish.shop.platformListings.some(l => l.snapshotDate || l.isSample);
+  const displayed = offer ?? (snapshot ? dish.offers[0] : undefined);
+  const cents = snapshot ? displayed?.price?.components?.dishCents : offer?.price?.totalCents;
+  const value: DisplayDish = { tag: dish.priceLabel, snapshotNote: dish.snapshotNote, category: dish.category?.trim() || undefined, id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg',
+    taste: dish.tasteTags?.join('、') || '口味未提供', price: cents == null ? null : cents / 100,
+    sales: displayed?.salesCount ?? null, offerId: offer?.id ?? null };
   return { value, listing: dish.shop.platformListings.find((item) => item.id === offer?.shopListingId) };
 }
 

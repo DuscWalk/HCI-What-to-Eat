@@ -94,10 +94,10 @@ integration boundary; final A/B application integration still requires B's modul
 `GET /discovery` returns a public paginated home DTO with full menus and optional
 `matchedDishIds` on filtered results. It searches shop and dish names, their original
 categories, and dish taste tags, with common synonyms for food names.
-Home categories require an available dish matching by menu section or dish name.
-Under QUALITY without a search term, shops are ranked independently within each tier (primary-category, dedicated section, strong dish match, weak match) before mixing primary-category shops with dedicated-section shops 2:1. Isolated dish and weak matches follow the mix.
-Category cards use the available matches in `matchedDishIds` first and fill
-remaining slots from the menu in descending sales order.
+Home categories filter by an exact shop category label. Multiple labels in the
+shop category field can be separated by `、`, commas, semicolons, `|`, or `/`.
+Dish names and menu sections do not cause an unrelated shop to appear. Category
+cards continue to show the shop's menu, ordered by the existing preview rules.
 Search ranks shops by direct name match (exact, full phrase, then a substantial
 Chinese prefix), then by the best dish match. The selected sort breaks relevance
 ties. Search returns `matchedDishIds` in descending dish relevance and sales order

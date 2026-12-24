@@ -88,21 +88,6 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
 .merchant-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 16px; }
 .merchant-tags > span, .dish-label { padding: 3px 8px; border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink-muted); font-size: 12px; }
 .merchant-top { margin-bottom: 16px; }
-.meituan-footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); color: var(--ink-muted); font-size: 12px; }
-.meituan-link { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 14px; background: var(--brand); color: var(--ink-strong); font-size: 14px; font-weight: 650; text-decoration: none; border-radius: 20px; white-space: nowrap; }
-.meituan-link:hover { background: var(--brand-hover); }
-.meituan-note { color: var(--ink-muted); font-size: 12px; margin: 0 16px 12px; }
-@media (min-width: 721px) {
-  .merchant-card:has(.meituan-footer) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 18px; }
-  .merchant-card:has(.meituan-footer) .merchant-dishes { grid-column: 1 / -1; }
-  .meituan-footer { grid-area: 1 / 2; margin: 0 0 16px; padding: 0; border: 0; justify-content: flex-end; gap: 14px; }
-}
-@media (min-width: 721px) and (max-width: 940px) {
-  .meituan-footer { flex-direction: column-reverse; align-items: flex-end; justify-content: center; }
-}
-@media (max-width: 420px) {
-  .merchant-card:has(.meituan-footer) .merchant-heading h3 { text-wrap: balance; }
-}
 .merchant-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .merchant-heading h3 { overflow-wrap: anywhere; }
 .merchant-heading .merchant-tags { justify-content: flex-end; margin: 0; max-width: 50%; }
@@ -454,3 +439,6 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
   .discovery-search input::placeholder { font-size: 12px; }
   .merchant-metrics { font-size: 11px; gap: 4px 8px; }
 }
+
+.snapshot-note { color: var(--ink-muted); font-size: 12px; white-space: nowrap; }
+.snapshot-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; margin: 0 0 14px; line-height: 1.6; }

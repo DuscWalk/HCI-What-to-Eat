@@ -11,11 +11,11 @@ export type PriceIssueCode = 'DISCOUNT_EXCEEDS_SUBTOTAL' | 'PRICE_OUT_OF_RANGE';
 
 export type ShopListingDTO = Pick<ShopListing,
   'id' | 'shopId' | 'etaMinutes' | 'deliveryFeeCents' | 'ratingTenths' | 'salesCount' | 'negativeReviewRatePermille'
-> & { platformCode: PlatformCode; availability: Availability };
+> & { platformCode: PlatformCode; availability: Availability; snapshotDate?: string; isSample?: boolean; videoSample?: boolean; branchUnverified?: boolean };
 
 export type ShopDTO = Pick<Shop, 'id' | 'name' | 'imageUrl' | 'category' | 'distanceMeters'> & {
   platformListings: ShopListingDTO[];
-  source: 'MOCK';
+  source: 'MOCK' | 'MEITUAN_SNAPSHOT';
 };
 
 export type PriceComponents = {

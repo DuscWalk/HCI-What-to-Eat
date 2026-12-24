@@ -12,7 +12,7 @@ export type Offer = {
     };
   } | null;
 };
-export type ShopListing = { id: string; platformCode: PlatformCode; availability: string; etaMinutes?: number | null; deliveryFeeCents?: number | null };
+export type ShopListing = { snapshotDate?: string; isSample?: boolean; videoSample?: boolean; id: string; platformCode: PlatformCode; availability: string; etaMinutes?: number | null; deliveryFeeCents?: number | null };
 export type CandidateDish = { id: string; name: string; imageUrl: string | null; shop: { id: string; name: string; platformListings: ShopListing[] }; offers: Offer[]; lowestComparableOfferId: string | null };
 export type Candidate = { groupId: string; dishId: string; dish: CandidateDish; chosenListingId: string | null; chosenListingState: string; status: 'ACTIVE' | 'DELETED' | 'EXPIRED'; canRestore: boolean; restoreBlockedReason: string | null; expiresAt: string | null; quantity: number };
 export type CandidatePage = { items: Candidate[]; total: number; page: number; pageSize: number; capabilities: { retentionConfigured: boolean; restoreConfigured: boolean } };

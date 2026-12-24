@@ -56,7 +56,7 @@ beforeEach(async () => {
 });
 
 describe('public catalog HTTP endpoints', () => {
-  test('mixes dedicated category sections into primary shops before paging and leaves isolated matches last', async () => {
+  test('filters by exact shop category before paging regardless of dish keywords or availability', async () => {
     const rows = [
       { name: '汉堡店', category: '汉堡披萨', dish: '鸡肉三明治', section: '汉堡披萨', available: true },
       { name: '综合食堂', category: '家常炒菜', dish: '时令小碗', section: '轻食沙拉', available: true },
@@ -85,23 +85,28 @@ describe('public catalog HTTP endpoints', () => {
       id: id(341), shopId: id(302), dishId: id(340), shopListingId: id(322), availability: 'AVAILABLE',
     } });
     const pages = [];
-    for (const page of [1, 2, 3]) {
+    for (const page of [1, 2]) {
       const query = new URLSearchParams({ category: '轻食沙拉', pageSize: '2', page: String(page) });
       const { data } = (await app.inject({ url: `/api/v1/discovery?${query}` })).json();
-      expect(data.total).toBe(5);
+      expect(data.total).toBe(4);
       pages.push(...data.items);
     }
-    expect(pages.map(item => item.shop.name)).toEqual(['轻食一店', '轻食二店', '综合食堂', '轻食三店', '汉堡店']);
-    expect(pages[0].matchedDishIds).toEqual([id(312)]);
+    expect(pages.map(item => item.shop.name)).toEqual(['轻食一店', '轻食二店', '轻食三店', '售罄轻食店']);
+    expect(pages[0].matchedDishIds).toBeUndefined();
     expect(pages[0].dishes).toHaveLength(2);
-    expect(pages[2].matchedDishIds).toEqual([id(311)]);
   });
 
-  test('finds available dishes by search and category even when the shop uses another category', async () => {
+  test('requires a shop category match while retaining dish search in a selected category', async () => {
     const query = new URLSearchParams({ category: '米饭快餐', q: '鸡丁' });
+    expect((await app.inject({ url: `/api/v1/discovery?${query}` })).json().data.total).toBe(0);
+    await database.prisma.shop.update({ where: { id: SHOP }, data: { category: '米饭快餐、粉面饺子' } });
     const { data } = (await app.inject({ url: `/api/v1/discovery?${query}` })).json();
     expect(data).toMatchObject({ total: 1, items: [{ shop: { id: SHOP },
       dishes: [{ id: DISH }, { id: UNKNOWN_DISH }], matchedDishIds: [DISH] }] });
+    const second = new URLSearchParams({ category: '粉面饺子' });
+    expect((await app.inject({ url: `/api/v1/discovery?${second}` })).json().data.items.map((item: { shop: { id: string } }) => item.shop.id)).toEqual([SHOP]);
+    const partial = new URLSearchParams({ category: '米饭' });
+    expect((await app.inject({ url: `/api/v1/discovery?${partial}` })).json().data.total).toBe(0);
   });
 
   test('finds synonyms and custom labels while keeping the full menu available', async () => {

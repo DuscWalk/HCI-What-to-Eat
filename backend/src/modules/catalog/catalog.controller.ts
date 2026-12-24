@@ -6,6 +6,7 @@ import { discoveryQuerySchema, dishQuerySchema, emptyQuerySchema, idParamsSchema
 import { listDiscovery } from './discovery.js';
 import { getDish, getShop, listDishes, listShops } from './catalog.service.js';
 import type { CatalogDiagnostics } from './catalog.types.js';
+import { snapshotNotes, priceLabels } from '../../demo/snapshot.js';
 
 export type CatalogControllerOptions = {
   prisma: PrismaClient;
@@ -30,10 +31,14 @@ export const catalogController: FastifyPluginAsync<CatalogControllerOptions> = a
     const items = data.items.map(({ dishes, ...group }) => ({ ...group,
       dishes: dishes.map(({ id, name, category, imageUrl, tasteTags, lowestComparableOfferId, offers }) => ({
         id, name, category, imageUrl, tasteTags, lowestComparableOfferId,
-        offers: offers.filter(offer => offer.id === lowestComparableOfferId).map(offer => ({
+        ...(priceLabels.has(id) && { priceLabel: priceLabels.get(id) }),
+        ...(snapshotNotes.has(id) && { snapshotNote: snapshotNotes.get(id) }),
+        ...(group.shop.platformListings.some(listing => listing.isSample) && offers.length > 0 && offers.every(offer => offer.availability !== 'AVAILABLE') && { snapshotNote: '采集时不可售' }),
+        offers: offers.filter(offer => offer.id === lowestComparableOfferId || snapshotNotes.has(id) || group.shop.platformListings.some(listing => listing.isSample)).map(offer => ({
           id: offer.id, shopListingId: offer.shopListingId, availability: offer.availability,
           salesCount: offer.salesCount, priceStatus: offer.priceStatus,
-          price: offer.price && { totalCents: offer.price.totalCents },
+          price: offer.price && { totalCents: offer.price.totalCents,
+            ...((snapshotNotes.has(id) || group.shop.platformListings.some(listing => listing.isSample)) && { components: offer.price.components }) },
         })),
       })),
     }));

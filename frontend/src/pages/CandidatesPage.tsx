@@ -1,3 +1,4 @@
+import { storefrontUrl } from './storefronts';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Dices, GripHorizontal, Soup, X } from 'lucide-react';
 import {
@@ -65,6 +66,7 @@ const dishIdsOf = (offer: ShopOffer) => offer.items.map(item => item.dishId).sor
 const pickKey = (offer: ShopOffer) => `${offer.key}|${dishIdsOf(offer).join(',')}`;
 const offerFeeNote = (offer: ShopOffer) => {
   if (!offer.selectable) return null;
+  if (offer.listing.videoSample) return '录屏参考价，未计配送和打包费';
   const parts: string[] = [];
   if (offer.deliveryCents !== null) parts.push(offer.deliveryCents > 0 ? `配送${yuan(offer.deliveryCents)}` : '免配送');
   if (offer.packagingCents != null && offer.packagingCents > 0) parts.push(`打包${yuan(offer.packagingCents)}`);
@@ -97,6 +99,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
   const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null);
   const [platform, setPlatform] = useState<PlatformFilter>('ALL');
   const [sort, setSort] = useState<OfferSort>('ETA');
+  const [blocked, setBlocked] = useState<string | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
   const [drawnKey, setDrawnKey] = useState<string | null>(null);
   const lastDrawn = useRef<string | null>(null);
@@ -213,12 +216,32 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
   }
   function choose(offer: ShopOffer) {
     const key = pickKey(offer);
-    if (picked.has(key)) return;
+    if (lock.current || picked.has(key)) return;
+    // 在点击事件内预留标签页，避免异步保存完成后被浏览器拦截。
+    const url = storefrontUrl(offer.listing);
+    const tab = url ? window.open('about:blank', '_blank') : null;
+    if (tab) tab.opener = null;
+    let saved = false;
     const requestId = requestIds.current.get(key) ?? newRequestId();
     requestIds.current.set(key, requestId);
     void action(async () => {
       await confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) });
       setPicked(previous => new Set(previous).add(key));
+      saved = true;
+      if (url) {
+        if (tab && !tab.closed) {
+          const transfer = document.documentElement.dataset.wteCart === '1'
+            && offer.listing.id === '44999d17-716d-4191-868d-bcb3c2b7a45b';
+          const job = { listing: offer.listing.id, time: Date.now(),
+            items: offer.items.map(({ dish, quantity }) => ({ name: dish.name, quantity })) };
+          tab.location.replace(transfer
+            ? new URL('/cart-transfer.html#' + encodeURIComponent(JSON.stringify(job)), location.origin).href
+            : url);
+        }
+        else setBlocked(key);
+      }
+    }).finally(() => {
+      if (!saved && tab && !tab.closed) tab.close();
     });
   }
   const pool = useMemo(() => groups ? randomOptions(groups, items, platform, sort) : [], [groups, items, platform, sort]);
@@ -253,6 +276,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
               <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
               {feeNote && <small>{feeNote}</small>}
             </div>
+            {done && blocked === pickKey(offer) && <a href={storefrontUrl(offer.listing)} target="_blank" rel="noopener noreferrer">打开美团门店</a>}
             <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>
           </div>
         </div>;

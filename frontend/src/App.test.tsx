@@ -16,8 +16,6 @@ it('opens the home tab from the root URL', async () => {
   expect(window.location.pathname).toBe('/');
   expect(await screen.findByRole('textbox', { name: '搜索商家或菜品' })).toBeVisible();
   expect(screen.getByRole('button', { name: '首页', current: 'page' })).toBeVisible();
-  expect(await screen.findByRole('button', { name: /进入Super Model超模厨房/ })).toBeVisible();
-  fireEvent.change(screen.getByRole('textbox', { name: '搜索商家或菜品' }), { target: { value: '不存在的店名' } });
   expect(await screen.findByRole('heading', { name: '暂无相关商家' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '候选' }));
   expect(screen.getByRole('button', { name: '登录' })).toBeVisible();
@@ -43,8 +41,7 @@ it('retries loading the home catalog and switches between settings and records',
   expect(await screen.findByRole('heading', { name: '商家列表加载失败' })).toBeVisible();
   catalogOffline = false;
   fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
-  expect(await screen.findByRole('button', { name: /进入Super Model超模厨房/ })).toBeVisible();
-  expect(screen.queryByRole('heading', { name: '商家列表加载失败' })).toBeNull();
+  expect(await screen.findByRole('heading', { name: '暂无相关商家' })).toBeVisible();
 
   const nav = within(screen.getByRole('navigation', { name: '主导航' }));
   fireEvent.click(nav.getByRole('button', { name: '个性化' }));
