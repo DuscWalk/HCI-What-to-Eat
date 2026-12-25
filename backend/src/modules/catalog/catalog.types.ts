@@ -11,11 +11,11 @@ export type PriceIssueCode = 'DISCOUNT_EXCEEDS_SUBTOTAL' | 'PRICE_OUT_OF_RANGE';
 
 export type ShopListingDTO = Pick<ShopListing,
   'id' | 'shopId' | 'etaMinutes' | 'deliveryFeeCents' | 'ratingTenths' | 'salesCount' | 'negativeReviewRatePermille'
-> & { platformCode: PlatformCode; availability: Availability };
+> & { platformCode: PlatformCode; availability: Availability; snapshotDate?: string; isSample?: boolean; videoSample?: boolean; branchUnverified?: boolean };
 
 export type ShopDTO = Pick<Shop, 'id' | 'name' | 'imageUrl' | 'category' | 'distanceMeters'> & {
   platformListings: ShopListingDTO[];
-  source: 'MOCK';
+  source: 'MOCK' | 'MEITUAN_SNAPSHOT';
 };
 
 export type PriceComponents = {
@@ -44,7 +44,7 @@ export type PriceResolution =
   | { priceStatus: 'COMPLETE' | 'INCOMPLETE'; price: PriceEstimate; priceIssueCode: null }
   | { priceStatus: 'INVALID'; price: null; priceIssueCode: PriceIssueCode };
 export type OfferDTO = OfferBase & PriceResolution;
-export type DishDTO = Pick<Dish, 'id' | 'shopId' | 'name' | 'imageUrl' | 'category'> & {
+export type DishDTO = Pick<Dish, 'id' | 'shopId' | 'name' | 'imageUrl' | 'category' | 'randomEligible'> & {
   tasteTags: string[] | null;
   allergenTags: string[] | null;
   portion: Portion | null;

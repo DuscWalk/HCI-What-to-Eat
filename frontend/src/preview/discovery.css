@@ -454,3 +454,6 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
   .discovery-search input::placeholder { font-size: 12px; }
   .merchant-metrics { font-size: 11px; gap: 4px 8px; }
 }
+
+.snapshot-note { color: var(--ink-muted); font-size: 12px; white-space: nowrap; }
+.snapshot-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; margin: 0 0 14px; line-height: 1.6; }

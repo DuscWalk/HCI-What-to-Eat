@@ -10,6 +10,8 @@ cd HCI-What-to-Eat
 git switch develop
 ```
 
+首次启动前，按[后端说明](backend/README.md#首次创建本地数据库)在本机运行 Prisma 迁移并导入共享菜单，再按[前端说明](frontend/README.md)启动页面。数据库文件和 `.env` 是本机文件，不需要也不应该从组员电脑复制或提交；后续拉取代码时按后端说明重新生成 Prisma 客户端并应用新增迁移。
+
 每个任务从最新的 `develop` 创建分支：
 
 ```bash

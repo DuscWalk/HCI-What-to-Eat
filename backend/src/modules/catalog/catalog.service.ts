@@ -1,3 +1,5 @@
+import { snapshotListings, videoListings } from '../../demo/snapshot.js';
+import { videoSnapshots } from '../../demo/video-stores.js';
 import { publishedFeatures } from '../semantics/evidence.js';
 import { Prisma, type Dish, type PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
@@ -11,6 +13,7 @@ import type { CatalogDiagnostics, CatalogEntry, DishDTO, Page, ShopDTO } from '.
 
 const shopInclude = { platformListings: true } satisfies Prisma.ShopInclude;
 const dishInclude = { shop: { include: shopInclude }, listings: true } satisfies Prisma.DishInclude;
+const recordedStoreNames = new Set(videoSnapshots.map(store => store.name));
 type ShopRow = Prisma.ShopGetPayload<{ include: typeof shopInclude }>;
 type DishRow = Prisma.DishGetPayload<{ include: typeof dishInclude }>;
 type CatalogDb = Prisma.TransactionClient;
@@ -27,8 +30,12 @@ function decodeStored<T>(read: () => T): T {
 export function toShopDTO(row: ShopRow): ShopDTO {
   return decodeStored(() => ({
     id: row.id, name: row.name, imageUrl: row.imageUrl, category: row.category,
-    distanceMeters: nonnegativeIntSchema.nullable().parse(row.distanceMeters), source: 'MOCK',
+    distanceMeters: nonnegativeIntSchema.nullable().parse(row.distanceMeters), source: process.env.MEITUAN_PREVIEW_CATALOG === '1' ? 'MEITUAN_SNAPSHOT' : 'MOCK',
     platformListings: row.platformListings.map((listing) => ({
+      ...videoListings.get(listing.id),
+      ...(snapshotListings.has(listing.id) && { snapshotDate: '2026-12-20' }),
+      ...(process.env.MEITUAN_PREVIEW_CATALOG === '1' && listing.platformCode === 'MEITUAN' && { isSample: true }),
+      ...(process.env.MEITUAN_PREVIEW_CATALOG === '1' && recordedStoreNames.has(row.name) && { videoSample: true }),
       id: listing.id, shopId: listing.shopId, platformCode: platformCodeSchema.parse(listing.platformCode),
       availability: availabilitySchema.parse(listing.availability),
       etaMinutes: nonnegativeIntSchema.nullable().parse(listing.etaMinutes),
@@ -47,6 +54,7 @@ function parseTags(value: string | null): string[] | null {
 function dishMetadata(row: Dish): CatalogEntry['dish'] {
   return decodeStored(() => ({
     id: row.id, shopId: row.shopId, name: row.name, imageUrl: row.imageUrl, category: row.category,
+    randomEligible: row.randomEligible,
     tasteTags: parseTags(row.tasteTagsJson), allergenTags: parseTags(row.allergenTagsJson),
     portion: portionSchema.nullable().parse(row.portion),
   }));

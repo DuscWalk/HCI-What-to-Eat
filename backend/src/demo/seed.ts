@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { demoShops } from './catalog.js';
+import { randomEligibility } from '../modules/catalog/randomEligibility.js';
 
 export function demoId(key: string): string {
   const hex = createHash('sha256').update(`wte-local-demo-v1:${key}`).digest('hex');
@@ -26,7 +27,7 @@ export async function seedDemo(prisma: PrismaClient) {
         const dishId = demoId(`dish:${dish.id}`);
         const data = { name: dish.name, imageUrl: dish.image, category: dish.category ?? shop.category,
           tasteTagsJson: JSON.stringify(dish.tasteTags), allergenTagsJson: JSON.stringify(dish.allergenTags),
-          portion: 'REGULAR' };
+          portion: 'REGULAR', randomEligible: randomEligibility(dish.name, Math.round(dish.price * 100)) };
         await tx.dish.upsert({ where: { id: dishId }, create: { id: dishId, shopId, ...data }, update: data });
         for (const [index, platformCode] of ['MEITUAN', 'ELEME'].entries()) {
           const id = demoId(`dish-listing:${dish.id}:${platformCode}`);

@@ -95,6 +95,9 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>, dr
   const candidates: Candidate[] = [];
   const seenDishes = new Set<string>();
   for (const entry of catalog) {
+    // Promotion/add-on dishes remain browsable, but the "帮我选" drawer should
+    // only recommend items that can stand as a real choice on their own.
+    if (!entry.dish.randomEligible) continue;
     if (seenDishes.has(entry.dish.id)) continue;
     seenDishes.add(entry.dish.id);
     if (entry.dish.shopId !== entry.shop.id) throw new Error('Catalog dish/shop relationship is inconsistent.');

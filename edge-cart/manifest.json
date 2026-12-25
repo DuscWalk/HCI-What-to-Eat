@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "今天吃什么 · 超模厨房加购助手",
+  "version": "0.1.0",
+  "description": "仅处理本地候选页交给新标签页的超模厨房菜单，不操作结算。",
+  "permissions": ["storage"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [
+    { "matches": ["http://localhost/*"], "js": ["bridge.js"], "run_at": "document_start" },
+    { "matches": ["https://h5.waimai.meituan.com/waimai/mindex/menu*"], "js": ["cart.js"] }
+  ]
+}

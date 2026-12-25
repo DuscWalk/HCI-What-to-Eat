@@ -59,6 +59,7 @@ function previewDishes(shop: PreviewShop, query: string, categorySelected: boole
   const priority = (id: string) => matchOrder.get(id) ?? matchOrder.size;
   return [...shop.dishes].sort((a, b) =>
     priority(a.id) - priority(b.id)
+    || Number(Boolean(a.snapshotNote)) - Number(Boolean(b.snapshotNote))
     || (b.sales ?? 0) - (a.sales ?? 0)
   ).slice(0, 3);
 }
@@ -179,7 +180,7 @@ function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initi
           <MenuImage className="food-photo" src={dish.image} alt={dish.name} />
           <div className="detail-dish-copy">
             <h3>{dish.name}</h3>
-            <p>{dish.taste} · 月售 {dish.sales ?? '未知'}</p>
+            <p>{dish.tag ?? dish.taste} · 月售 {dish.sales ?? '未知'}</p>
             {renderNote?.(dish)}
             <Price value={dish.price} />
           </div>
@@ -205,7 +206,8 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const guest = Boolean(access && !access.account);
   const prepareSession = () => access ? Promise.resolve() : ensureSession();
   const groupKey = access?.account ? `${GROUP_KEY}.${access.account.id}` : GROUP_KEY;
-  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  const sampleView = new URLSearchParams(location.search).get('view');
+  const [activeTab, setActiveTab] = useState<TabId>(() => sampleView === 'five' || sampleView === 'nine' ? 'home' : initialTab);
   const accountId = access && (access.account?.id ?? null);
   useLayoutEffect(() => {
     if (accountId !== undefined) rememberMainTab(accountId, activeTab);
@@ -263,8 +265,10 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     setCandidateRows(page.items);
     setPicks(page.items.map(({ groupId: group, dish, quantity }) => {
       const offer = dish.offers.find(o => o.id === dish.lowestComparableOfferId);
+      const cents = dish.shop.platformListings.some(listing => listing.isSample || listing.snapshotDate)
+        ? offer?.price?.components?.dishCents : offer?.price?.totalCents;
       return { groupId: group, shop: { id: dish.shop.id, name: dish.shop.name, eta: offer?.etaMinutes ?? null } as PreviewShop,
-        dish: { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg', price: offer?.price?.totalCents == null ? null : offer.price.totalCents / 100 } as PreviewDish,
+        dish: { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg', price: cents == null ? null : cents / 100 } as PreviewDish,
         quantity: quantities.shown(pickKey(group, dish.id)) ?? quantity ?? 1 };
     }));
     return list.items;
@@ -589,7 +593,8 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     return fetchDiscovery({ ...browse, homeSeed }, signal, guest);
   }, homeRevision);
-  const visible = homeData.data ?? [];
+  const allShops = homeData.data ?? [];
+  const visible = allShops;
   function openRecordedShop(shopId: string) {
     const shop = visible.find(item => item.id === shopId);
     if (shop) openDetail(shop);
@@ -620,6 +625,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   }
   // 美团式加购，加的是当前分组里的份数。
   function addButton(shop: PreviewShop, dish: PreviewDish) {
+    if (dish.snapshotNote) return <small className="snapshot-note">{dish.snapshotNote}</small>;
     const quantity = quantityOf(dish);
     return <QuantityStepper name={dish.name} quantity={quantity} disabled={!guest && (candidateBusy || !currentGroup)}
       onChange={(next, button) => {
@@ -673,7 +679,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         <div className="shop-grid">{visible.map((shop, index) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) openDetail(shop); }}>
           <div className="merchant-top">
             <button className="merchant-identity" aria-label={`进入${shop.name}`} onClick={() => openDetail(shop)}>
-              <MenuImage className="food-photo" src={shop.image} alt={shop.name} priority={index === 0} />
+              {shop.image && <MenuImage className="food-photo" src={shop.image} alt={shop.name} priority={index === 0} />}
               <div>
                 <div className="merchant-heading">
                   <h3>{shop.name}<ChevronRight size={16} /></h3>
@@ -714,7 +720,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         <div className="detail-toolbar"><button className="detail-back" onClick={() => { setCartOpen(false); setDetail(null); }}><ChevronLeft size={19} />{activeTab === 'records' ? '返回记录' : '返回首页'}</button>
           <button ref={cartButton} className="menu-cart" aria-label={cartLabel} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={17} />{selected.length > 0 && <b>{selected.length}</b>}<span>{currentGroup?.name ?? '候选'}</span></button>
         </div>
-        <header className="detail-shop-header"><MenuImage className="food-photo" src={detail.image} alt={detail.name} /><div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '暂无配送时间' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
+        <header className="detail-shop-header">{detail.image && <MenuImage className="food-photo" src={detail.image} alt={detail.name} />}<div><h1>{detail.name}</h1><div className="detail-metrics"><b><Star size={15} fill="currentColor" />{(detail.rating?.toFixed(1) ?? '暂无评分')}</b><span>月售 {(detail.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(detail.distance)}</span><span><Clock3 size={14} />{detail.eta === null ? '暂无配送时间' : `${detail.eta}分钟`}</span></div><div className="merchant-tags">{detail.branchUnverified && <span>分店待核实</span>}{detail.tags.map((tag) => <span key={tag}>{tag}</span>)}</div></div></header>
         <ShopMenu dishes={detail.dishes} searchTerm={query.trim()}
           searchMatchIds={activeTab === 'home' && query.trim() ? detail.nameMatchedDishIds : undefined}
           relatedDishLabels={activeTab === 'home' && query.trim() ? detail.relatedDishLabels : undefined}
