@@ -7,7 +7,7 @@ export const RECOMMENDATION_NOW = new Date('2026-11-29T08:00:00.000Z');
 export function makeEntry(shopNumber = 1, dishNumber = 101): CatalogEntry {
   const shopId = fixtureId(shopNumber), dishId = fixtureId(dishNumber), listingId = fixtureId(2000 + shopNumber);
   return {
-    dish: { id: dishId, shopId, name: `菜品${dishNumber}`, imageUrl: null, category: '盖饭',
+    dish: { id: dishId, shopId, name: `菜品${dishNumber}`, imageUrl: null, category: '盖饭', randomEligible: true,
       tasteTags: ['辣'], allergenTags: [], portion: 'REGULAR' },
     shop: { id: shopId, name: `店铺${shopNumber}`, imageUrl: null, category: '中餐', distanceMeters: 1000, source: 'MOCK',
       platformListings: [{ id: listingId, shopId, platformCode: 'MEITUAN', availability: 'AVAILABLE',

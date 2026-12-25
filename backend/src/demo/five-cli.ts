@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createPrismaClient, initializeDatabase } from '../db.js';
 import { menus as allMenus, videoListings } from './snapshot.js';
 import { demoId } from './seed.js';
+import { randomEligibility } from '../modules/catalog/randomEligibility.js';
 
 const videoOnly = process.argv.includes('--video');
 const menus = allMenus.filter(m => videoListings.has(m.listingId) === videoOnly);
@@ -19,7 +20,8 @@ try {
         create: { id: shopListingId, shopId, platformCode: 'MEITUAN', ...listing } });
       for (const dish of dishes) {
         const dishId = dish.id;
-        const details = { name: dish.name, category: dish.category, imageUrl: dish.imageUrl, portion: 'REGULAR' };
+        const details = { name: dish.name, category: dish.category, imageUrl: dish.imageUrl, portion: 'REGULAR',
+          randomEligible: randomEligibility(dish.name, dish.priceCents) };
         await tx.dish.upsert({ where: { id: dishId }, create: { id: dishId, shopId, ...details }, update: details });
         const id = demoId('dish-listing:meituan:' + dishId);
         // 仅估算菜单标价和每单配送费，未采集打包费及优惠券。

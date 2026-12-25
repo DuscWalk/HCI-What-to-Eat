@@ -44,7 +44,7 @@ export type PriceResolution =
   | { priceStatus: 'COMPLETE' | 'INCOMPLETE'; price: PriceEstimate; priceIssueCode: null }
   | { priceStatus: 'INVALID'; price: null; priceIssueCode: PriceIssueCode };
 export type OfferDTO = OfferBase & PriceResolution;
-export type DishDTO = Pick<Dish, 'id' | 'shopId' | 'name' | 'imageUrl' | 'category'> & {
+export type DishDTO = Pick<Dish, 'id' | 'shopId' | 'name' | 'imageUrl' | 'category' | 'randomEligible'> & {
   tasteTags: string[] | null;
   allergenTags: string[] | null;
   portion: Portion | null;

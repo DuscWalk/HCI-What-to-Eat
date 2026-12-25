@@ -99,7 +99,7 @@ export function setupDecisionTests() {
       await db.dish.create({ data: { id: dishId, shopId, name: `Dish ${index}` } });
       await db.shopListing.create({ data: { id: listingId, shopId, platformCode: 'MEITUAN', availability: 'AVAILABLE' } });
       await db.dishListing.create({ data: { id: offerId, dishId, shopId, shopListingId: listingId, availability: 'AVAILABLE' } });
-      dishes.push({ id: dishId, shopId, name: `Dish ${index}`, imageUrl: null, category: null,
+      dishes.push({ id: dishId, shopId, name: `Dish ${index}`, imageUrl: null, category: null, randomEligible: true,
         tasteTags: null, allergenTags: null, portion: null, lowestComparableOfferId: null,
         shop: { id: shopId, name: `Shop ${index}`, imageUrl: null, category: null, distanceMeters: null, source: 'MOCK',
           platformListings: [{ id: listingId, shopId, platformCode: 'MEITUAN', availability: 'AVAILABLE', etaMinutes: null,

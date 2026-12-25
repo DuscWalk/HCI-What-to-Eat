@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createPrismaClient, initializeDatabase } from '../db.js';
 import { demoId } from './seed.js';
 import { superModel as shop } from './supermodel.js';
+import { randomEligibility } from '../modules/catalog/randomEligibility.js';
 
 const prisma = createPrismaClient();
 const shopId = demoId(`shop:${shop.id}`);
@@ -17,7 +18,8 @@ try {
       create: { id: shopListingId, shopId, platformCode: 'MEITUAN', ...platform }, update: platform });
     for (const dish of shop.dishes) {
       const dishId = demoId(`dish:${dish.id}`);
-      const details = { name: dish.name, imageUrl: dish.image, category: dish.category, portion: 'REGULAR' };
+      const details = { name: dish.name, imageUrl: dish.image, category: dish.category, portion: 'REGULAR',
+        randomEligible: randomEligibility(dish.name, Math.round(dish.price * 100)) };
       await tx.dish.upsert({ where: { id: dishId }, create: { id: dishId, shopId, ...details }, update: details });
       const id = demoId(`dish-listing:${dish.id}:MEITUAN`);
       // 2026-12-19 菜单快照，仅估算标价，未计额外打包费和优惠。

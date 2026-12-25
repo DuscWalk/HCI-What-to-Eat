@@ -65,6 +65,7 @@ model Dish {
   id               String        @id @default(uuid())
   shopId           String        @map("shop_id")
   name             String
+  randomEligible   Boolean       @default(true) @map("random_eligible")
   imageUrl         String?       @map("image_url")
   category         String?
   description      String?

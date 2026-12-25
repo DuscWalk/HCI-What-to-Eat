@@ -54,6 +54,7 @@ function parseTags(value: string | null): string[] | null {
 function dishMetadata(row: Dish): CatalogEntry['dish'] {
   return decodeStored(() => ({
     id: row.id, shopId: row.shopId, name: row.name, imageUrl: row.imageUrl, category: row.category,
+    randomEligible: row.randomEligible,
     tasteTags: parseTags(row.tasteTagsJson), allergenTags: parseTags(row.allergenTagsJson),
     portion: portionSchema.nullable().parse(row.portion),
   }));

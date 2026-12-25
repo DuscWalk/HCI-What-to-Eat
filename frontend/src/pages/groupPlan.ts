@@ -244,7 +244,9 @@ export function randomOptions(
 ): RandomOption[] {
   const result: RandomOption[] = [];
   for (const group of groups) {
-    const groupItems = items.filter(item => item.groupId === group.id);
+    // Keep manual candidates intact, but only let explicitly eligible dishes
+    // contribute to a random choice or its quoted order total.
+    const groupItems = items.filter(item => item.groupId === group.id && item.dish.randomEligible !== false);
     if (!groupItems.length) continue;
     for (const card of rankShopCards(groupItems, platform, sort)) {
       if (card.offers.some(offer => offer.selectable)) {
