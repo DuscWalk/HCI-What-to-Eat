@@ -641,13 +641,9 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home' || Boolean(detail)}>
     <div className="discovery-top">
     <header className="discovery-header">
-      <a href="/preview" className="discovery-brand"><svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
-        <path fill="#ffd43b" d="M3 20Q6 8 18 10T38 20Q37 37 21 37T3 20"/>
-        <g stroke="currentColor" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 20H39Q36 36 21 36T3 20ZM14 39H28M22 18L36 3M28 18L42 8"/>
-          <path d="M15 25Q19 31 25 25"/>
-        </g>
-      </svg><div>今天吃什么</div></a>
+      <a href="/preview" className="discovery-brand">
+        <img src="/chopick.svg" alt="筷选 Chopick" width="182" height="40" />
+      </a>
       <div className="discovery-location"><MapPin size={16} /><span>南大鼓楼校区</span></div>
       <div className="discovery-search"><Search size={21} /><input aria-label="搜索商家或菜品" placeholder="搜索商家、菜品" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button aria-label="清空搜索" onClick={() => setQuery('')}><X size={17} /></button>}</div>
       {!detail && <button ref={cartButton} className="header-selection" aria-label={cartLabel} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={19} /><span>我的候选</span>{currentGroup && <em>{currentGroup.name}</em>}{selected.length > 0 && <b>{selected.length}</b>}</button>}
