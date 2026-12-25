@@ -310,6 +310,11 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     },
   });
   const cartPanel = useRef<HTMLElement>(null);
+  const cartList = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // 只复位新分组的列表，保留外框及其展开动画的生命周期。
+    if (cartList.current) cartList.current.scrollTop = 0;
+  }, [currentGroup?.id]);
   const cartOrigin = useRef<DOMRect | null>(null);
   const helperButton = useRef<HTMLButtonElement>(null);
   const cartButton = useRef<HTMLButtonElement>(null);
@@ -732,7 +737,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         <button className="discovery-icon" aria-label="收起候选购物车" onClick={() => { setCartOpen(false); cartButton.current?.focus(); }}><X size={20} /></button>
       </div></header>
       <GroupTabs groups={groups} current={currentGroup?.id} counts={groupCounts} onSelect={chooseGroup} onCreate={createGroup} onDelete={group => setGroupAction({ action: 'delete', group })} canCreate={groups.length < groupLimit} disabled={candidateBusy} />
-      <div className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>本组暂无菜品</h3><p>点击菜品旁的“+”即可添加</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={dish.id} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
+      <div ref={cartList} className="candidate-scroll">{!selected.length ? <div className="candidate-empty"><ShoppingBag size={34} /><h3>本组暂无菜品</h3><p>点击菜品旁的“+”即可添加</p></div> : selected.map(({ shop, dish }) => <SwipeToDelete key={`${currentGroup?.id}:${dish.id}`} label={`移除${dish.name}`} disabled={candidateBusy} onDelete={() => remove(dish.id)}><article className="candidate-item">
         <MenuImage className="food-photo" src={dish.image} alt={dish.name} />
         <div><h3>{dish.name}</h3><p>{shop.name}</p><div className="candidate-price"><Price value={dish.price} /><small>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</small>{addButton(shop, dish)}</div></div>
       </article></SwipeToDelete>)}</div>
