@@ -1,0 +1,21 @@
+-- Refine taste coverage for fixed entrees and keep standalone rice/sides untagged.
+UPDATE "dishes" SET "taste_tags_json" = NULL, "allergen_tags_json" = '["乳制品"]' WHERE "id" = 'a1995f39-d772-5536-8252-57ab835146fb';
+UPDATE "dishes" SET "taste_tags_json" = NULL, "allergen_tags_json" = '["乳制品"]' WHERE "id" = '433db513-d2dd-5415-a4a9-bb17ba133583';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = '["辣椒"]' WHERE "id" = '001987ed-63f5-5119-a56d-9424d2af1173';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = '["牛肉"]' WHERE "id" = '192ea99f-b03e-59b6-bfab-c29fc6693b72';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = '["牛肉"]' WHERE "id" = '12bdd7c1-856a-54bb-8460-8b5f632e20a1';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = '2791acee-e564-5528-a30c-a4a01425c12c';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = '["牛肉", "海鲜"]' WHERE "id" = '000eca68-9dab-5513-b849-f75fbc2b2977';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = '["牛肉", "海鲜"]' WHERE "id" = '7fc071cb-ffb5-5d85-a54c-35890f771e5d';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = '8cdd235c-3f4a-5e1d-95b1-e2bb1d45dc65';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = '1dfd6882-85a2-5c96-8d0b-4420273644e7';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = 'c9ee5c2a-83bf-5ea5-9ee3-370df108f573';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = '["海鲜"]' WHERE "id" = '325c4c57-769a-587a-8b53-9ca80bdb6e2a';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = 'f5bd6ebd-58a1-5c98-97a2-d36498d672ca';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = '7701c2ce-c125-5f72-a2ec-954044ea9a69';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = '18a62c94-51ed-5f24-84e9-8c8bec2f8489';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = 'd8d6994e-96b4-5d61-964e-f3a9fd2a82ef';
+UPDATE "dishes" SET "taste_tags_json" = '["家常"]', "allergen_tags_json" = NULL WHERE "id" = 'e620f30e-68a9-5336-8269-6f850dd936b3';
+UPDATE "dishes" SET "taste_tags_json" = '["甜口"]', "allergen_tags_json" = NULL WHERE "id" = 'f710ea3b-088f-5566-81a5-842cff141ced';
+UPDATE "dishes" SET "taste_tags_json" = '["香辣"]', "allergen_tags_json" = '["辣椒"]' WHERE "id" = 'a94709c0-1303-581b-99fc-10cd063b0c65';
+UPDATE "dishes" SET "taste_tags_json" = '["香辣", "清淡"]', "allergen_tags_json" = '["辣椒"]' WHERE "id" = '95851735-e0e5-53b3-96d2-fc2f9415a4f2';
