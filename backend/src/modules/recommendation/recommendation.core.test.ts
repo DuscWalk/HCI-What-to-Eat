@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { makeContext, makeEntry, makeHistory, fixtureId, RECOMMENDATION_NOW as now } from '../../testing/recommendation.js';
-import { computeRecommendation, qualityScore, recommend } from './recommendation.core.js';
+import { computeDishRecommendations, computeRecommendation, qualityScore, recommend } from './recommendation.core.js';
 import { DEFAULT_QUALITY_WEIGHTS, DEFAULT_RECOMMENDATION_POLICY } from './recommendation.policy.js';
 import type { Conditions } from './recommendation.schemas.js';
 import type { RecommendationContext, RecommendInput } from './recommendation.types.js';
@@ -25,6 +25,17 @@ describe('saved preferences', () => {
 });
 
 describe('pure recommendation filtering and DTOs', () => {
+  test('the drawer skips add-ons before pagination even when their taste matches', () => {
+    const addon = makeEntry(1, 101);
+    addon.dish.randomEligible = false;
+    const meal = makeEntry(1, 102);
+    for (const tags of [[], ['辣']]) {
+      const { data } = computeDishRecommendations(input({ catalog: [addon, meal] }), 0, tags, 1);
+      expect(data.total).toBe(1);
+      expect(data.items[0]?.dish.id).toBe(meal.dish.id);
+    }
+  });
+
   test('groups logical shops, preserves DTO fields and returns only matching dishes', () => {
     const result = recommend(input({ catalog: [makeEntry(1, 101), makeEntry(1, 102), makeEntry(2, 201)], requestedShopCount: 1 }));
     expect(result.items).toHaveLength(1);

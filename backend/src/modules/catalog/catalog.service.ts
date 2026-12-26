@@ -1,3 +1,4 @@
+import { allowsDrinkRecommendation } from './randomEligibility.js';
 import { snapshotListings, videoListings } from '../../demo/snapshot.js';
 import { videoSnapshots } from '../../demo/video-stores.js';
 import { publishedFeatures } from '../semantics/evidence.js';
@@ -51,10 +52,10 @@ function parseTags(value: string | null): string[] | null {
   return value === null ? null : storedTagsSchema.parse(JSON.parse(value));
 }
 
-function dishMetadata(row: Dish): CatalogEntry['dish'] {
+function dishMetadata(row: Dish, shopCategory: string | null): CatalogEntry['dish'] {
   return decodeStored(() => ({
     id: row.id, shopId: row.shopId, name: row.name, imageUrl: row.imageUrl, category: row.category,
-    randomEligible: row.randomEligible,
+    randomEligible: row.randomEligible && allowsDrinkRecommendation(shopCategory, row.name, row.category),
     tasteTags: parseTags(row.tasteTagsJson), allergenTags: parseTags(row.allergenTagsJson),
     portion: portionSchema.nullable().parse(row.portion),
   }));
@@ -70,7 +71,7 @@ export async function loadCatalog(prisma: CatalogDb): Promise<CatalogEntry[]> {
     if (!row.dishes.length) continue;
     const shop = toShopDTO(row);
     for (const item of row.dishes) {
-      const dish = dishMetadata(item);
+      const dish = dishMetadata(item, shop.category);
       const facts = { ...dish, shopCategory: shop.category, description: item.description };
       entries.push({ dish, shop, dishListings: item.listings, description: item.description,
         semanticFeatures: publishedFeatures(facts, item.semantics) });
@@ -87,7 +88,7 @@ export function toDishDTO(row: DishRow, diagnose: CatalogDiagnostics = reportInv
     if (offer.priceStatus === 'INVALID') diagnose({ offerId: offer.id, code: offer.priceIssueCode });
   }
   return decodeStored(() => ({
-    ...dishMetadata(row), shop: toShopDTO(row.shop),
+    ...dishMetadata(row, row.shop.category), shop: toShopDTO(row.shop),
     offers: resolved.offers, lowestComparableOfferId: resolved.lowestComparableOfferId,
   }));
 }

@@ -217,7 +217,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "16a8de2a-e23b-5c95-9d11-344e702fb55c",
@@ -553,7 +553,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "7dc384d8-d258-5a79-9872-60e217003e4a",
@@ -567,7 +567,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "32786153-4dcc-50e5-94e5-024920af3174",
@@ -581,7 +581,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "a1995f39-d772-5536-8252-57ab835146fb",
@@ -721,7 +721,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "浓郁纯正的烤榛果风味，融入赤道核心产区生打好椰，饱满自然，搭配IIAC金奖咖啡豆，新鲜现磨，交织出丝滑椰香与榛果醇香的层次感。榛么好喝 · 榛果风味生椰拿铁1杯。主要原料：金奖咖啡豆、烤榛果风味零卡饮料浓浆、厚椰乳。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "9aad9df1-f2b2-5394-890f-d9605c5b91cb",
@@ -735,7 +735,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "黑金特浓生巧(可可)风味拿铁（冷热可选）。||温馨提示：喝前搅一搅，风味更佳||醇正生巧风味，浓郁丝滑。优质可可豆，产自南北纬20°内黄金产区。搭配IIAC金奖咖啡豆，新鲜现磨。主要原料：金奖咖啡豆、原味调味糖浆、特浓生巧风味乳。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "2be1a5c7-327b-58ee-8640-52e118a3c203",
@@ -749,7 +749,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "茉莉绿茶无糖1杯。清鲜茶底本味。*产品以实物为准，图片仅供参考。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "1e35ad69-0427-5782-9f2c-79ebb8ded2f0",
@@ -763,7 +763,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "木薯糯糯满福糖水1杯。主要原料：纯牛奶，木薯粉圆糖水混合包。本产品含桃胶，桃胶食用量每天≤30克(本产品每天不宜超过7杯)，婴幼儿、孕妇和哺乳期妇女不宜食用。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "09308d1a-fe85-5a42-9352-9cac4fd2ad8d",
@@ -791,7 +791,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "原叶轻乳茶(冷)1杯。茶香馥郁，搭配浓醇奶基底，奶香十足。主要原料：九龙大红袍调味茶/红玉红茶、浓醇奶基底、果葡糖浆、水。 红玉红茶替换九龙大红袍中，具体茶叶品种按门店实际库存提供。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "7e267488-0c8d-596d-ac3a-ee8068893c2d",
@@ -805,7 +805,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "原叶轻乳茶(热)1杯。茶香馥郁，搭配浓醇奶基底，奶香十足。主要原料：九龙大红袍调味茶/红玉红茶、浓醇奶基底、果葡糖浆、水。 红玉红茶替换九龙大红袍中，具体茶叶品种按门店实际库存提供。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "7454bc84-7d99-5a07-bd5e-ddfab3c8553b",
@@ -833,7 +833,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "||温馨提示：产品含小料，请勿大口吞食，三岁以下儿童不建议食用，老人儿童需在监护下食用。||茶香馥郁，浓醇奶基底奶香十足，搭配黑糖珍珠，软糯有嚼劲。黑糖珍珠轻乳茶(冷/大 )1杯。主要原料: 九龙大红袍调味茶/红玉红茶、浓醇奶基底、果葡糖浆、黑糖珍珠、水。 红玉红茶替换九龙大红袍中，具体茶叶品种按门店实际库存提供。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "836f834c-9ca1-5ed2-b6e6-ebce1a4ddee9",
@@ -847,7 +847,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "||温馨提示：产品含小料，请勿大口吞食，三岁以下儿童不建议食用，老人儿童需在监护下食用。||茶香馥郁，浓醇奶基底奶香十足，搭配黑糖珍珠，软糯有嚼劲。黑糖珍珠轻乳茶(热/大)1杯。主要原料: 九龙大红袍调味茶/红玉红茶、浓醇奶基底、果葡糖浆、黑糖珍珠、水。 红玉红茶替换九龙大红袍中，具体茶叶品种按门店实际库存提供。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "b9d81455-5eab-5eb5-8d42-d1a25de67204",
@@ -861,7 +861,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "特调2款百香果-紫皮、黄金百香果，提供高昂的香气和甜度。搭配双瓣茉莉绿茶，清新花香，椰果Q弹。*产品以实物为准，图片仅供参考。主要原料：水，百香果浓浆，椰果，茉莉绿茶。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "59a12ebc-ec27-5b95-b392-760f8ff0d5ba",
@@ -875,7 +875,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "四重奏杨枝甘露1杯。精选元江小台农芒果，经历2000多小时日照带来如刚剥皮般的清新香气，进口南非红西柚，颗颗饱满，迸发清新微酸，再融入泰国软糯西米与爽脆波波，满满咀嚼乐趣，每一口都交织着果香、清爽与弹脆的鲜活体验。主要原料：芒果饮料浓浆、椰浆、芒果晶球西米红西柚果味酱、风味调味糖浆、水。*产品以实物为准，图片仅供参考。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "1afd2cd4-01df-5b69-b9a3-6ae86cc6050a",
@@ -889,7 +889,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "热柠檬红茶1杯。红茶醇香交织柠檬果香，温暖清香。主要原料：红茶，柠檬，白砂糖，水。*产品以实物为准，图片仅供参考。",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "ac1af2f9-263c-5f30-9753-967edff094fb",
@@ -987,7 +987,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "1副",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "9d134977-8f0c-5ddb-8719-2ba3bdcc8d21",
@@ -1001,7 +1001,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "1副",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "f55d8e4d-6fe8-5550-ba9c-82294e0baddf",
@@ -1015,7 +1015,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "1副",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "0546c90e-f00d-55f1-8a84-0776ae7333a2",
@@ -1043,7 +1043,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "1副",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "eda1a6ba-e9ec-55bd-b082-a03b6e2e3d5d",
@@ -1057,7 +1057,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "1副",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "f26bc7d8-fbae-5a99-9e37-28aed2b73344",
@@ -1099,7 +1099,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "1副",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "79dbb257-dba4-5218-9f90-8ba4cb131878",
@@ -1645,7 +1645,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": "【净含量：330ml】为避免饮品过满无法封杯或撒漏，可能存在不完全满杯情况，实际含量以门店实际出餐为准",
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "92975a11-da9e-5439-a8ba-e47208c77b86",
@@ -1799,7 +1799,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "51ad2bb9-d2eb-571e-b8e3-943a704a7b3c",
@@ -1813,7 +1813,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "3c514774-66f9-5aad-b331-c3064528ed9a",
@@ -1911,7 +1911,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "3554418f-4bfe-5778-b51b-1b7bba1a802c",
@@ -2093,7 +2093,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "d3b9024e-aee1-5144-8cfc-bc0205291282",
@@ -2107,7 +2107,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "91df9be9-a8f4-5ea2-b022-9c618ca12381",
@@ -2121,7 +2121,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "0f35b0ab-3eb6-5899-b12f-3f84882493c4",
@@ -2135,7 +2135,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "e997bdea-a9ed-5b6e-9eca-fcb950770adc",
@@ -2149,7 +2149,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "9152bd1e-eb86-55f5-9b3c-46c185bc4058",
@@ -2163,7 +2163,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "11bdef0c-dd97-5d60-84de-c26f598d25df",
@@ -2177,7 +2177,7 @@
       "created_at": "2026-12-24 17:43:58",
       "updated_at": "2026-12-24 17:43:58",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "090d1c6d-8fe7-5764-8886-dec2e616ae2a",
@@ -3451,7 +3451,7 @@
       "created_at": "2026-12-24 17:43:59",
       "updated_at": "2026-12-24 17:43:59",
       "description": null,
-      "random_eligible": true
+      "random_eligible": false
     },
     {
       "id": "afe56c42-567b-5423-b870-f5f40d1d959a",
