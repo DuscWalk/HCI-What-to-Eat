@@ -320,6 +320,22 @@ it('clears all candidates, resets dish buttons and disables checkout while leavi
   expect(screen.getByRole('button', { name: '候选购物车，分组1，1道菜' })).toBeVisible();
 });
 
+it('shows only populated snapshot categories and keeps all tabs when filtering', async () => {
+  const menu = [
+    { ...shops[0]!, isSample: true, category: '米饭快餐、轻食沙拉' },
+    { ...shops[1]!, isSample: true, category: '奶茶咖啡，轻食沙拉、面包烘焙' },
+  ];
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce(menu).mockResolvedValueOnce(menu.slice(0, 1));
+  render(<DiscoveryPreview />);
+  const categories = within(screen.getByRole('group', { name: '商家分类' }));
+  const expected = ['全部美食', '奶茶咖啡', '米饭快餐', '轻食沙拉', '面包烘焙'];
+  const labels = () => categories.getAllByRole('button').map(button => button.textContent);
+  await waitFor(() => expect(labels()).toEqual(expected));
+  fireEvent.click(categories.getByRole('button', { name: '米饭快餐' }));
+  expect(await screen.findByRole('button', { name: '进入小满食堂' })).toBeVisible();
+  expect(labels()).toEqual(expected);
+});
+
 it('filters the new drinks category and allows returning from other categories with no results', async () => {
   render(<DiscoveryPreview />);
   await screen.findByRole('button', { name: '进入小满食堂' });

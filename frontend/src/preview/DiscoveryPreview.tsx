@@ -47,7 +47,16 @@ function refreshChoices(current: { conditions: PreviewConditions; extra: string[
     batchIndex: reset || pageSize !== current.pageSize ? 0 : current.batchIndex };
 }
 
-const categories = ['全部美食', '奶茶咖啡', '家常炒菜', '米饭快餐', '粉面饺子', '轻食沙拉', '汉堡披萨', '甜品饮品', '麻辣烫冒菜', '烧烤炸串', '日韩料理'];
+const defaultCategories = ['全部美食', '奶茶咖啡', '家常炒菜', '米饭快餐', '粉面饺子', '轻食沙拉', '汉堡披萨', '甜品饮品', '麻辣烫冒菜', '烧烤炸串', '日韩料理'];
+
+function menuCategories(shops: PreviewShop[]) {
+  if (!shops.length || !shops.every(shop => shop.isSample)) return defaultCategories;
+  // Match the server's multi-label filter; keep the order stable across personalized refreshes.
+  const labels = new Set(shops.flatMap(shop => shop.category.normalize('NFKC').split(/[、,;|/]+/u))
+    .map(label => label.trim()).filter(Boolean));
+  return [...defaultCategories.filter(label => label === '全部美食' || labels.has(label)),
+    ...[...labels].filter(label => !defaultCategories.includes(label)).sort()];
+}
 
 function Price({ value }: { value: number | null }) {
   return <span className={value === null ? 'price-unknown' : undefined}>{value === null ? '金额未知' : <>¥<b>{money(value)}</b></>}</span>;
@@ -221,6 +230,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   }, []);
   const discoverySessionReady = useRef(false);
   const [category, setCategory] = useState('全部美食');
+  const [categories, setCategories] = useState(defaultCategories);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('综合推荐');
   const [sortOpen, setSortOpen] = useState(false);
@@ -593,6 +603,12 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     return fetchDiscovery({ ...browse, homeSeed }, signal, guest);
   }, homeRevision);
+  // Only rebuild tabs from a complete menu, never from a search or a selected category.
+  useEffect(() => {
+    if (homeData.status === 'ready' && homeData.data && !browse.query && browse.category === '全部美食') {
+      setCategories(menuCategories(homeData.data));
+    }
+  }, [homeData.status, homeData.data, browse.query, browse.category]);
   const allShops = homeData.data ?? [];
   const visible = allShops;
   function openRecordedShop(shopId: string) {

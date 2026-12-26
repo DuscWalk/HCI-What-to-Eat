@@ -191,7 +191,7 @@ describe('public catalog HTTP endpoints', () => {
     expect(data).toMatchObject({ id: DISH, shopId: SHOP, name: '宫保鸡丁', imageUrl: null, category: '盖饭',
       tasteTags: ['辣'], allergenTags: ['花生'], portion: 'REGULAR', lowestComparableOfferId: OFFER });
     expect(Object.keys(data).sort()).toEqual(['id', 'shopId', 'name', 'imageUrl', 'category', 'tasteTags',
-      'allergenTags', 'portion', 'shop', 'offers', 'lowestComparableOfferId'].sort());
+      'allergenTags', 'portion', 'shop', 'offers', 'lowestComparableOfferId', 'randomEligible'].sort());
     expect(data.offers.map((offer: { id: string }) => offer.id)).toEqual([UNKNOWN_OFFER, OFFER]);
     expect(data.offers[0]).toMatchObject({ priceStatus: 'INCOMPLETE', priceIssueCode: null,
       price: { totalCents: null, missingComponents: ['DELIVERY'] } });

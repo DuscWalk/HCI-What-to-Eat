@@ -60,8 +60,14 @@ test('upgrades a populated A catalog by adding only B candidates and preserving 
       preferencesJson: '{"tasteTags":[],"avoidTags":[]}', consentsJson: '{"history":false,"taste":false,"healthGoal":false}',
       settingsJson: '{"candidateLimit":5,"recommendationCount":3,"autoPopupAfterSeconds":null,"showRandom":true,"candidateRetention":null}' } });
     const session = await client.session.create({ data: { id: randomUUID(), userId: user.id, tokenHash: 'b'.repeat(64), createdAt: NOW, expiresAt: LATER } });
-    const shop = await client.shop.create({ data: { name: 'A已有店铺' } });
-    const dish = await client.dish.create({ omit: { description: true }, data: { shopId: shop.id, name: 'A已有菜品', tasteTagsJson: '["清淡"]' } });
+    // Insert only the original columns: the current client also writes default values for newer fields.
+    const shopId = randomUUID();
+    await client.$executeRaw`INSERT INTO shops (id, name) VALUES (${shopId}, 'A已有店铺')`;
+    const shop = await client.shop.findUniqueOrThrow({ where: { id: shopId }, omit: { archived: true } });
+    const dishId = randomUUID();
+    await client.$executeRaw`INSERT INTO dishes (id, shop_id, name, taste_tags_json)
+      VALUES (${dishId}, ${shop.id}, 'A已有菜品', '["清淡"]')`;
+    const dish = await client.dish.findUniqueOrThrow({ where: { id: dishId }, omit: { description: true, randomEligible: true } });
     const listing = await client.shopListing.create({ data: { shopId: shop.id, platformCode: 'MEITUAN', availability: 'AVAILABLE', deliveryFeeCents: 200 } });
     const offer = await client.dishListing.create({ data: { dishId: dish.id, shopId: shop.id, shopListingId: listing.id,
       availability: 'AVAILABLE', priceCents: 1800, packagingFeeCents: 100, discountCents: 100, salesCount: 12 } });
@@ -70,8 +76,8 @@ test('upgrades a populated A catalog by adding only B candidates and preserving 
     expect(await client.user.findUnique({ where: { id: user.id } })).toEqual({ ...user, username: null, passwordHash: null });
     expect(await client.userSetting.findUnique({ where: { userId: user.id } })).toEqual(setting);
     expect(await client.session.findUnique({ where: { id: session.id } })).toEqual(session);
-    expect(await client.shop.findUnique({ where: { id: shop.id } })).toEqual(shop);
-    expect(await client.dish.findUnique({ where: { id: dish.id } })).toEqual({ ...dish, description: null });
+    expect(await client.shop.findUnique({ where: { id: shop.id } })).toEqual({ ...shop, archived: false });
+    expect(await client.dish.findUnique({ where: { id: dish.id } })).toEqual({ ...dish, description: null, randomEligible: true });
     expect(await client.dishListing.findUnique({ where: { id: offer.id } })).toEqual(offer);
     expect(await client.candidate.count()).toBe(0);
     const candidates = new CandidatesService(client, createCandidateCatalog(), { now: () => NOW });

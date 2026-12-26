@@ -52,12 +52,14 @@ model Shop {
   imageUrl         String?       @map("image_url")
   category         String?
   distanceMeters   Int?          @map("distance_meters")
+  archived         Boolean       @default(false)
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @default(now()) @updatedAt @map("updated_at")
   dishes           Dish[]
   platformListings ShopListing[]
   records          Record[]
 
+  @@index([archived])
   @@map("shops")
 }
 

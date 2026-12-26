@@ -58,15 +58,15 @@ export async function writeSelection(tx: Prisma.TransactionClient, userId: strin
   const input = normalized(raw);
   const existing = await tx.record.findUnique({ where: { userId_requestId: { userId, requestId: input.requestId } }, include });
   if (existing) return replay(existing, input);
-  const shop = await tx.shop.findUnique({ where: { id: input.shopId } });
+  const shop = await tx.shop.findUnique({ where: { id: input.shopId, archived: false } });
   if (!shop) throw new AppError('NOT_FOUND');
   if (input.shopListingId) {
-    const listing = await tx.shopListing.findUnique({ where: { id: input.shopListingId } });
+    const listing = await tx.shopListing.findUnique({ where: { id: input.shopListingId, shop: { archived: false } } });
     if (!listing) throw new AppError('NOT_FOUND');
     if (listing.shopId !== shop.id) throw new AppError('VALIDATION_ERROR');
     if (listing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
   }
-  const dishes = await tx.dish.findMany({ where: { id: { in: input.dishIds } } });
+  const dishes = await tx.dish.findMany({ where: { id: { in: input.dishIds }, shop: { archived: false } } });
   if (dishes.length !== input.dishIds.length) throw new AppError('NOT_FOUND');
   if (dishes.some(d => d.shopId !== shop.id)) throw new AppError('VALIDATION_ERROR');
   const row = await tx.record.create({

@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { loadArchivedDishes } from '../catalog/catalog.service.js';
 import type { CatalogEntry } from '../catalog/catalog.types.js';
 import { TASTE_PRESETS, type DerivedTastePreferences } from '../profile/profile.schemas.js';
 import type { RecommendationHistoryRecord } from '../recommendation/recommendation.types.js';
@@ -32,12 +33,14 @@ export function evidenceIndex(catalog: readonly CatalogEntry[], configured: Read
     evidenceFor({ ...dish, shopCategory: shop.category, description }, configured, semanticFeatures)]));
 }
 
+const dishIds = (r: RecommendationHistoryRecord) => r.dishIds ?? (r.dishId ? [r.dishId] : []);
+
 // Do not join a historical snapshot to a different dish after a catalogue replacement.
 export function occasions(catalog: readonly CatalogEntry[], records: readonly RecommendationHistoryRecord[], now: Date, userId: string) {
   const dishes = new Map(catalog.map(({dish}) => [dish.id, dish]));
   const seen = new Set<string>();
   return records.filter(r => r.userId === userId && isEligible(r, now) && !seen.has(r.id) && seen.add(r.id)).map(r => {
-    const ids = (r.dishIds ?? (r.dishId ? [r.dishId] : [])).filter((id, i) => {
+    const ids = dishIds(r).filter((id, i) => {
       const dish = dishes.get(id);
       return dish && dish.shopId === r.shopId && (!r.dishNames || r.dishNames[i] === dish.name);
     });
@@ -45,6 +48,21 @@ export function occasions(catalog: readonly CatalogEntry[], records: readonly Re
   }).filter(r => r.dishes.length).sort((a, b) => b.time - a.time || a.id.localeCompare(b.id));
 }
 type Meals = ReturnType<typeof occasions>;
+
+/** The caller supplies consented history. Only look up missing IDs, never the full retired menu. */
+export async function loadMealContext(tx: Prisma.TransactionClient, catalog: readonly CatalogEntry[],
+  history: readonly RecommendationHistoryRecord[], now: Date, userId: string) {
+  const missing = new Set<string>();
+  for (const row of history) {
+    if (row.userId !== userId || !isEligible(row, now)) continue;
+    for (const id of dishIds(row)) missing.add(id);
+  }
+  if (missing.size) for (const { dish } of catalog) missing.delete(dish.id);
+  const archived = missing.size ? await loadArchivedDishes(tx, [...missing]) : [];
+  const entries = archived.length ? [...catalog, ...archived] : catalog;
+  return { meals: occasions(entries, history, now, userId), entries, archived };
+}
+
 export function historyFingerprint(meals: Meals, index: EvidenceIndex) {
   return digest(meals.map(meal => [meal.id, meal.time, meal.dishes.map(id => [id, [...(index.get(id) ?? [])]])]));
 }
@@ -84,14 +102,18 @@ export function candidates(stats: Map<string, Stats>) {
 // Open-ended learned concepts are published by the background worker only. Existing
 // sliders use the same local evidence even on a fresh database with no worker yet.
 export function resolveDiet(catalog: readonly CatalogEntry[], manual: Readonly<Record<string, number>>,
-  meals: Meals, now: Date, published: readonly string[] = []): DietProfile {
+  meals: Meals, now: Date, published: readonly string[] = [], archived: readonly CatalogEntry[] = []): DietProfile {
   const labels = new Map<string, string>();
   for (const tag of [...TASTE_PRESETS, ...Object.keys(manual)]) labels.set(concept(tag), tag);
-  const index = evidenceIndex(catalog, new Set(labels.keys()));
-  const stats = summarize(meals, index, now);
+  const configured = new Set(labels.keys());
+  const index = evidenceIndex(catalog, configured);
+  // Historical dishes still inform weights and sources, never today's matches or ranking index.
+  const mealEvidence = archived.length ? new Map([...index, ...evidenceIndex(archived, configured)]) : index;
+  const stats = summarize(meals, mealEvidence, now);
   const suggestions = candidates(stats).map(item => item.name).filter(tag => published.includes(tag) && !labels.has(tag)).slice(0, 3);
   for (const tag of suggestions) labels.set(tag, tag);
   const names = new Map(catalog.map(({ dish }) => [dish.id, dish.name]));
+  for (const { dish } of archived) names.set(dish.id, dish.name);
   const deltas = new Map<string, number>();
   const sources = new Map<string, string[]>();
   const hits = new Set<string>();
@@ -117,7 +139,7 @@ const snapshotSchema = z.object({ concepts: z.array(z.string().min(1).max(16)).m
 
 export async function loadDiet(tx: Prisma.TransactionClient, catalog: readonly CatalogEntry[], userId: string, now: Date,
   manual: Readonly<Record<string, number>>, history: readonly RecommendationHistoryRecord[]) {
-  const meals = occasions(catalog, history, now, userId);
+  const { meals, archived } = await loadMealContext(tx, catalog, history, now, userId);
   let published: string[] = [];
   if (meals.length >= 3) {
     const row = await tx.dietSnapshot.findUnique({ where: { userId } });
@@ -126,5 +148,5 @@ export async function loadDiet(tx: Prisma.TransactionClient, catalog: readonly C
       try { published = snapshotSchema.parse(JSON.parse(row.summaryJson)).concepts; } catch { /* Ignore an invalid snapshot. */ }
     }
   }
-  return resolveDiet(catalog, manual, meals, now, published);
+  return resolveDiet(catalog, manual, meals, now, published, archived);
 }
