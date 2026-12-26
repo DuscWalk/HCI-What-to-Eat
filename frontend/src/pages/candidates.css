@@ -90,15 +90,22 @@
 .b-offer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; transition: background-color 140ms var(--ease); }
 .b-offer-row + .b-offer-row { border-top: 1px dashed var(--line); }
 .b-offer-row--picked { background: var(--brand-soft); }
-.b-offer-info { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.b-offer-info { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 46px; }
 .b-offer-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.b-offer-selected { color: var(--ink-strong); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.b-offer-meta { display: flex; align-items: center; flex-wrap: wrap; column-gap: 10px; }
+.b-offer-cancel { min-height: 32px; margin: -8px 0; padding: 0; border: 0; background: none; color: var(--ink-muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
+.b-offer-cancel:disabled { opacity: .55; cursor: default; }
 .b-offer-info p { color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.b-offer-action { display: flex; align-items: center; flex-shrink: 0; gap: 10px; }
-.b-offer-price { display: grid; justify-items: end; gap: 1px; line-height: 1.2; }
-.b-offer-price strong { color: var(--price); font-size: 16px; font-variant-numeric: tabular-nums; }
-.b-offer-price small { color: var(--ink-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.b-offer-action button { min-height: 34px; padding: 4px 14px; border-radius: 999px; font-size: 13px; }
-.b-offer-action button:disabled { opacity: .55; }
+/* 优先为平台和“已选定”留出一行；窄屏让费用说明换行，保留完整金额与操作入口。 */
+.b-offer-action { display: flex; align-items: center; gap: 10px; min-width: min-content; max-width: calc(100% - 90px); }
+/* 让“取消选定”与送达时间同排，选定前后行高不变。 */
+.b-offer-row--picked .b-offer-action { max-width: calc(100% - 114px); }
+.b-offer-price { display: grid; justify-items: end; gap: 1px; line-height: 1.2; text-align: right; }
+.b-offer-price strong { color: var(--price); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.b-offer-price small { color: var(--ink-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; text-wrap: balance; }
+.b-offer-action .button { flex: none; min-height: 34px; padding: 4px 12px; border-radius: 999px; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.b-offer-action button:disabled, .b-offer-action a[aria-disabled=true] { opacity: .55; }
 .b-offer-row--picked .b-offer-action button:disabled { opacity: 1; background: transparent; box-shadow: none; color: var(--brand-deep); }
 .b-offer-empty { padding: 10px 14px; color: var(--ink-muted); font-size: 12px; }
 .b-muted { padding: 16px 4px 4px; color: var(--ink-muted); font-size: 13px; }
@@ -144,6 +151,7 @@
 @media (max-width: 600px) {
   .b-page { padding-top: 16px; }
   .b-group-panel { padding-inline: 12px; }
+  .b-dialog:has(.b-random-card) { padding-inline: 16px; }
   .b-shop-head { padding: 10px 12px 4px; }
   .b-shop-dishes { padding: 0 12px 6px; }
   .b-offer-row { padding: 10px 12px; gap: 8px; }

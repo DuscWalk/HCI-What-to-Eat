@@ -47,7 +47,16 @@ function refreshChoices(current: { conditions: PreviewConditions; extra: string[
     batchIndex: reset || pageSize !== current.pageSize ? 0 : current.batchIndex };
 }
 
-const categories = ['全部美食', '奶茶咖啡', '家常炒菜', '米饭快餐', '粉面饺子', '轻食沙拉', '汉堡披萨', '甜品饮品', '麻辣烫冒菜', '烧烤炸串', '日韩料理'];
+const defaultCategories = ['全部美食', '奶茶咖啡', '家常炒菜', '米饭快餐', '粉面饺子', '轻食沙拉', '汉堡披萨', '甜品饮品', '麻辣烫冒菜', '烧烤炸串', '日韩料理'];
+
+function menuCategories(shops: PreviewShop[]) {
+  if (!shops.length || !shops.every(shop => shop.isSample)) return defaultCategories;
+  // Match the server's multi-label filter; keep the order stable across personalized refreshes.
+  const labels = new Set(shops.flatMap(shop => shop.category.normalize('NFKC').split(/[、,;|/]+/u))
+    .map(label => label.trim()).filter(Boolean));
+  return [...defaultCategories.filter(label => label === '全部美食' || labels.has(label)),
+    ...[...labels].filter(label => !defaultCategories.includes(label)).sort()];
+}
 
 function Price({ value }: { value: number | null }) {
   return <span className={value === null ? 'price-unknown' : undefined}>{value === null ? '金额未知' : <>¥<b>{money(value)}</b></>}</span>;
@@ -69,12 +78,10 @@ const MENU_STICKY_TOP = 44;
 const MENU_HEADING_HEIGHT = 36;
 const MENU_BOTTOM_CLEARANCE = 96;
 
-function ReasonTag({ reason }: { reason?: RecommendationReason }) {
+function ReasonTag({ reason, placeholder = false }: { reason?: RecommendationReason; placeholder?: boolean }) {
   if (!reason) return null;
-  if (reason.kind === 'FREQUENT') return <span className="reason-tag">常点</span>;
-  const label = `根据${reason.tag}偏好推荐`;
-  return <span className="reason-tag" title={label} aria-label={label}>
-    {Array.from(reason.tag).length <= 3 ? `偏好·${reason.tag}` : '偏好推荐'}
+  return <span className={placeholder ? 'reason-space' : 'reason-tag'} aria-hidden={placeholder}>
+    {reason.kind === 'FREQUENT' ? '常点' : reason.tag}
   </span>;
 }
 
@@ -221,6 +228,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   }, []);
   const discoverySessionReady = useRef(false);
   const [category, setCategory] = useState('全部美食');
+  const [categories, setCategories] = useState(defaultCategories);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('综合推荐');
   const [sortOpen, setSortOpen] = useState(false);
@@ -593,12 +601,18 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     return fetchDiscovery({ ...browse, homeSeed }, signal, guest);
   }, homeRevision);
+  // Only rebuild tabs from a complete menu, never from a search or a selected category.
+  useEffect(() => {
+    if (homeData.status === 'ready' && homeData.data && !browse.query && browse.category === '全部美食') {
+      setCategories(menuCategories(homeData.data));
+    }
+  }, [homeData.status, homeData.data, browse.query, browse.category]);
   const allShops = homeData.data ?? [];
   const visible = allShops;
   function openRecordedShop(shopId: string) {
     const shop = visible.find(item => item.id === shopId);
     if (shop) openDetail(shop);
-    else notify('error', homeData.status === 'loading' ? '正在加载菜单，请稍后再试' : homeData.error || '暂未找到该店铺');
+    else notify('error', homeData.status === 'loading' ? '正在加载菜单，请稍后再试' : homeData.error || '该店铺已下架');
   }
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -641,13 +655,9 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     <div className="discovery-home" ref={homeSurface} hidden={activeTab !== 'home' || Boolean(detail)}>
     <div className="discovery-top">
     <header className="discovery-header">
-      <a href="/preview" className="discovery-brand"><svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
-        <path fill="#ffd43b" d="M3 20Q6 8 18 10T38 20Q37 37 21 37T3 20"/>
-        <g stroke="currentColor" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 20H39Q36 36 21 36T3 20ZM14 39H28M22 18L36 3M28 18L42 8"/>
-          <path d="M15 25Q19 31 25 25"/>
-        </g>
-      </svg><div>今天吃什么</div></a>
+      <a href="/preview" className="discovery-brand">
+        <img src="/chopick.svg" alt="筷选 Chopick" width="182" height="40" />
+      </a>
       <div className="discovery-location"><MapPin size={16} /><span>南大鼓楼校区</span></div>
       <div className="discovery-search"><Search size={21} /><input aria-label="搜索商家或菜品" placeholder="搜索商家、菜品" value={query} onChange={(event) => setQuery(event.target.value)} />{query && <button aria-label="清空搜索" onClick={() => setQuery('')}><X size={17} /></button>}</div>
       {!detail && <button ref={cartButton} className="header-selection" aria-label={cartLabel} aria-expanded={cartOpen} aria-controls="candidate-panel" onClick={toggleCart}><ShoppingBag size={19} /><span>我的候选</span>{currentGroup && <em>{currentGroup.name}</em>}{selected.length > 0 && <b>{selected.length}</b>}</button>}
@@ -684,10 +694,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
                 <div className="merchant-heading">
                   <h3>{shop.name}<ChevronRight size={16} /></h3>
                   <div className="merchant-tags">
-                    {homeData.status === 'ready' ? <ReasonTag reason={shop.reason} />
-                      : shop.reason && <span aria-hidden="true" className="reason-space">
-                        {shop.reason.kind === 'FREQUENT' ? '常点' : '偏好推荐'}
-                      </span>}
+                    <ReasonTag reason={shop.reason} placeholder={homeData.status !== 'ready'} />
                     {shop.tags.map(tag => <span key={tag}>{tag}</span>)}
                   </div>
                 </div>
@@ -709,9 +716,9 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
           <PullRefresh key={activeTab} surface={secondarySurface} loading={Boolean(access?.checking)} onRefresh={() => access?.checkAccount()} />
           <AccountPrompt tab={activeTab} open={mode => access?.openAccount(mode, activeTab)} />
         </>
-          : activeTab === 'records' ? <RecordsPage refreshSurface={detail ? undefined : secondarySurface} onChooseShop={openRecordedShop} hasAccount={Boolean(access?.account)} />
+          : activeTab === 'records' ? <RecordsPage refreshSurface={detail ? undefined : secondarySurface} onChooseShop={openRecordedShop} hasAccount={Boolean(access?.account)} accountId={access?.account?.id} />
           : activeTab === 'settings' ? <SettingsPage refreshSurface={secondarySurface} accountId={access?.account?.id} onOpenRecords={() => selectTab('records')} accountMenu={access?.accountMenu} />
-          : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage refreshSurface={secondarySurface} onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
+          : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage refreshSurface={secondarySurface} accountId={access?.account?.id} onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
         {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}
 

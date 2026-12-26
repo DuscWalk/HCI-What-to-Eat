@@ -10,10 +10,13 @@ import type { CandidateCatalog, CandidateDTO, CandidateGroupDTO, CandidateStatus
 // 分组个数上限来自个性化设置 groupLimit（1..GROUP_LIMIT_MAX）。
 export const CANDIDATE_GROUP_LIMIT = GROUP_LIMIT_MAX;
 type GroupRow = CandidateGroup & { shops: CandidateGroupShop[] };
+const currentMenu = { dish: { shop: { archived: false } } } satisfies Prisma.CandidateWhereInput;
+const currentListing = { listing: { shop: { archived: false } } } satisfies Prisma.CandidateGroupShopWhereInput;
+const groupInclude = { shops: { where: currentListing } } satisfies Prisma.CandidateGroupInclude;
 const groupOrder = [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] as const;
 
 export async function normalizeCandidateExpiry(tx: Prisma.TransactionClient, userId: string, now: Date): Promise<void> {
-  await tx.candidate.updateMany({ where: { userId, status: 'ACTIVE', expiresAt: { lte: now } },
+  await tx.candidate.updateMany({ where: { userId, status: 'ACTIVE', ...currentMenu, expiresAt: { lte: now } },
     data: { status: 'EXPIRED', updatedAt: now, statusChangedAt: now, removalReason: null } });
 }
 
@@ -32,13 +35,13 @@ export class CandidatesService {
     });
   }
   private async groups(tx: Prisma.TransactionClient, userId: string, now: Date): Promise<GroupRow[]> {
-    const rows = await tx.candidateGroup.findMany({ where: { userId }, include: { shops: true }, orderBy: [...groupOrder] });
+    const rows = await tx.candidateGroup.findMany({ where: { userId }, include: groupInclude, orderBy: [...groupOrder] });
     if (rows.length) return rows;
-    return [await tx.candidateGroup.create({ data: { userId, name: '分组1', position: 0, createdAt: now, updatedAt: now }, include: { shops: true } })];
+    return [await tx.candidateGroup.create({ data: { userId, name: '分组1', position: 0, createdAt: now, updatedAt: now }, include: groupInclude })];
   }
   private async group(tx: Prisma.TransactionClient, userId: string, groupId: string | undefined, now: Date): Promise<GroupRow> {
     if (!groupId) return (await this.groups(tx, userId, now))[0]!;
-    const row = await tx.candidateGroup.findFirst({ where: { id: groupId, userId }, include: { shops: true } });
+    const row = await tx.candidateGroup.findFirst({ where: { id: groupId, userId }, include: groupInclude });
     if (!row) throw new AppError('NOT_FOUND'); return row;
   }
   private groupDto(row: GroupRow): CandidateGroupDTO {
@@ -46,7 +49,7 @@ export class CandidatesService {
       shops: [...row.shops].sort((a, b) => a.shopId < b.shopId ? -1 : 1).map(({ shopId, shopListingId }) => ({ shopId, shopListingId })) };
   }
   private async getRow(tx: Prisma.TransactionClient, groupId: string, dishId: string): Promise<Candidate> {
-    const row = await tx.candidate.findUnique({ where: { groupId_dishId: { groupId, dishId } } });
+    const row = await tx.candidate.findUnique({ where: { groupId_dishId: { groupId, dishId }, ...currentMenu } });
     if (!row) throw new AppError('NOT_FOUND'); return row;
   }
   private active(row: Candidate): void {
@@ -78,7 +81,7 @@ export class CandidatesService {
   }
   private async full(tx: Prisma.TransactionClient, userId: string, groupId: string): Promise<boolean> {
     const { settings } = await getUserSettings(tx, userId);
-    return await tx.candidate.count({ where: { groupId, status: 'ACTIVE' } }) >= settings.candidateLimit;
+    return await tx.candidate.count({ where: { groupId, status: 'ACTIVE', ...currentMenu } }) >= settings.candidateLimit;
   }
   private fresh(now: Date) {
     // 删掉或过期的菜再次加入时按新候选处理：一份、不指定平台、排到最前。
@@ -100,7 +103,7 @@ export class CandidatesService {
       const taken = new Set(rows.map((row) => row.name));
       for (let i = 1; !name; i++) if (!taken.has(`分组${i}`)) name = `分组${i}`;
       const position = rows.reduce((max, row) => Math.max(max, row.position + 1), 0);
-      return this.groupDto(await tx.candidateGroup.create({ data: { userId, name, position, createdAt: now, updatedAt: now }, include: { shops: true } }));
+      return this.groupDto(await tx.candidateGroup.create({ data: { userId, name, position, createdAt: now, updatedAt: now }, include: groupInclude }));
     });
   }
   async reorderGroups(userId: string, groupIds: string[]): Promise<{ items: CandidateGroupDTO[] }> {
@@ -125,7 +128,7 @@ export class CandidatesService {
   async renameGroup(userId: string, groupId: string, name: string): Promise<CandidateGroupDTO> {
     return this.write(userId, async (tx, now) => {
       const group = await this.group(tx, userId, groupId, now);
-      return this.groupDto(await tx.candidateGroup.update({ where: { id: group.id }, data: { name, updatedAt: now }, include: { shops: true } }));
+      return this.groupDto(await tx.candidateGroup.update({ where: { id: group.id }, data: { name, updatedAt: now }, include: groupInclude }));
     });
   }
   async deleteGroup(userId: string, groupId: string): Promise<void> {
@@ -139,10 +142,10 @@ export class CandidatesService {
     return this.write(userId, async (tx, now) => {
       const group = await this.group(tx, userId, groupId, now);
       const key = { groupId_shopId: { groupId: group.id, shopId } };
-      if (shopListingId === null) await tx.candidateGroupShop.deleteMany({ where: { groupId: group.id, shopId } });
+      if (shopListingId === null) await tx.candidateGroupShop.deleteMany({ where: { groupId: group.id, shopId, ...currentListing } });
       else {
         // Identity-only read, like getOfferDishId: A owns everything else about the listing.
-        const listing = await tx.shopListing.findUnique({ where: { id: shopListingId }, select: { shopId: true, availability: true } });
+        const listing = await tx.shopListing.findUnique({ where: { id: shopListingId, shop: { archived: false } }, select: { shopId: true, availability: true } });
         if (!listing) throw new AppError('NOT_FOUND');
         if (listing.shopId !== shopId) throw new AppError('VALIDATION_ERROR');
         if (listing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
@@ -171,7 +174,8 @@ export class CandidatesService {
   } = {}) {
     return this.write(userId, async (tx, now) => {
       if (groupId) await this.group(tx, userId, groupId, now);
-      const where = { userId, status, ...(groupId ? { groupId } : {}) }; const total = await tx.candidate.count({ where });
+      const where = { userId, status, ...currentMenu, ...(groupId ? { groupId } : {}) };
+      const total = await tx.candidate.count({ where });
       const skip = (page - 1) * pageSize;
       const rows = skip >= total ? [] : await tx.candidate.findMany({ where, skip, take: pageSize,
         orderBy: [{ createdAt: 'desc' }, { dishId: 'desc' }, { groupId: 'desc' }] });
@@ -211,7 +215,7 @@ export class CandidatesService {
   async clear(userId: string, groupId?: string): Promise<void> {
     return this.write(userId, async (tx, now) => {
       if (groupId) await this.group(tx, userId, groupId, now);
-      await tx.candidate.updateMany({ where: { userId, status: 'ACTIVE', ...(groupId ? { groupId } : {}) },
+      await tx.candidate.updateMany({ where: { userId, status: 'ACTIVE', ...currentMenu, ...(groupId ? { groupId } : {}) },
         data: { status: 'DELETED', removalReason: 'CLEAR', updatedAt: now, statusChangedAt: now } });
     });
   }
@@ -245,7 +249,7 @@ export class CandidatesService {
   }
   async random(userId: string): Promise<{ item: DishDTO | null }> {
     return this.write(userId, async (tx) => {
-      const rows = await tx.candidate.findMany({ where: { userId, status: 'ACTIVE' }, select: { dishId: true }, distinct: ['dishId'], orderBy: { dishId: 'asc' } });
+      const rows = await tx.candidate.findMany({ where: { userId, status: 'ACTIVE', ...currentMenu }, select: { dishId: true }, distinct: ['dishId'], orderBy: { dishId: 'asc' } });
       if (!rows.length) return { item: null };
       const selected = rows[this.draw(rows.length)]; if (!selected) throw new AppError('INTERNAL_ERROR');
       return { item: await this.dish(tx, selected.dishId) };

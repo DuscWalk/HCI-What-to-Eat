@@ -5,7 +5,7 @@ import { loadCatalog } from '../catalog/catalog.service.js';
 import { getTrustedProfileContext } from '../profile/profile.service.js';
 import { loadRecommendationHistory } from '../records/records.service.js';
 import { digest, fingerprint, menuFields, type DishFacts } from './evidence.js';
-import { candidates, evidenceIndex, historyFingerprint, occasions, summarize } from './profile.js';
+import { candidates, evidenceIndex, historyFingerprint, loadMealContext, summarize } from './profile.js';
 import { validateFeatures, type SemanticProvider } from './provider.js';
 
 const LEASE_MS = 180000;
@@ -22,7 +22,7 @@ function facts(row: { name: string; category: string | null; description: string
 export async function scan(db: PrismaClient, now: Date, version?: string, dryRun = false) {
   const tasks: { key: string; fingerprint: string; nextRunAt: Date }[] = [];
   if (version) {
-    const dishes = await db.dish.findMany({ select: { ...dishFields, id: true, semantics: { select: { fingerprint: true, version: true } } } });
+    const dishes = await db.dish.findMany({ where: { shop: { archived: false } }, select: { ...dishFields, id: true, semantics: { select: { fingerprint: true, version: true } } } });
     for (const dish of dishes) {
       const hash = fingerprint(facts(dish));
       if (dish.semantics?.fingerprint === hash && dish.semantics.version === version) continue;
@@ -84,7 +84,7 @@ async function releaseFailure(db: PrismaClient, jobs: SemanticJob[], now: Date) 
   }
 }
 async function storeMenu(tx: Prisma.TransactionClient, dishId: string, hash: string, version: string, answer: unknown) {
-  const row = await tx.dish.findUnique({ where: { id: dishId }, select: dishFields });
+  const row = await tx.dish.findUnique({ where: { id: dishId, shop: { archived: false } }, select: dishFields });
   if (!row || fingerprint(facts(row)) !== hash) return false;
   const features = validateFeatures(facts(row), answer);
   const data = { fingerprint: hash, version, featuresJson: JSON.stringify(features) };
@@ -104,7 +104,7 @@ async function analyze(db: PrismaClient, tasks: SemanticJob[], provider: Semanti
   const ready: { id: string; job: SemanticJob; hash: string; input: ReturnType<typeof menuFields> }[] = [];
   for (const job of tasks) {
     const id = job.key.slice(5);
-    const dish = await db.dish.findUnique({ where: { id }, select: dishFields });
+    const dish = await db.dish.findUnique({ where: { id, shop: { archived: false } }, select: dishFields });
     const hash = dish && fingerprint(facts(dish));
     if (!dish || !hash || digest([hash, provider.version]) !== job.fingerprint) {
       await db.semanticJob.deleteMany({ where: token(job) });
@@ -139,8 +139,8 @@ async function publish(db: PrismaClient, job: SemanticJob, now: Date) {
     return 0;
   }
   const catalog = await loadCatalog(db);
-  const meals = occasions(catalog, history, now, userId);
-  const index = evidenceIndex(catalog, new Set());
+  const { meals, entries } = await loadMealContext(db, catalog, history, now, userId);
+  const index = evidenceIndex(entries, new Set());
   const concepts = candidates(summarize(meals, index, now)).map(candidate => candidate.name);
   const hash = digest([historyFingerprint(meals, index), concepts]);
   return runSqliteWriteTransaction(db, async tx => {

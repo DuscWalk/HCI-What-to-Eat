@@ -1,4 +1,9 @@
-# 今天吃什么
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="frontend/public/chopick-dark.svg">
+    <img src="frontend/public/chopick.svg" alt="筷选 Chopick" width="273" height="60">
+  </picture>
+</h1>
 
 南京大学《人机交互课程》小组项目，帮助用户浏览餐饮选项、比较候选并记录用餐选择。
 

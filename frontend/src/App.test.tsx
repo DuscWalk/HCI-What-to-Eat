@@ -14,6 +14,7 @@ it('opens the home tab from the root URL', async () => {
   render(<App />);
 
   expect(window.location.pathname).toBe('/');
+  expect(await screen.findByRole('link', { name: '筷选 Chopick' })).toHaveAttribute('href', '/preview');
   expect(await screen.findByRole('textbox', { name: '搜索商家或菜品' })).toBeVisible();
   expect(screen.getByRole('button', { name: '首页', current: 'page' })).toBeVisible();
   expect(await screen.findByRole('heading', { name: '暂无相关商家' })).toBeVisible();

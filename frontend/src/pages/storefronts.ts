@@ -29,3 +29,8 @@ const links = new Map([
 export function storefrontUrl(listing: { id: string; platformCode: string }) {
   return listing.platformCode === 'MEITUAN' ? links.get(listing.id) : undefined;
 }
+
+export function navigateToStorefront(url: string) {
+  // 在当前标签页前往门店，保留候选页供浏览器后退。
+  window.location.assign(url);
+}

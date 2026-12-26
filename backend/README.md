@@ -21,9 +21,17 @@ PowerShell 创建 `.env` 的命令是 `Copy-Item .env.example .env`。默认数�
 python scripts/import-meituan-catalog.py backend/prisma/dev.db
 ```
 
-导入脚本只接受门店和菜品表均为空的数据库，不会删除或覆盖已有数据。已经有本机数据库时，拉取代码后只需在 `backend/` 执行 `npm run prisma:generate` 和 `npm run prisma:migrate`；不要对有数据的数据库运行快照导入脚本。数据库迁移会保留已有菜品，并为新字段提供默认值。
+默认仅允许向四张菜单表均为空的数据库导入。已导入同一份快照的数据库只需在 `backend/` 执行 `npm run prisma:generate` 和 `npm run prisma:migrate`，不要重复导入。
 
-完成导入后，在 `backend/` 启动 API：
+如需从旧模拟菜单切换到这份快照，先暂停写入，备份并校验数据库，在**备份的副本**上完成上述迁移，再从仓库根目录执行：
+
+```sh
+python scripts/import-meituan-catalog.py --archive-current /path/to/migrated-copy.db
+```
+
+该选项在同一事务内归档旧店、将旧菜单的活跃候选标记为过期并导入快照。原有账号、设置、历史、分组和候选数量保留；已授权的历史仍可作为偏好依据，旧菜不会再被推荐。新旧 ID 冲突或校验失败会回滚。核对副本后再切换服务，保留原库以备回退。
+
+完成导入后，在 `backend/.env` 或服务环境中设置 `MEITUAN_PREVIEW_CATALOG=1`，以启用美团快照的价格、可售状态和分类展示。然后在 `backend/` 启动 API：
 
 ```sh
 npm run dev
