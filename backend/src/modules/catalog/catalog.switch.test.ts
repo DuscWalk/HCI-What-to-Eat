@@ -54,9 +54,40 @@ test('switches a populated menu atomically without losing records, groups or aut
     await run('--archive-current');
     await expect(run('--archive-current')).rejects.toThrow(/already contains snapshot IDs/);
     expect(await db.$queryRaw`PRAGMA foreign_key_check`).toEqual([]);
-    expect((await get('shops')).json().data.total).toBe(21);
-    expect((await get('dishes')).json().data.total).toBe(341);
-    expect((await get('discovery')).json().data.total).toBe(21);
+    expect((await get('shops')).json().data.total).toBe(22);
+    expect((await get('dishes')).json().data.total).toBe(367);
+    expect((await get('discovery')).json().data.total).toBe(22);
+    expect(await db.dish.count({ where: { shop: { archived: false }, tasteTagsJson: null } })).toBe(0);
+    const activeDishes = await db.dish.findMany({ where: { shop: { archived: false } } });
+    for (const dish of activeDishes) {
+      expect(JSON.parse(dish.tasteTagsJson!)).toEqual([expect.stringMatching(/^(家常|清淡|香辣|酸辣|甜口)$/)]);
+      expect(JSON.parse(dish.allergenTagsJson!)).toBeInstanceOf(Array);
+    }
+    expect(activeDishes.find(d => d.name === '卤方干')?.randomEligible).toBe(false);
+    expect(activeDishes.find(d => d.name === '经典泰奶')?.allergenTagsJson).toBe('["乳制品"]');
+    const kfc = (await get('discovery?view=compact&q=' + encodeURIComponent('肯德基'))).json().data.items[0];
+    expect(kfc.dishes).toHaveLength(28);
+    expect(kfc.dishes).toContainEqual(expect.objectContaining({
+      name: '招牌汉堡4件套', salesLowerBound: true,
+      offers: [expect.objectContaining({ salesCount: 200, availability: 'AVAILABLE', price: expect.objectContaining({ components: expect.objectContaining({ dishCents: 3380, deliveryCents: 600 }) }) })],
+    }));
+    const pizza = (await get('discovery?view=compact&q=' + encodeURIComponent('必胜客'))).json().data;
+    expect(pizza.total).toBe(1);
+    const pizzaMenu = pizza.items[0].dishes;
+    expect(pizzaMenu).toHaveLength(16);
+    for (const dish of pizzaMenu) {
+      expect(dish.tasteTags).toHaveLength(1);
+      expect(dish.offers[0].salesCount).toEqual(expect.any(Number));
+    }
+    expect(pizzaMenu).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: '椰椰奶香玉米条', salesLowerBound: true }),
+      expect.objectContaining({ name: '香草凤尾虾[3只装]', salesLowerBound: true }),
+    ]));
+    expect(pizza.items[0].shop).toMatchObject({
+      name: '必胜客（环亚凯瑟琳店）', category: '汉堡披萨', distanceMeters: 1300,
+      platformListings: [{ id: '236bdb3a-203d-4c62-901b-6ca53d21b66e', ratingTenths: 47, etaMinutes: 35, deliveryFeeCents: 0, negativeReviewRatePermille: 0, snapshotDate: '2026-12-26' }],
+    });
+    expect((await get('dishes?shopId=' + pizza.items[0].shop.id)).json().data.total).toBe(16);
     expect((await get('shops/' + shopId)).statusCode).toBe(404);
     expect((await get('dishes/' + dishId)).statusCode).toBe(404);
     expect((await get('dishes?shopId=' + shopId)).json().data.total).toBe(0);
@@ -78,7 +109,7 @@ test('switches a populated menu atomically without losing records, groups or aut
     const menu = vi.fn();
     expect(await runPending(db, now, { version: 'test', dailyLimit: 1, menu })).toMatchObject({ claimed: 1, dishes: 0, failed: 0 });
     expect(menu).not.toHaveBeenCalled();
-    expect((await scan(db, now, 'test', true)).dishes).toBe(341);
+    expect((await scan(db, now, 'test', true)).dishes).toBe(367);
   } finally {
     await app.close();
     await database.close();

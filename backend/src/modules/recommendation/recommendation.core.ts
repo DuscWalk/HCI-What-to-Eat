@@ -115,6 +115,7 @@ function collectCandidates(input: Omit<RecommendInput, 'requestedShopCount'>, dr
     }
     const resolved = resolveDishOffers({ dish: entry.dish, shopListings: entry.shop.platformListings,
       dishListings: entry.dishListings,
+      excludeDeliveryFromBudget: drawerTags !== undefined,
       offerConditions: {
         ...(conditions.maxPriceCents === undefined ? {} : { maxPriceCents: conditions.maxPriceCents }),
         ...(conditions.maxEtaMinutes === undefined ? {} : { maxEtaMinutes: conditions.maxEtaMinutes }),

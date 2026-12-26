@@ -55,11 +55,12 @@ function lowestId(offers: readonly OfferDTO[]): string | null {
 }
 
 /** Pure shared pricing boundary: no database, HTTP, logging or mutation. */
-export function resolveDishOffers({ dish, shopListings, dishListings, offerConditions = {} }: {
+export function resolveDishOffers({ dish, shopListings, dishListings, offerConditions = {}, excludeDeliveryFromBudget = false }: {
   dish: OfferDish;
   shopListings: readonly OfferShopListing[];
   dishListings: readonly OfferDishListing[];
   offerConditions?: OfferConditions;
+  excludeDeliveryFromBudget?: boolean;
 }): ResolvedDishOffers {
   const conditions = offerConditionsSchema.parse(offerConditions);
   const shopsById = new Map(shopListings.map((listing) => [listing.id, listing]));
@@ -80,8 +81,12 @@ export function resolveDishOffers({ dish, shopListings, dishListings, offerCondi
   }).sort((a, b) => compareText(a.platformCode, b.platformCode) || compareText(a.id, b.id));
   const matching = offers.filter((offer) => {
     if (offer.availability !== 'AVAILABLE' || offer.priceStatus === 'INVALID') return false;
-    if (conditions.maxPriceCents !== undefined
-      && (offer.price.totalCents === null || offer.price.totalCents > conditions.maxPriceCents)) return false;
+    // The drawer defers the shared delivery fee to the candidate order.
+    // Per-item packaging and discounts still contribute to the budget.
+    const { totalCents, components } = offer.price;
+    const amount = excludeDeliveryFromBudget && totalCents !== null
+      ? totalCents - (components.deliveryCents ?? 0) : totalCents;
+    if (conditions.maxPriceCents !== undefined && (amount === null || amount > conditions.maxPriceCents)) return false;
     if (conditions.maxEtaMinutes !== undefined
       && (offer.etaMinutes === null || offer.etaMinutes > conditions.maxEtaMinutes)) return false;
     return true;

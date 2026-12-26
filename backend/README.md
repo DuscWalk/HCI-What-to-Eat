@@ -2,7 +2,9 @@
 
 ## 美团店铺快照
 
-仓库包含 21 家店铺、341 个菜品的快照及图片。新组员 clone 后需要在本机创建数据库并导入仓库中的快照；SQLite 数据库文件不提交、不从其他组员电脑复制。菜品的 `random_eligible`、`taste_tags_json` 和 `allergen_tags_json` 也保存在共享快照中，迁移加导入后会和「帮我选」规则保持一致。
+已有 21 店快照的数据库运行 `npm run prisma:migrate` 即可追加必胜客，保留原菜单、候选和历史。必胜客使用 2026-12-26 截图中的券后价，不叠加满 25 减 8。截图标明 20 元起送、满 49 元免配送费，演示数据统一按 0 元配送费计算。已移除两款无完整价格的披萨，未达起送价的单份小食不参与独立推荐。新增肯德基 10 款套餐按券后价录入。每道菜根据菜名、配料及品类估计一种口味。差评率统一设为 0%，并非实测。过敏原空数组表示五类中未标注过敏原，不代表商家确认无过敏原。
+
+仓库包含 22 家店铺、367 个菜品的快照及图片。新组员 clone 后需要在本机创建数据库并导入仓库中的快照；SQLite 数据库文件不提交、不从其他组员电脑复制。菜品的 `random_eligible`、`taste_tags_json` 和 `allergen_tags_json` 也保存在共享快照中，迁移加导入后会和「帮我选」规则保持一致。
 
 ## 首次创建本地数据库
 
@@ -15,7 +17,7 @@ npm run prisma:generate
 npm run prisma:migrate
 ```
 
-PowerShell 创建 `.env` 的命令是 `Copy-Item .env.example .env`。默认数据库路径为 `backend/prisma/dev.db`。接着回到仓库根目录，将共享的 21 店快照导入这个新数据库：
+PowerShell 创建 `.env` 的命令是 `Copy-Item .env.example .env`。默认数据库路径为 `backend/prisma/dev.db`。接着回到仓库根目录，将共享的 22 店快照导入这个新数据库：
 
 ```sh
 python scripts/import-meituan-catalog.py backend/prisma/dev.db
@@ -39,7 +41,7 @@ npm run dev
 
 另开终端，在 `frontend/` 执行 `npm ci` 和 `npm run dev`。前端本地启动方式见[前端说明](../frontend/README.md)。
 
-使用这份 21 店快照时不要再执行 `npm run seed:demo`，否则会额外加入虚拟店铺。`seed:demo` 是另一种互斥的虚拟数据方案，仅在空数据库中单独使用。可选演示门店 `npm run seed:supermodel` 会把 2026-12-19 的超模厨房快照写入当前数据库；重复执行按固定 ID 更新，不自动下架旧菜。
+使用这份 22 店快照时不要再执行 `npm run seed:demo`，否则会额外加入虚拟店铺。`seed:demo` 是另一种互斥的虚拟数据方案，仅在空数据库中单独使用。可选演示门店 `npm run seed:supermodel` 会把 2026-12-19 的超模厨房快照写入当前数据库；重复执行按固定 ID 更新，不自动下架旧菜。
 
 门店链接按平台门店 listing ID 配置在 `frontend/src/pages/storefronts.ts`，可避免同品牌不同分店跳错。菜单价格、可售状态和送达时间为采集或参考值，可能变化；价格估算未覆盖所有额外打包费和优惠，实际以美团为准。
 

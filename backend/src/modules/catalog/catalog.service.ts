@@ -35,6 +35,9 @@ export function toShopDTO(row: ShopRow): ShopDTO {
     platformListings: row.platformListings.map((listing) => ({
       ...videoListings.get(listing.id),
       ...(snapshotListings.has(listing.id) && { snapshotDate: '2026-12-20' }),
+      // Show captured coupon prices on the menu. Delivery is charged at order level.
+      ...((listing.id === '236bdb3a-203d-4c62-901b-6ca53d21b66e' || listing.id === '3e18d3d5-a80d-534d-9c0c-6b7baeec842c')
+        && { snapshotDate: '2026-12-26' }),
       ...(process.env.MEITUAN_PREVIEW_CATALOG === '1' && listing.platformCode === 'MEITUAN' && { isSample: true }),
       ...(process.env.MEITUAN_PREVIEW_CATALOG === '1' && recordedStoreNames.has(row.name) && { videoSample: true }),
       id: listing.id, shopId: listing.shopId, platformCode: platformCodeSchema.parse(listing.platformCode),

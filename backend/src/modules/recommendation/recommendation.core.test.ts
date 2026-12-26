@@ -25,6 +25,14 @@ describe('saved preferences', () => {
 });
 
 describe('pure recommendation filtering and DTOs', () => {
+  test('drawer budget compares the menu unit price and retains delivery for checkout', () => {
+    const meal = makeEntry();
+    meal.shop.platformListings[0]!.deliveryFeeCents = 600;
+    const request = input({ catalog: [meal], conditions: { maxPriceCents: 1000 } });
+    const { data } = computeDishRecommendations(request, 0, [], 1);
+    expect(data.total).toBe(1);
+    expect(data.items[0]?.dish.offers[0]?.price?.totalCents).toBe(1600);
+  });
   test('the drawer skips add-ons before pagination even when their taste matches', () => {
     const addon = makeEntry(1, 101);
     addon.dish.randomEligible = false;
