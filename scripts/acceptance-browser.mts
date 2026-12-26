@@ -188,14 +188,14 @@ try {
   const choose = `${sameShop}?.querySelector('.b-offer-action button:not(:disabled)')`;
   await screenshot('unified-desktop-selection.png');
   await click(choose);
-  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked button')?.textContent === '已选定'`);
+  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
   assert.equal(await db.record.count(), 1); assert.equal(await db.recordDish.count(), 2); passed(current);
 
   current = 'B05 同店再次选定，记录按店铺/次数分层';
   await click(`${sameShop}.querySelector('.qty-button--minus')`);
   await waitFor(`${sameShop}?.querySelectorAll('.b-shop-dish').length === 1`);
   await click(choose);
-  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked button')?.textContent === '已选定'`);
+  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
   assert.equal(await db.record.count(), 2);
   await nav('记录');
   await waitFor("document.querySelector('.shop-summary') !== null");
@@ -479,7 +479,7 @@ try {
   assert.equal(withdrawn.derived?.sources?.[dishName], undefined);
   passed(current);
 
-  current = 'B19 选定后按浏览器返回，原分组可再次前往同一店铺且只记一次';
+  current = 'B19 选定后按浏览器返回可再次前往且只记一次，取消选定同时撤掉记录';
   const shop = await db.shop.create({ data: { name: '塔斯汀' } });
   const listing = await db.shopListing.create({ data: {
     id: '33d73d6a-dbd8-570f-a8c1-a8c3b9369775', shopId: shop.id, platformCode: 'MEITUAN',
@@ -504,6 +504,7 @@ try {
   await click(button('.b-filters', '价格'));
   const backLink = "document.querySelector('.b-group-panel .b-offer-row--picked a')";
   const before = await db.record.count();
+  const activeBefore = await db.record.count({ where: { deletedAt: null } });
   for (const action of [button('.b-group-panel', '选定'), backLink]) {
     await click(action);
     await waitFor("document.title === 'Store'");
@@ -518,6 +519,17 @@ try {
     assert.equal(await evaluate("document.querySelector('.b-offer-selected')?.textContent"), '已选定');
     assert.equal(await db.record.count(), before + 1);
   }
+  await nav('记录');
+  await waitFor("document.querySelector('.shop-summary') !== null");
+  await nav('候选');
+  await waitFor(`${backLink}?.textContent === '前往店铺'`);
+  await click(button('.b-group-panel', '取消选定'));
+  await waitFor(`${button('.b-group-panel', '选定')} != null && !document.querySelector('.b-offer-selected')`);
+  assert.equal(await db.record.count({ where: { deletedAt: null } }), activeBefore);
+  // 取消后再选，是新的一条，不会撞上已删除的记录。
+  await click(button('.b-group-panel', '选定'));
+  await waitFor("document.title === 'Store'");
+  assert.equal(await db.record.count({ where: { deletedAt: null } }), activeBefore + 1);
   await cdp('Fetch.disable');
   passed(current);
 } catch (error) {

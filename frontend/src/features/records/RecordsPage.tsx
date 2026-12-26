@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'rea
 import { dateLabel, labels, request, type MemoryRecord, type Page, type RecordKind, type ShopHistory } from './records.api';
 import { PullRefresh } from '../../components/PullRefresh';
 import { useRemoteData } from '../../useRemoteData';
+import { forgetPickedRecord } from '../../candidatePick';
 import { apiRequest, ensureSession } from '../../api/http';
 import { ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
 import { Toast, useToast } from '../../components/Toast';
@@ -40,7 +41,7 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
     if (busy) return;
     setBusy(true); setError('');
     try {
-      if (deleting) await request(`/records/${record.id}`, { method: 'DELETE' });
+      if (deleting) { await request(`/records/${record.id}`, { method: 'DELETE' }); forgetPickedRecord(record.id); }
       else await request(`/records/${record.id}`, { method: 'PATCH', body: { reason: reason || null, useForRecommendation: use } });
       saved(deleting); close();
     } catch (e) { setError((e as Error).message); }

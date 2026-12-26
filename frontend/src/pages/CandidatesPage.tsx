@@ -1,9 +1,11 @@
 import { navigateToStorefront, storefrontUrl } from './storefronts';
-import { readCandidateReturn, rememberCandidateReturn } from './candidateReturn';
+import { forgetCandidateReturn, readCandidateReturn, rememberCandidateReturn } from './candidateReturn';
+import { isCurrentPick, readPick, savePick, type PickedOffer } from '../candidatePick';
+import { ApiError } from '../api/http';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Dices, GripHorizontal, Soup, Trash2, X } from 'lucide-react';
 import {
-  CANDIDATE_GROUP_NAME_MAX, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
+  CANDIDATE_GROUP_NAME_MAX, cancelSelection, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
   deleteCandidateGroup, fetchCandidateGroups, fetchCandidates, newRequestId, platformLabels, removeCandidate, renameCandidateGroup, reorderCandidateGroups, setCandidateQuantity,
   type Candidate, type CandidateDish, type CandidateGroup, type CandidatePage, type PlatformCode,
 } from '../api/candidates';
@@ -108,13 +110,15 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
   const [platform, setPlatform] = useState<PlatformFilter>(returning?.platform ?? 'ALL');
   const [sort, setSort] = useState<OfferSort>(returning?.sort ?? 'ETA');
   // 只标出当前选定的一家；换选后，上一家恢复「选定」。
-  const [picked, setPicked] = useState<string | null>(returning?.picked ?? null);
+  const [stored] = useState(() => readPick(accountId));
+  const [lastPick, setPicked] = useState<PickedOffer | null>(stored?.picked ?? null);
+  const picked = isCurrentPick(lastPick) ? lastPick : null;
   const [drawnKey, setDrawnKey] = useState<string | null>(returning?.drawnKey ?? null);
   const lastDrawn = useRef(drawnKey);
   const randomDialog = useRef<HTMLDivElement>(null);
   const pendingStore = useRef<string>();
   // 重试或换店后再选回同一项，沿用原来的 requestId，服务器据此不重复记。
-  const requestIds = useRef(new Map<string, string>(returning?.requestIds));
+  const requestIds = useRef(new Map<string, string>(stored?.requestIds));
   const [quantities] = useState(() => createQuantityQueue(
     (key, quantity) => { const [group, dish] = key.split('|'); return setCandidateQuantity(dish!, quantity, group); },
     async (e) => { setError(requestMessage(e)); await refresh().catch(() => undefined); },
@@ -240,31 +244,43 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
     });
   }
   function rememberView() {
-    if (!current || !picked) return;
+    if (!picked) { forgetCandidateReturn(); return; }
+    if (!current) return;
     rememberCandidateReturn(accountId, {
-      groupId: current.id, platform, sort, picked, requestIds: [...requestIds.current], drawnKey,
+      groupId: current.id, platform, sort, drawnKey,
       scrollTop: document.documentElement.scrollTop, dialogScrollTop: randomDialog.current?.scrollTop ?? 0,
     });
   }
   useLayoutEffect(() => {
     // 先提交“已选定”界面并同步写入当前历史项，再跳转。后退只恢复状态，不重放跳转。
     rememberView();
+    savePick(accountId, picked, [...requestIds.current]);
     const url = pendingStore.current;
     if (url) {
       pendingStore.current = undefined;
       navigateToStorefront(url);
     }
-  }, [picked, current?.id, platform, sort, drawnKey]);
+  }, [picked?.recordId, picked?.key, picked?.at, current?.id, platform, sort, drawnKey]);
   function choose(offer: ShopOffer) {
     const key = pickKey(offer);
-    if (lock.current || picked === key) return;
-    const requestId = requestIds.current.get(key) ?? newRequestId();
-    requestIds.current.set(key, requestId);
+    if (lock.current || picked?.key === key) return;
+    // 上一餐的选定已过期，再选同一项应记新的一条。
+    if (lastPick && !picked) requestIds.current.clear();
+    const save = () => {
+      const requestId = requestIds.current.get(key) ?? newRequestId();
+      requestIds.current.set(key, requestId);
+      return confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) });
+    };
     void action(async () => {
       // 同页跳转会中断尚未写完的份数更新。
-      await Promise.all([
+      const [record] = await Promise.all([
+        save().catch(e => {
+          // 原记录已在记录页删除，改记新的一条。
+          if (!(e instanceof ApiError) || e.code !== 'RECORD_DELETED') throw e;
+          requestIds.current.delete(key);
+          return save();
+        }),
         quantities.flush(),
-        confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) }),
       ]);
       const url = storefrontUrl(offer.listing);
       if (url && document.documentElement.dataset.wteCart === '1' && offer.listing.id === '44999d17-716d-4191-868d-bcb3c2b7a45b') {
@@ -272,7 +288,16 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
           items: offer.items.map(({ dish, quantity }) => ({ name: dish.name, quantity })) };
         pendingStore.current = new URL('/cart-transfer.html#' + encodeURIComponent(JSON.stringify(job)), location.origin).href;
       } else pendingStore.current = url;
-      setPicked(key);
+      setPicked({ key, recordId: record.id, at: Date.now() });
+    });
+  }
+  function cancelPick() {
+    if (!picked) return;
+    void action(async () => {
+      await cancelSelection(picked.recordId);
+      // 原记录已删除，再次选定同一项要记新的一条。
+      requestIds.current.delete(picked.key);
+      setPicked(null);
     });
   }
   const pool = useMemo(() => groups ? randomOptions(groups, items, platform, sort) : [], [groups, items, platform, sort]);
@@ -290,7 +315,7 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
     const savings = platformSavings(offers);
     return <div className="b-shop-offers">
       {offers.length ? offers.map(offer => {
-        const label = platformLabels[offer.listing.platformCode], done = picked === pickKey(offer);
+        const label = platformLabels[offer.listing.platformCode], done = picked?.key === pickKey(offer);
         const selectedStoreUrl = done ? storefrontUrl(offer.listing) : undefined;
         const saving = savings.get(offer.key);
         const feeNote = offerFeeNote(offer);
@@ -301,7 +326,10 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
               {selectedStoreUrl && <span className="b-offer-selected">已选定</span>}
               {saving != null && <span className="b-saving">省{yuan(saving)}</span>}
             </div>
-            <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`}</p>
+            <div className="b-offer-meta">
+              <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`}</p>
+              {done && <button type="button" className="b-offer-cancel" disabled={busy} onClick={cancelPick}>取消选定</button>}
+            </div>
           </div>
           <div className="b-offer-action">
             <div className="b-offer-price">
