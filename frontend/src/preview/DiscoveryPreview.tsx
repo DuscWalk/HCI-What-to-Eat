@@ -718,7 +718,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         </>
           : activeTab === 'records' ? <RecordsPage refreshSurface={detail ? undefined : secondarySurface} onChooseShop={openRecordedShop} hasAccount={Boolean(access?.account)} />
           : activeTab === 'settings' ? <SettingsPage refreshSurface={secondarySurface} accountId={access?.account?.id} onOpenRecords={() => selectTab('records')} accountMenu={access?.accountMenu} />
-          : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage refreshSurface={secondarySurface} onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
+          : activeTab === 'candidates' && connectedCandidates ? <CandidatesPage refreshSurface={secondarySurface} accountId={access?.account?.id} onHome={() => selectTab('home')} groupId={groupId} onGroupChange={chooseGroup} /> : <PlaceholderTab tab={activeTab} />}
         {activeTab === 'candidates' && !connectedCandidates && <section className="candidate-handoff"><h2>已保留 {selected.length} 道预览候选</h2><p>B 的候选页面尚未接入当前分支。返回首页后，已选菜品仍保留在候选浮窗中。</p><button className="discovery-primary" onClick={() => selectTab('home')}>返回首页</button></section>}
     </main>}
 

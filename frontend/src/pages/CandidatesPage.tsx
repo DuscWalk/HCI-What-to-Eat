@@ -1,4 +1,5 @@
-import { storefrontUrl } from './storefronts';
+import { navigateToStorefront, storefrontUrl } from './storefronts';
+import { readCandidateReturn, rememberCandidateReturn } from './candidateReturn';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Dices, GripHorizontal, Soup, Trash2, X } from 'lucide-react';
 import {
@@ -27,10 +28,12 @@ import { dishUnitPrice, fastestShopIds, platformSavings, randomOptions, rankShop
 function Photo({ dish }: { dish: CandidateDish }) {
   return <MenuImage src={dish.imageUrl ?? '/food/fallback.svg'} alt={dish.name} />;
 }
-export function CandidateDialog({ title, children, onClose, initialFocus }: {
+export function CandidateDialog({ title, children, onClose, initialFocus, dialogRef }: {
   title: string; children: ReactNode; onClose: () => void; initialFocus?: RefObject<HTMLInputElement>;
+  dialogRef?: RefObject<HTMLDivElement>;
 }) {
-  const dialog = useRef<HTMLDivElement>(null);
+  const localDialog = useRef<HTMLDivElement>(null);
+  const dialog = dialogRef ?? localDialog;
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     (initialFocus?.current ?? dialog.current)?.focus({ preventScroll: true });
@@ -38,11 +41,11 @@ export function CandidateDialog({ title, children, onClose, initialFocus }: {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = overflow; previous?.focus({ preventScroll: true }); };
-  }, [initialFocus]);
+  }, [initialFocus, dialog]);
   return <div className="b-overlay app-dialog-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose(); }}><div className="b-dialog app-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onKeyDown={e => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
     if (e.key === 'Tab') {
-      const nodes = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)') ?? []);
+      const nodes = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled)') ?? []);
       const first = nodes[0], last = nodes[nodes.length - 1];
       if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { e.preventDefault(); last?.focus(); }
       else if (!e.shiftKey && (document.activeElement === last || document.activeElement === dialog.current)) { e.preventDefault(); first?.focus(); }
@@ -79,9 +82,10 @@ const offerFeeNote = (offer: ShopOffer) => {
 /**
  * 候选页：按分组、一店一卡展示。每张卡先列该店的菜品（图、名、份数、左划删除），
  * 底部直接对比这家店在美团/饿了么的报价（不能跨店下单，一行就是一单）；
- * 选定某一行即记一条“最终选定”，不弹提示。跳转到平台商家页由其他成员负责，这里先不做。
+ * 选定某一行即记一条“最终选定”，并跳转到平台商家页。返回后可再次打开已选店铺，不重复记录。
  */
-export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface }: {
+export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refreshSurface }: {
+  accountId?: string;
   refreshSurface?: RefObject<HTMLElement>;
   onHome: () => void; groupId?: string; onGroupChange?: (id: string) => void;
 }) {
@@ -100,12 +104,14 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
   const nameInput = useRef<HTMLInputElement>(null);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<'clear' | 'delete' | null>(null);
-  const [platform, setPlatform] = useState<PlatformFilter>('ALL');
-  const [sort, setSort] = useState<OfferSort>('ETA');
-  const [blocked, setBlocked] = useState<string | null>(null);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
-  const [drawnKey, setDrawnKey] = useState<string | null>(null);
-  const lastDrawn = useRef<string | null>(null);
+  const [returning, setReturning] = useState(() => readCandidateReturn(accountId));
+  const [platform, setPlatform] = useState<PlatformFilter>(returning?.platform ?? 'ALL');
+  const [sort, setSort] = useState<OfferSort>(returning?.sort ?? 'ETA');
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(returning?.picked));
+  const [drawnKey, setDrawnKey] = useState<string | null>(returning?.drawnKey ?? null);
+  const lastDrawn = useRef(drawnKey);
+  const randomDialog = useRef<HTMLDivElement>(null);
+  const pendingStore = useRef<string>();
   // 同一项选定失败后重试沿用原来的 requestId，服务器据此不重复记。
   const requestIds = useRef(new Map<string, string>());
   const [quantities] = useState(() => createQuantityQueue(
@@ -113,7 +119,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
     async (e) => { setError(requestMessage(e)); await refresh().catch(() => undefined); },
   ));
 
-  const current = groups?.find(group => group.id === chosen) ?? groups?.[0];
+  const current = groups?.find(group => group.id === (returning?.groupId ?? chosen)) ?? groups?.[0];
   const groupItems = useMemo(() => items.filter(item => item.groupId === current?.id), [items, current?.id]);
   const shopCards = useMemo(() => rankShopCards(groupItems, platform, sort), [groupItems, platform, sort]);
   const fastestShops = useMemo(() => fastestShopIds(shopCards), [shopCards]);
@@ -156,9 +162,15 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
   function selectGroup(id: string) {
     setChosen(id); onGroupChange?.(id);
   }
-  useEffect(() => {
-    // 当前分组被删掉（或还没选过）时，跟着落到第一个分组上。
-    if (groups?.length && current && current.id !== chosen) selectGroup(current.id);
+  useLayoutEffect(() => {
+    if (!current) return;
+    // 冷启动后退时等列表渲染完再恢复位置。原分组已删除则回到第一组。
+    if (current.id !== chosen) selectGroup(current.id);
+    if (returning) {
+      if (current.id === returning.groupId) document.documentElement.scrollTop = returning.scrollTop;
+      if (randomDialog.current) randomDialog.current.scrollTop = returning.dialogScrollTop;
+      setReturning(undefined);
+    }
   }, [groups, current?.id]);
 
   function changeQuantity(item: Candidate, next: number) {
@@ -226,34 +238,40 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
       setGroups(previous => previous?.map(row => row.id === updated.id ? updated : row) ?? null);
     });
   }
+  function rememberView() {
+    if (!current || !picked.size) return;
+    rememberCandidateReturn(accountId, {
+      groupId: current.id, platform, sort, picked: [...picked], drawnKey,
+      scrollTop: document.documentElement.scrollTop, dialogScrollTop: randomDialog.current?.scrollTop ?? 0,
+    });
+  }
+  useLayoutEffect(() => {
+    // 先提交“已选定”界面并同步写入当前历史项，再跳转。后退只恢复状态，不重放跳转。
+    rememberView();
+    const url = pendingStore.current;
+    if (url) {
+      pendingStore.current = undefined;
+      navigateToStorefront(url);
+    }
+  }, [picked, current?.id, platform, sort, drawnKey]);
   function choose(offer: ShopOffer) {
     const key = pickKey(offer);
     if (lock.current || picked.has(key)) return;
-    // 在点击事件内预留标签页，避免异步保存完成后被浏览器拦截。
-    const url = storefrontUrl(offer.listing);
-    const tab = url ? window.open('about:blank', '_blank') : null;
-    if (tab) tab.opener = null;
-    let saved = false;
     const requestId = requestIds.current.get(key) ?? newRequestId();
     requestIds.current.set(key, requestId);
     void action(async () => {
-      await confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) });
+      // 同页跳转会中断尚未写完的份数更新。
+      await Promise.all([
+        quantities.flush(),
+        confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) }),
+      ]);
+      const url = storefrontUrl(offer.listing);
+      if (url && document.documentElement.dataset.wteCart === '1' && offer.listing.id === '44999d17-716d-4191-868d-bcb3c2b7a45b') {
+        const job = { listing: offer.listing.id, time: Date.now(),
+          items: offer.items.map(({ dish, quantity }) => ({ name: dish.name, quantity })) };
+        pendingStore.current = new URL('/cart-transfer.html#' + encodeURIComponent(JSON.stringify(job)), location.origin).href;
+      } else pendingStore.current = url;
       setPicked(previous => new Set(previous).add(key));
-      saved = true;
-      if (url) {
-        if (tab && !tab.closed) {
-          const transfer = document.documentElement.dataset.wteCart === '1'
-            && offer.listing.id === '44999d17-716d-4191-868d-bcb3c2b7a45b';
-          const job = { listing: offer.listing.id, time: Date.now(),
-            items: offer.items.map(({ dish, quantity }) => ({ name: dish.name, quantity })) };
-          tab.location.replace(transfer
-            ? new URL('/cart-transfer.html#' + encodeURIComponent(JSON.stringify(job)), location.origin).href
-            : url);
-        }
-        else setBlocked(key);
-      }
-    }).finally(() => {
-      if (!saved && tab && !tab.closed) tab.close();
     });
   }
   const pool = useMemo(() => groups ? randomOptions(groups, items, platform, sort) : [], [groups, items, platform, sort]);
@@ -272,12 +290,14 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
     return <div className="b-shop-offers">
       {offers.length ? offers.map(offer => {
         const label = platformLabels[offer.listing.platformCode], done = picked.has(pickKey(offer));
+        const selectedStoreUrl = done ? storefrontUrl(offer.listing) : undefined;
         const saving = savings.get(offer.key);
         const feeNote = offerFeeNote(offer);
         return <div key={offer.key} role="group" className={`b-offer-row${done ? ' b-offer-row--picked' : ''}`} aria-label={`${shopName}（${label}）`}>
           <div className="b-offer-info">
             <div className="b-offer-tags">
               <span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span>
+              {selectedStoreUrl && <span className="b-offer-selected">已选定</span>}
               {saving != null && <span className="b-saving">省{yuan(saving)}</span>}
             </div>
             <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`}</p>
@@ -287,8 +307,10 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
               <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
               {feeNote && <small>{feeNote}</small>}
             </div>
-            {done && blocked === pickKey(offer) && <a href={storefrontUrl(offer.listing)} target="_blank" rel="noopener noreferrer">打开美团门店</a>}
-            <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>
+            {selectedStoreUrl
+              ? <a className="button button-primary" href={busy ? undefined : selectedStoreUrl} rel="noreferrer"
+                  aria-disabled={busy || undefined} onClick={rememberView}>前往店铺</a>
+              : <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>}
           </div>
         </div>;
       }) : <p className="b-offer-empty">暂无可选平台</p>}
@@ -352,7 +374,7 @@ export function CandidatesPage({ onHome, groupId, onGroupChange, refreshSurface 
       {showRandom && <button type="button" className="b-random-fab" aria-label="随机选一个" aria-haspopup="dialog" aria-expanded={Boolean(drawn)}
         disabled={busy} onClick={rollRandom}><Dices size={22} aria-hidden="true" /></button>}
     </>}
-    {drawn && current && <CandidateDialog title={groups && groups.length > 1 ? `随机结果 · ${drawn.group.name}` : '随机结果'}
+    {drawn && current && <CandidateDialog dialogRef={randomDialog} title={groups && groups.length > 1 ? `随机结果 · ${drawn.group.name}` : '随机结果'}
       onClose={() => { if (!busy) { setError(''); setDrawnKey(null); } }}>
       <article key={drawn.key} className="b-shop-card b-random-card" aria-label={drawn.card.shop.name}>
         <header className="b-shop-head">

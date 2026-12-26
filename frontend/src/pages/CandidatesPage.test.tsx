@@ -1,11 +1,21 @@
 import '../test/pointerEvent';
 import { createRef } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { CandidatesPage } from './CandidatesPage';
-import { storefrontUrl } from './storefronts';
+import { navigateToStorefront, storefrontUrl } from './storefronts';
 import { fastestShopIds, platformSavings, type ShopCard, type ShopOffer } from './groupPlan';
 import { defaultSettings } from '../test/settingsFixture';
+
+vi.mock('./storefronts', async importOriginal => ({
+  ...await importOriginal<typeof import('./storefronts')>(), navigateToStorefront: vi.fn(),
+}));
+
+afterEach(() => {
+  vi.mocked(navigateToStorefront).mockClear();
+  window.history.replaceState(null, '', '/');
+  document.documentElement.scrollTop = 0;
+});
 
 // 两家店：谷香小馆在美团、饿了么都有，面面俱到只在饿了么。
 const offer = (id: string, listing: string, platformCode: 'MEITUAN' | 'ELEME', totalCents: number | null, deliveryCents = 300) =>
@@ -21,6 +31,10 @@ const rice = { id: 'dish-1', name: '鸡腿饭', imageUrl: null, shop: guxiang, l
 const soup = { id: 'dish-2', name: '紫菜汤', imageUrl: null, shop: guxiang, lowestComparableOfferId: 'o2m',
   offers: [offer('o2m', 'shop-1-m', 'MEITUAN', 800), offer('o2e', 'shop-1-e', 'ELEME', 700)] };
 const noodle = { id: 'dish-3', name: '牛肉面', imageUrl: null, shop: mian, lowestComparableOfferId: 'o3e', offers: [offer('o3e', 'shop-2-e', 'ELEME', 1800, 200)] };
+const listingId = '33d73d6a-dbd8-570f-a8c1-a8c3b9369775';
+const storeUrl = 'http://dpurl.cn/ywAO9dFz';
+const burger = { ...rice, name: '中国汉堡', shop: { ...guxiang, name: '塔斯汀',
+  platformListings: [{ ...guxiang.platformListings[0]!, id: listingId }] }, offers: [offer('o1m', listingId, 'MEITUAN', 1800)] };
 
 type Group = { id: string; name: string; position: number; shops: { shopId: string; shopListingId: string }[] };
 function server(options: { groups?: Group[]; items?: { groupId: string; dish: typeof rice; quantity?: number }[]; fail?: (method: string, url: string) => Response | Promise<Response> | undefined } = {}) {
@@ -201,15 +215,14 @@ it('sums packaging fee per portion, shows breakdown, and applies the better of c
   expect(row.getByText('配送¥2.00 / 打包¥6.00')).toBeVisible();
 });
 
-it('opens the real storefront only after a successful selection and skips simulated coupons', async () => {
-  const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() };
-  const open = vi.fn(() => tab);
+it('navigates only after a successful selection, reusing the failed request ID and skipping simulated coupons', async () => {
+  const open = vi.fn();
   vi.stubGlobal('open', open);
   const id = '44999d17-716d-4191-868d-bcb3c2b7a45b';
   const dish = { ...rice, shop: { ...guxiang, name: '超模厨房',
     platformListings: [{ ...guxiang.platformListings[0]!, id }] }, offers: [offer('o1m', id, 'MEITUAN', 5000, 0)] };
   let failures = 1;
-  server({ items: [{ groupId: 'g1', dish }], fail: (method, url) =>
+  const { calls } = server({ items: [{ groupId: 'g1', dish }], fail: (method, url) =>
     method === 'POST' && url.endsWith('/selections') && failures-- > 0
       ? Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 }) : undefined });
   render(<CandidatesPage onHome={() => {}} />);
@@ -217,51 +230,161 @@ it('opens the real storefront only after a successful selection and skips simula
   expect(row.getByText('¥50.00')).toBeVisible();
   fireEvent.click(row.getByRole('button', { name: '选定' }));
   await screen.findByText('服务正忙，请稍后重试。');
-  expect(open).toHaveBeenCalledWith('about:blank', '_blank');
-  expect(tab.opener).toBeNull();
-  expect(tab.close).toHaveBeenCalledTimes(1);
-  expect(tab.location.replace).not.toHaveBeenCalled();
+  expect(navigateToStorefront).not.toHaveBeenCalled();
+  expect(row.queryByRole('link')).toBeNull();
   fireEvent.click(row.getByRole('button', { name: '选定' }));
-  await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith('https://dpurl.cn/hXHjBhrz'));
-  expect(tab.location.replace).toHaveBeenCalledTimes(1);
-  expect(row.getByRole('button', { name: '已选定' })).toBeDisabled();
+  await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith('https://dpurl.cn/hXHjBhrz'));
+  expect(open).not.toHaveBeenCalled();
+  expect(navigateToStorefront).toHaveBeenCalledTimes(1);
+  expect(row.getByText('已选定')).toBeVisible();
+  const link = row.getByRole('link', { name: '前往店铺' });
+  expect(link).toHaveAttribute('href', 'https://dpurl.cn/hXHjBhrz');
+  expect(link).not.toHaveAttribute('target');
+  const selectionPosts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'));
+  expect(selectionPosts).toHaveLength(2);
+  expect(selectionPosts[0]!.body).toEqual(selectionPosts[1]!.body);
 });
 
-it('hands the chosen dish and quantity to the installed cart helper only after saving', async () => {
-  const replace = vi.fn();
-  vi.stubGlobal('open', vi.fn(() => ({ location: { replace } })));
+it('restores the same candidate view on browser Back without redirecting or recording again', async () => {
+  window.history.replaceState({ other: 'preserved', wteTab: { accountId: 'a', tab: 'candidates' } }, '', '/preview');
+  const length = window.history.length;
+  const { calls } = server({
+    groups: [{ id: 'g1', name: '午餐', position: 0, shops: [] }, { id: 'g2', name: '晚餐', position: 1, shops: [] }],
+    items: [{ groupId: 'g2', dish: burger }, { groupId: 'g2', dish: noodle }],
+  });
+  const onGroupChange = vi.fn();
+  const page = <CandidatesPage accountId="a" groupId="g1" onGroupChange={onGroupChange} onHome={vi.fn()} />;
+  const first = render(page);
+  fireEvent.click(await screen.findByRole('button', { name: '晚餐，2道菜' }));
+  fireEvent.click(screen.getByRole('button', { name: '美团' }));
+  fireEvent.click(screen.getByRole('button', { name: '价格' }));
+  document.documentElement.scrollTop = 320;
+  fireEvent.click(screen.getByRole('button', { name: '选定' }));
+  await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith(storeUrl));
+  expect(window.history.length).toBe(length);
+  expect(window.history.state.other).toBe('preserved');
+  expect(JSON.stringify(window.history.state)).not.toContain('dpurl.cn');
+  first.unmount();
+
+  // 浏览器丢弃了原页面，后退时根据同一历史项重建组件；共享的分组偏好可能已改变。
+  document.documentElement.scrollTop = 0;
+  onGroupChange.mockClear();
+  const back = render(page);
+  const link = await screen.findByRole('link', { name: '前往店铺' });
+  expect(link).toHaveAttribute('href', storeUrl);
+  expect(link).not.toHaveAttribute('target');
+  expect(screen.getByText('已选定')).toBeVisible();
+  expect(screen.getByRole('button', { name: '晚餐，2道菜', pressed: true })).toBeVisible();
+  expect(onGroupChange).toHaveBeenCalledWith('g2');
+  expect(screen.getByRole('button', { name: '美团', pressed: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: '价格', pressed: true })).toBeVisible();
+  expect(document.documentElement.scrollTop).toBe(320);
+  document.documentElement.scrollTop = 500;
+  link.addEventListener('click', event => event.preventDefault(), { once: true });
+  fireEvent.click(link);
+  back.unmount();
+
+  document.documentElement.scrollTop = 0;
+  const again = render(page);
+  expect(await screen.findByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
+  expect(document.documentElement.scrollTop).toBe(500);
+  expect(navigateToStorefront).toHaveBeenCalledOnce();
+  expect(calls.filter(call => call.method === 'POST')).toHaveLength(1);
+  again.unmount();
+
+  render(<CandidatesPage accountId="b" groupId="g2" onHome={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: '不限', pressed: true })).toBeVisible();
+  expect(screen.queryByText('已选定')).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('restores the same cross-group random result on Back and shares one selection with its shop card', async () => {
+  window.history.replaceState({ wteTab: { accountId: 'a', tab: 'candidates' } }, '');
+  const { calls } = server({
+    groups: [{ id: 'g1', name: '午餐', position: 0, shops: [] }, { id: 'g2', name: '晚餐', position: 1, shops: [] }],
+    items: [{ groupId: 'g1', dish: noodle }, { groupId: 'g2', dish: burger }],
+  });
+  const page = <CandidatesPage accountId="a" groupId="g1" onHome={vi.fn()} />;
+  const first = render(page);
+  const dice = await screen.findByRole('button', { name: '随机选一个' });
+  const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.9);
+  try { fireEvent.click(dice); } finally { randomSpy.mockRestore(); }
+  const dialog = screen.getByRole('dialog');
+  dialog.scrollTop = 190;
+  fireEvent.click(within(dialog).getByRole('button', { name: '选定' }));
+  await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith(storeUrl));
+  first.unmount();
+
+  render(page);
+  const restored = await screen.findByRole('dialog', { name: '随机结果 · 晚餐' });
+  expect(restored.scrollTop).toBe(190);
+  const result = within(restored);
+  expect(result.getByText('已选定')).toBeVisible();
+  expect(result.getByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
+  expect(screen.getByRole('button', { name: '午餐，1道菜', pressed: true })).toBeVisible();
+  fireEvent.click(result.getByRole('button', { name: '查看该分组' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  const row = within(offerRow('塔斯汀（美团）'));
+  expect(row.getByText('已选定')).toBeVisible();
+  expect(row.getByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
+  expect(navigateToStorefront).toHaveBeenCalledOnce();
+  expect(calls.filter(call => call.method === 'POST')).toHaveLength(1);
+});
+
+it('hands the chosen dish and quantity to the installed cart helper once and links directly on Back', async () => {
   const id = '44999d17-716d-4191-868d-bcb3c2b7a45b';
   const dish = { ...rice, name: '黑椒意大利面 一份', shop: { ...guxiang, name: '超模厨房',
     platformListings: [{ ...guxiang.platformListings[0]!, id }] }, offers: [offer('o1m', id, 'MEITUAN', 300, 0)] };
   document.documentElement.dataset.wteCart = '1';
+  window.history.replaceState({ wteTab: { accountId: 'a', tab: 'candidates' } }, '');
   try {
     server({ items: [{ groupId: 'g1', dish, quantity: 2 }] });
-    render(<CandidatesPage onHome={() => {}} />);
+    const page = <CandidatesPage accountId="a" onHome={vi.fn()} />;
+    const first = render(page);
     fireEvent.click(await screen.findByRole('button', { name: '选定' }));
-    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
-    const url = new URL(replace.mock.calls[0]![0]);
+    await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledTimes(1));
+    const url = new URL(vi.mocked(navigateToStorefront).mock.calls[0]![0]);
     expect(url.pathname).toBe('/cart-transfer.html');
     expect(JSON.parse(decodeURIComponent(url.hash.slice(1)))).toEqual({
       listing: id, time: expect.any(Number), items: [{ name: dish.name, quantity: 2 }],
     });
+    first.unmount();
+    render(page);
+    expect(await screen.findByRole('link', { name: '前往店铺' })).toHaveAttribute('href', 'https://dpurl.cn/hXHjBhrz');
+    expect(navigateToStorefront).toHaveBeenCalledOnce();
   } finally { delete document.documentElement.dataset.wteCart; }
 });
 
-it('keeps a manual store link when a new tab is blocked', async () => {
-  vi.stubGlobal('open', vi.fn(() => null));
-  const id = '44999d17-716d-4191-868d-bcb3c2b7a45b';
-  const dish = { ...rice, shop: { ...guxiang, name: '超模厨房',
-    platformListings: [{ ...guxiang.platformListings[0]!, id }] }, offers: [offer('o1m', id, 'MEITUAN', 5000, 0)] };
-  server({ items: [{ groupId: 'g1', dish }] });
-  render(<CandidatesPage onHome={() => {}} />);
+it('waits for queued quantity updates before navigating away from candidates', async () => {
+  let finish!: () => void;
+  const delayed = new Promise<void>(resolve => { finish = resolve; });
+  const { calls } = server({ items: [{ groupId: 'g1', dish: burger }], fail: method =>
+    method === 'PATCH' ? delayed.then(() => Response.json({ data: {} })) : undefined });
+  render(<CandidatesPage onHome={vi.fn()} />);
+  const plus = await screen.findByRole('button', { name: '增加一份：中国汉堡' });
+  fireEvent.click(plus);
+  fireEvent.click(plus);
+  fireEvent.click(screen.getByRole('button', { name: '选定' }));
+  await waitFor(() => expect(calls.some(call => call.method === 'POST')).toBe(true));
+  expect(navigateToStorefront).not.toHaveBeenCalled();
+  await act(async () => finish());
+  await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith(storeUrl));
+  expect(calls.filter(call => call.method === 'PATCH').map(call => call.body)).toEqual([{ quantity: 2 }, { quantity: 3 }]);
+});
+
+it('does not open a shop after the user leaves candidates while the save is pending', async () => {
+  let finish!: (response: Response) => void;
+  const delayed = new Promise<Response>(resolve => { finish = resolve; });
+  const { calls } = server({ items: [{ groupId: 'g1', dish: burger }], fail: method => method === 'POST' ? delayed : undefined });
+  const page = render(<CandidatesPage onHome={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: '选定' }));
-  const link = await screen.findByRole('link', { name: '打开美团门店' });
-  expect(link).toHaveAttribute('href', 'https://dpurl.cn/hXHjBhrz');
-  expect(link).toHaveAttribute('target', '_blank');
+  await waitFor(() => expect(calls.some(call => call.method === 'POST')).toBe(true));
+  page.unmount();
+  await act(async () => finish(Response.json({ data: {} }, { status: 201 })));
+  expect(navigateToStorefront).not.toHaveBeenCalled();
 });
 
 it('records the chosen shop and platform right away without a notice, and reuses the request ID on retry', async () => {
-  vi.stubGlobal('open', vi.fn());
   let failures = 1;
   const { calls } = server({ items: [{ groupId: 'g1', dish: rice }, { groupId: 'g1', dish: noodle }],
     fail: (method, url) => method === 'POST' && url.endsWith('/selections') && failures-- > 0 ? Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 }) : undefined });
@@ -272,8 +395,10 @@ it('records the chosen shop and platform right away without a notice, and reuses
   expect(await screen.findByText('服务正忙，请稍后重试。')).toBeVisible();
   fireEvent.click(row().getByRole('button', { name: '选定' }));
   await waitFor(() => expect(row().getByRole('button', { name: '已选定' })).toBeDisabled());
+  expect(row().getAllByText('已选定')).toHaveLength(1);
+  expect(row().queryByRole('link')).toBeNull();
   expect(screen.queryByText(/已记录/)).not.toBeInTheDocument();
-  expect(window.open).not.toHaveBeenCalled();
+  expect(navigateToStorefront).not.toHaveBeenCalled();
   const posts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'));
   expect(posts).toHaveLength(2);
   expect(posts[0]!.body).toEqual(posts[1]!.body);
