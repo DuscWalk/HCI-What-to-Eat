@@ -1,3 +1,4 @@
+import { allowsDrinkRecommendation } from './randomEligibility.js';
 import { snapshotListings, videoListings } from '../../demo/snapshot.js';
 import { videoSnapshots } from '../../demo/video-stores.js';
 import { publishedFeatures } from '../semantics/evidence.js';
@@ -34,6 +35,9 @@ export function toShopDTO(row: ShopRow): ShopDTO {
     platformListings: row.platformListings.map((listing) => ({
       ...videoListings.get(listing.id),
       ...(snapshotListings.has(listing.id) && { snapshotDate: '2026-12-20' }),
+      // Show captured coupon prices on the menu. Delivery is charged at order level.
+      ...((listing.id === '236bdb3a-203d-4c62-901b-6ca53d21b66e' || listing.id === '3e18d3d5-a80d-534d-9c0c-6b7baeec842c')
+        && { snapshotDate: '2026-12-26' }),
       ...(process.env.MEITUAN_PREVIEW_CATALOG === '1' && listing.platformCode === 'MEITUAN' && { isSample: true }),
       ...(process.env.MEITUAN_PREVIEW_CATALOG === '1' && recordedStoreNames.has(row.name) && { videoSample: true }),
       id: listing.id, shopId: listing.shopId, platformCode: platformCodeSchema.parse(listing.platformCode),
@@ -51,10 +55,10 @@ function parseTags(value: string | null): string[] | null {
   return value === null ? null : storedTagsSchema.parse(JSON.parse(value));
 }
 
-function dishMetadata(row: Dish): CatalogEntry['dish'] {
+function dishMetadata(row: Dish, shopCategory: string | null): CatalogEntry['dish'] {
   return decodeStored(() => ({
     id: row.id, shopId: row.shopId, name: row.name, imageUrl: row.imageUrl, category: row.category,
-    randomEligible: row.randomEligible,
+    randomEligible: row.randomEligible && allowsDrinkRecommendation(shopCategory, row.name, row.category),
     tasteTags: parseTags(row.tasteTagsJson), allergenTags: parseTags(row.allergenTagsJson),
     portion: portionSchema.nullable().parse(row.portion),
   }));
@@ -82,7 +86,7 @@ async function loadEntries(prisma: CatalogDb, where: Prisma.ShopWhereInput, dish
     if (!row.dishes.length) continue;
     const shop = toShopDTO(row);
     for (const item of row.dishes) {
-      const dish = dishMetadata(item);
+      const dish = dishMetadata(item, shop.category);
       const facts = { ...dish, shopCategory: shop.category, description: item.description };
       entries.push({ dish, shop, dishListings: item.listings, description: item.description,
         semanticFeatures: publishedFeatures(facts, item.semantics) });
@@ -99,7 +103,7 @@ export function toDishDTO(row: DishRow, diagnose: CatalogDiagnostics = reportInv
     if (offer.priceStatus === 'INVALID') diagnose({ offerId: offer.id, code: offer.priceIssueCode });
   }
   return decodeStored(() => ({
-    ...dishMetadata(row), shop: toShopDTO(row.shop),
+    ...dishMetadata(row, row.shop.category), shop: toShopDTO(row.shop),
     offers: resolved.offers, lowestComparableOfferId: resolved.lowestComparableOfferId,
   }));
 }

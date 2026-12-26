@@ -15,7 +15,7 @@ if not args.database.is_file():
     parser.error('database does not exist; create it with the Prisma migrations first')
 
 data = json.loads((root / 'backend/prisma/meituan-catalog.json').read_text(encoding='utf-8'))
-tables = {'shops': 21, 'dishes': 341, 'shop_listings': 21, 'dish_listings': 341}
+tables = {'shops': 22, 'dishes': 367, 'shop_listings': 22, 'dish_listings': 367}
 for table, expected in tables.items():
     if len(data[table]) != expected or len({row['id'] for row in data[table]}) != expected:
         raise ValueError(f'expected {expected} distinct IDs in {table}')
@@ -67,4 +67,4 @@ with con:
         raise ValueError('integrity check failed')
 if args.archive_current:
     print(f'Archived {archived} shops and expired {expired} candidates.')
-print('Imported 21 shops and 341 dishes.')
+print('Imported 22 shops and 367 dishes.')

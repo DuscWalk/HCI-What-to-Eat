@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../test/pointerEvent';
 import { DiscoveryPreview } from './DiscoveryPreview';
-import { fetchDiscovery, fetchDishRecommendations } from '../api/discovery';
+import { type DisplayDish, fetchDiscovery, fetchDishRecommendations } from '../api/discovery';
 import { shops } from './catalog';
 import { defaultSettings } from '../test/settingsFixture';
 
@@ -188,8 +188,8 @@ it('hides help in shop details and restores it when navigating home', async () =
 });
 
 it('limits the home preview while keeping every dish accessible by menu category', async () => {
-  const dishes = shops[0].dishes.map(dish => ({ ...dish, category: '主食' }));
-  dishes.push({ ...dishes[0], id: 'tea', name: '红茶', sales: 1, category: '饮品' });
+  const dishes: DisplayDish[] = shops[0].dishes.map(dish => ({ ...dish, category: '主食' }));
+  dishes.push({ image: '/tea.jpg', price: 5, id: 'tea', name: '红茶', taste: '', sales: 1, category: '饮品' });
   vi.mocked(fetchDiscovery).mockResolvedValueOnce([{ ...shops[0], dishes }]);
   render(<DiscoveryPreview />);
   const shop = await screen.findByRole('button', { name: '进入小满食堂' });
@@ -197,6 +197,7 @@ it('limits the home preview while keeping every dish accessible by menu category
   fireEvent.click(shop);
   const menu = screen.getByRole('region', { name: '店内菜单' });
   expect(within(menu).getAllByRole('article')).toHaveLength(4);
+  expect(within(menu).getByText('月售 1')).toBeVisible();
   const drinks = screen.getByRole('button', { name: '饮品' });
   fireEvent.click(drinks);
   expect(drinks).toHaveAttribute('aria-current', 'true');

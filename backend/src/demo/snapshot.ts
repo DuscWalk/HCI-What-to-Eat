@@ -19,3 +19,10 @@ export const priceLabels = new Map(videoSnapshots.flatMap(s => s.dishes.map(d =>
 ] as const)));
 export const snapshotListings = new Set(menus.map(m => m.listingId));
 export const snapshotNotes = new Map(menus.flatMap(m => m.dishes.map(d => [d.id, d.note] as const)));
+
+// The snapshot gives lower bounds. Keep the numeric counts for sorting.
+export const salesLowerBounds = new Set([
+  '86566df1-889f-49a9-8ed5-ee2915fe8cfe', // 招牌汉堡4件套 200+
+  '53978f6b-5204-460c-8208-c10a845a1ae9', // 椰椰奶香玉米条 100+
+  '1323bb3a-061a-4f94-a56c-6102c782f623', // 香草凤尾虾 200+
+]);

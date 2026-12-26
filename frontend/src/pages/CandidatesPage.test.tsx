@@ -105,6 +105,7 @@ it('resolves only the exact Meituan catalog listings for the supplied store link
     ['2fe9267e-29a8-5eed-95fa-eff2f2658dff', 'http://dpurl.cn/3esw4zbz'], // 蜜雪冰城·现磨咖啡(南京大学广州路店)
     ['10e21e6f-2e5b-51d5-bef7-a6b11b1c8c46', 'http://dpurl.cn/79MP9s0z'], // 兰州牛肉面(珠江路中山大厦店)
     ['aa5feccb-c723-5d4a-8c53-cdfcc889b90a', 'http://dpurl.cn/RijtbdYz'], // 达美乐披萨（珠江路店）
+    ['236bdb3a-203d-4c62-901b-6ca53d21b66e', 'http://dpurl.cn/hcfDPsSz'], // 必胜客（环亚凯瑟琳店）
     ['7777c765-f456-5159-9af4-b19a76de5328', 'http://dpurl.cn/RSpLdnwz'], // 南京大牌档（1912总统府店）
     ['0e93d806-3f6b-5520-b420-a33de1cf7d89', 'http://dpurl.cn/goF1yoFz'], // 大米先生新鲜现炒(儿童医院店)
     ['162b0dbe-7110-5643-9e7c-38ca6162a0d0', 'http://dpurl.cn/Tayg6h6z'], // 膳当家黄焖鸡(汉口店)

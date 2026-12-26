@@ -8,12 +8,12 @@ function row() {
   const shop = { id: 'database-shop', name: '数据库商家', category: '家常炒菜', imageUrl: null,
     distanceMeters: 600, platformListings: [listing] };
   const offer = { id: 'offer-1', shopListingId: listing.id, availability: 'AVAILABLE', etaMinutes: 25,
-    salesCount: 55, priceStatus: 'COMPLETE', price: { totalCents: 2290 } };
+    salesCount: 55, priceStatus: 'COMPLETE', price: { totalCents: 2690, components: { dishCents: 2290, deliveryCents: 400 } } };
   const dish = { id: 'database-dish', name: '数据库菜品', shop, imageUrl: null, tasteTags: ['家常'],
     offers: [offer], lowestComparableOfferId: offer.id };
   return { shop, dish, offer };
 }
-it('uses server search and sorting and displays the server total price and UUIDs', async () => {
+it('uses server search and sorting and displays the dish price before delivery and UUIDs', async () => {
   const data = row();
   const { shop, ...compactDish } = data.dish;
   const fetch = vi.fn().mockResolvedValue(Response.json({ data: { items: [{ shop, dishes: [compactDish],

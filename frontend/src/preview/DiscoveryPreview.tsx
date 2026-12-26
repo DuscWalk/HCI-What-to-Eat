@@ -62,6 +62,10 @@ function Price({ value }: { value: number | null }) {
   return <span className={value === null ? 'price-unknown' : undefined}>{value === null ? '金额未知' : <>¥<b>{money(value)}</b></>}</span>;
 }
 
+function dishSales(dish: PreviewDish) {
+  return dish.sales == null ? '未知' : String(dish.sales) + (dish.salesLowerBound ? '+' : '');
+}
+
 function previewDishes(shop: PreviewShop, query: string, categorySelected: boolean) {
   if (!categorySelected && !query.trim() && shop.dishes.length <= 3 && !shop.matchedDishIds?.length) return shop.dishes;
   const matchOrder = new Map(shop.matchedDishIds?.map((id, index) => [id, index]));
@@ -187,7 +191,7 @@ function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initi
           <MenuImage className="food-photo" src={dish.image} alt={dish.name} />
           <div className="detail-dish-copy">
             <h3>{dish.name}</h3>
-            <p>{dish.tag ?? dish.taste} · 月售 {dish.sales ?? '未知'}</p>
+            <p>{[dish.tag || dish.taste, `月售 ${dishSales(dish)}`].filter(Boolean).join(' · ')}</p>
             {renderNote?.(dish)}
             <Price value={dish.price} />
           </div>
@@ -272,9 +276,9 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     setGroups(list.items); setGroupLimit(list.limit);
     setCandidateRows(page.items);
     setPicks(page.items.map(({ groupId: group, dish, quantity }) => {
-      const offer = dish.offers.find(o => o.id === dish.lowestComparableOfferId);
-      const cents = dish.shop.platformListings.some(listing => listing.isSample || listing.snapshotDate)
-        ? offer?.price?.components?.dishCents : offer?.price?.totalCents;
+      const offer = dish.offers.find(o => o.id === dish.lowestComparableOfferId)
+        ?? (dish.offers.length === 1 && dish.shop.platformListings.some(l => l.snapshotDate) ? dish.offers[0] : undefined);
+      const cents = offer?.price?.components?.dishCents ?? offer?.price?.totalCents;
       return { groupId: group, shop: { id: dish.shop.id, name: dish.shop.name, eta: offer?.etaMinutes ?? null } as PreviewShop,
         dish: { id: dish.id, name: dish.name, image: dish.imageUrl ?? '/food/fallback.svg', price: cents == null ? null : cents / 100 } as PreviewDish,
         quantity: quantities.shown(pickKey(group, dish.id)) ?? quantity ?? 1 };
@@ -702,7 +706,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
               </div>
             </button>
           </div>
-          <div className="merchant-dishes">{previewDishes(shop, query, category !== '全部美食').map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><MenuImage wide priority={index === 0} className="food-photo" src={dish.image} alt={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dish.sales ?? '未知'}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
+          <div className="merchant-dishes">{previewDishes(shop, query, category !== '全部美食').map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><MenuImage wide priority={index === 0} className="food-photo" src={dish.image} alt={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dishSales(dish)}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
         </article>)}</div>
         {homeData.status === 'loading' && !visible.length && <div className="discovery-empty" role="status">正在加载商家…</div>}
         {homeData.status === 'error' && !visible.length && <div className="discovery-empty"><h3>商家列表加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重新加载</button></div>}

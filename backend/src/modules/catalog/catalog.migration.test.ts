@@ -60,6 +60,14 @@ test('upgrades an existing profile database without losing settings, sessions, o
       '20261225123000_dish_random_eligibility', '20261226110000_backfill_menu_taste_tags',
       '20261226120000_complete_dish_tags', '20261226130000_refine_dish_tags',
       '20261226140000_archive_legacy_catalog',
+      '20261226140000_exclude_hotpot_addons',
+      '20261226150000_exclude_non_tea_drinks',
+      '20261226160000_restore_coffee_drinks',
+      '20261226170000_add_pizza_hut',
+      '20261226180000_clear_pizza_hut_home_style',
+      '20261226190000_enable_meituan_dishes',
+      '20261226200000_kfc_meals_and_menu_tastes',
+      '20261226210000_normalize_menu_and_fees',
     ]);
     await expect(prisma.$executeRaw`
       INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at)
