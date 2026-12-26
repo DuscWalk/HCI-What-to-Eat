@@ -110,15 +110,15 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
   const [platform, setPlatform] = useState<PlatformFilter>(returning?.platform ?? 'ALL');
   const [sort, setSort] = useState<OfferSort>(returning?.sort ?? 'ETA');
   // 只标出当前选定的一家；换选后，上一家恢复「选定」。
-  const [stored] = useState(() => readPick(accountId));
-  const [lastPick, setPicked] = useState<PickedOffer | null>(stored?.picked ?? null);
+  // 一餐只有一个最终选定：改选时撤掉上一条记录，再记新的一条。
+  const [lastPick, setPicked] = useState<PickedOffer | null>(() => readPick(accountId));
   const picked = isCurrentPick(lastPick) ? lastPick : null;
   const [drawnKey, setDrawnKey] = useState<string | null>(returning?.drawnKey ?? null);
   const lastDrawn = useRef(drawnKey);
   const randomDialog = useRef<HTMLDivElement>(null);
   const pendingStore = useRef<string>();
-  // 重试或换店后再选回同一项，沿用原来的 requestId，服务器据此不重复记。
-  const requestIds = useRef(new Map<string, string>(stored?.requestIds));
+  // 同一项选定失败后重试沿用原来的 requestId，服务器据此不重复记；成功后即清掉。
+  const requestIds = useRef(new Map<string, string>());
   const [quantities] = useState(() => createQuantityQueue(
     (key, quantity) => { const [group, dish] = key.split('|'); return setCandidateQuantity(dish!, quantity, group); },
     async (e) => { setError(requestMessage(e)); await refresh().catch(() => undefined); },
@@ -254,7 +254,7 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
   useLayoutEffect(() => {
     // 先提交“已选定”界面并同步写入当前历史项，再跳转。后退只恢复状态，不重放跳转。
     rememberView();
-    savePick(accountId, picked, [...requestIds.current]);
+    savePick(accountId, picked);
     const url = pendingStore.current;
     if (url) {
       pendingStore.current = undefined;
@@ -264,24 +264,20 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
   function choose(offer: ShopOffer) {
     const key = pickKey(offer);
     if (lock.current || picked?.key === key) return;
-    // 上一餐的选定已过期，再选同一项应记新的一条。
-    if (lastPick && !picked) requestIds.current.clear();
-    const save = () => {
-      const requestId = requestIds.current.get(key) ?? newRequestId();
-      requestIds.current.set(key, requestId);
-      return confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) });
-    };
+    const requestId = requestIds.current.get(key) ?? newRequestId();
+    requestIds.current.set(key, requestId);
     void action(async () => {
+      // 改选（包括改了菜后重新选定同一家）先撤掉上一条，失败则保持原样。
+      if (picked) {
+        await removeRecord(picked.recordId);
+        setPicked(null);
+      }
       // 同页跳转会中断尚未写完的份数更新。
       const [record] = await Promise.all([
-        save().catch(e => {
-          // 原记录已在记录页删除，改记新的一条。
-          if (!(e instanceof ApiError) || e.code !== 'RECORD_DELETED') throw e;
-          requestIds.current.delete(key);
-          return save();
-        }),
+        confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) }),
         quantities.flush(),
       ]);
+      requestIds.current.delete(key);
       const url = storefrontUrl(offer.listing);
       if (url && document.documentElement.dataset.wteCart === '1' && offer.listing.id === '44999d17-716d-4191-868d-bcb3c2b7a45b') {
         const job = { listing: offer.listing.id, time: Date.now(),
@@ -291,12 +287,15 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
       setPicked({ key, recordId: record.id, at: Date.now() });
     });
   }
+  async function removeRecord(recordId: string) {
+    // 记录已在别处删除时，同样视为已撤销。
+    try { await cancelSelection(recordId); }
+    catch (e) { if (!(e instanceof ApiError) || e.code !== 'NOT_FOUND') throw e; }
+  }
   function cancelPick() {
     if (!picked) return;
     void action(async () => {
-      await cancelSelection(picked.recordId);
-      // 原记录已删除，再次选定同一项要记新的一条。
-      requestIds.current.delete(picked.key);
+      await removeRecord(picked.recordId);
       setPicked(null);
     });
   }

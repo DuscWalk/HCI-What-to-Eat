@@ -191,9 +191,14 @@ try {
   await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
   assert.equal(await db.record.count(), 1); assert.equal(await db.recordDish.count(), 2); passed(current);
 
-  current = 'B05 同店再次选定，记录按店铺/次数分层';
+  current = 'B05 下一餐同店再次选定，记录按店铺/次数分层';
   await click(`${sameShop}.querySelector('.qty-button--minus')`);
   await waitFor(`${sameShop}?.querySelectorAll('.b-shop-dish').length === 1`);
+  // 上一次选定已过一餐（超过 4 小时），这次是新的一次用餐，不撤销上一条。
+  await evaluate(`(() => { const key = Object.keys(localStorage).find(k => k.startsWith('wte.candidatePick.'));
+    const pick = JSON.parse(localStorage.getItem(key)); pick.at -= 5 * 3600 * 1000; localStorage.setItem(key, JSON.stringify(pick)); })()`);
+  await nav('记录'); await nav('候选');
+  await waitFor(`${choose} != null`);
   await click(choose);
   await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
   assert.equal(await db.record.count(), 2);
@@ -504,7 +509,6 @@ try {
   await click(button('.b-filters', '价格'));
   const backLink = "document.querySelector('.b-group-panel .b-offer-row--picked a')";
   const before = await db.record.count();
-  const activeBefore = await db.record.count({ where: { deletedAt: null } });
   for (const action of [button('.b-group-panel', '选定'), backLink]) {
     await click(action);
     await waitFor("document.title === 'Store'");
@@ -523,6 +527,8 @@ try {
   await waitFor("document.querySelector('.shop-summary') !== null");
   await nav('候选');
   await waitFor(`${backLink}?.textContent === '前往店铺'`);
+  // 之前的步骤可能留有本餐的选定，选定时已被撤掉；以选定后的有效记录数为准。
+  const activeBefore = await db.record.count({ where: { deletedAt: null } }) - 1;
   await click(button('.b-group-panel', '取消选定'));
   await waitFor(`${button('.b-group-panel', '选定')} != null && !document.querySelector('.b-offer-selected')`);
   assert.equal(await db.record.count({ where: { deletedAt: null } }), activeBefore);

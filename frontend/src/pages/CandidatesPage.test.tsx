@@ -1,6 +1,6 @@
 import '../test/pointerEvent';
 import { createRef } from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CandidatesPage } from './CandidatesPage';
 import { forgetPickedRecord } from '../candidatePick';
@@ -302,106 +302,120 @@ it('restores the same candidate view on browser Back without redirecting or reco
   expect(screen.queryByRole('link')).toBeNull();
 });
 
-it('marks only the latest shop, keeps it when a switch fails, and never records a switch back twice', async () => {
+const posted = (calls: { method: string; url: string; body?: unknown }[]) =>
+  calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections')).map(call => call.body as { requestId: string; dishIds: string[] });
+const deletedRecords = (calls: { method: string; url: string }[]) =>
+  calls.filter(call => call.method === 'DELETE' && call.url.includes('/records/')).map(call => call.url.split('/records/')[1]);
+
+it('keeps one final choice: switching removes the previous record first, and a failed removal keeps it', async () => {
   window.history.replaceState({ wteTab: { accountId: 'a', tab: 'candidates' } }, '');
-  let failNext = false;
+  let failDelete = false;
   const { calls } = server({ items: [{ groupId: 'g1', dish: burger }, { groupId: 'g1', dish: noodle }],
     fail: method => {
-      if (method !== 'POST' || !failNext) return undefined;
-      failNext = false;
+      if (method !== 'DELETE' || !failDelete) return undefined;
+      failDelete = false;
       return Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 });
     } });
-  const page = <CandidatesPage accountId="a" onHome={vi.fn()} />;
+  render(<CandidatesPage accountId="a" onHome={vi.fn()} />);
   const burgerRow = () => within(offerRow('塔斯汀（美团）')), noodleRow = () => within(offerRow('面面俱到（饿了么）'));
-  const first = render(page);
   await screen.findByRole('group', { name: '塔斯汀（美团）' });
   fireEvent.click(burgerRow().getByRole('button', { name: '选定' }));
   await burgerRow().findByRole('link', { name: '前往店铺' });
+  const first = posted(calls)[0]!.requestId;
 
-  failNext = true;
+  failDelete = true;
   fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
   await screen.findByText('服务正忙，请稍后重试。');
   expect(burgerRow().getByText('已选定')).toBeVisible();
+  expect(posted(calls)).toHaveLength(1);
+
   fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
   await noodleRow().findByRole('button', { name: '已选定' });
   expect(screen.getAllByText('已选定')).toHaveLength(1);
-  expect(burgerRow().getByRole('button', { name: '选定' })).toBeEnabled();
-  first.unmount();
+  expect(deletedRecords(calls)).toEqual([`record-${first}`, `record-${first}`]);
 
-  // 页面重建后仍只标出最后一家，换回时沿用第一次的 requestId。
-  render(page);
-  await screen.findByRole('button', { name: '已选定' });
-  expect(screen.getAllByText('已选定')).toHaveLength(1);
+  // 换回塔斯汀：撤掉面面俱到，塔斯汀记新的一条。
   fireEvent.click(burgerRow().getByRole('button', { name: '选定' }));
   await burgerRow().findByRole('link', { name: '前往店铺' });
-  expect(screen.getAllByText('已选定')).toHaveLength(1);
+  const ids = posted(calls).map(body => body.requestId);
+  expect(ids).toHaveLength(3);
+  expect(new Set(ids).size).toBe(3);
+  expect(deletedRecords(calls).at(-1)).toBe(`record-${ids[1]}`);
   expect(noodleRow().getByRole('button', { name: '选定' })).toBeEnabled();
-  const posts = calls.filter(call => call.method === 'POST').map(call => call.body);
-  expect(posts).toHaveLength(4);
-  expect(posts[2]).toEqual(posts[1]);
-  expect(posts[3]).toEqual(posts[0]);
   expect(navigateToStorefront).toHaveBeenCalledTimes(2);
 });
 
-it('keeps the pick after switching pages, drops it once its record is deleted or the meal has passed', async () => {
-  const { calls } = server({ items: [{ groupId: 'g1', dish: burger }] });
-  const open = () => {
-    // 底部导航切换主页面后，历史项里的浏览位置会被清掉。
-    window.history.replaceState({ wteTab: { accountId: 'a', tab: 'candidates' } }, '');
-    return render(<CandidatesPage accountId="a" onHome={vi.fn()} />);
+it('replaces the record when dishes of the chosen shop change and it is chosen again', async () => {
+  const { calls } = server({ items: [{ groupId: 'g1', dish: rice }] });
+  render(<CandidatesPage accountId="a" onHome={vi.fn()} />);
+  const row = () => within(offerRow('谷香小馆（美团）'));
+  await screen.findByRole('group', { name: '谷香小馆（美团）' });
+  fireEvent.click(row().getByRole('button', { name: '选定' }));
+  await row().findByRole('button', { name: '已选定' });
+  // 份数变化不影响已选定。
+  fireEvent.click(screen.getByRole('button', { name: '增加一份：鸡腿饭' }));
+  expect(row().getByRole('button', { name: '已选定' })).toBeVisible();
+  vi.mocked(fetch).mockClear();
+  cleanup();
+  server({ items: [{ groupId: 'g1', dish: rice }, { groupId: 'g1', dish: soup }] });
+  const calls2 = vi.mocked(fetch).mock.calls;
+  render(<CandidatesPage accountId="a" onHome={vi.fn()} />);
+  // 菜品变了：需要重新选定，此时撤掉上一条。
+  await screen.findByRole('heading', { name: '紫菜汤' });
+  fireEvent.click(row().getByRole('button', { name: '选定' }));
+  await row().findByRole('button', { name: '已选定' });
+  const first = posted(calls)[0]!.requestId;
+  expect(calls2.some(([url, init]) => init?.method === 'DELETE' && String(url).endsWith(`/records/record-${first}`))).toBe(true);
+  expect(screen.getAllByText('已选定')).toHaveLength(1);
+});
+
+it('keeps the pick per account across page switches, and drops it after deletion elsewhere or after the meal', async () => {
+  const { calls } = server({ items: [{ groupId: 'g1', dish: burger }], fail: (method, url) =>
+    method === 'DELETE' && url.endsWith('/records/gone') ? Response.json({ error: { code: 'NOT_FOUND', message: 'x' } }, { status: 404 }) : undefined });
+  const open = (accountId = 'a') => {
+    window.history.replaceState({ wteTab: { accountId, tab: 'candidates' } }, '');
+    return render(<CandidatesPage accountId={accountId} onHome={vi.fn()} />);
   };
-  const requestIds = () => calls.filter(call => call.method === 'POST').map(call => (call.body as { requestId: string }).requestId);
   let view = open();
   fireEvent.click(await screen.findByRole('button', { name: '选定' }));
   await screen.findByText('已选定');
   view.unmount();
+  // 另一个账号在同一浏览器打开候选页，不影响 a 的选定。
+  view = open('b');
+  expect(await screen.findByRole('button', { name: '选定' })).toBeEnabled();
+  view.unmount();
   view = open();
   expect(await screen.findByText('已选定')).toBeVisible();
   expect(screen.getByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
-  expect(navigateToStorefront).toHaveBeenCalledOnce();
-
-  // 在记录页删除后，候选页恢复“选定”，重选会记新的一条。
   view.unmount();
-  forgetPickedRecord('another-record');
-  expect(localStorage.getItem('wte.candidatePick')).not.toBeNull();
-  forgetPickedRecord(`record-${requestIds()[0]}`);
+
+  forgetPickedRecord('a', 'another-record');
+  forgetPickedRecord('b', `record-${posted(calls)[0]!.requestId}`);
+  expect(localStorage.getItem('wte.candidatePick.a')).not.toBeNull();
+  forgetPickedRecord('a', `record-${posted(calls)[0]!.requestId}`);
   view = open();
   fireEvent.click(await screen.findByRole('button', { name: '选定' }));
   await screen.findByText('已选定');
   view.unmount();
 
-  const later = Date.now() + 5 * 60 * 60 * 1000;
-  const now = vi.spyOn(Date, 'now').mockReturnValue(later);
-  try {
-    view = open();
-    fireEvent.click(await screen.findByRole('button', { name: '选定' }));
-    await screen.findByText('已选定');
-    expect(new Set(requestIds()).size).toBe(3);
-  } finally { now.mockRestore(); }
-});
-
-it('records a new choice when an earlier shop was deleted from the records page', async () => {
-  let deleted = '';
-  const { calls } = server({ items: [{ groupId: 'g1', dish: burger }, { groupId: 'g1', dish: noodle }], fail: (method, url) => {
-    if (method !== 'POST' || !url.endsWith('/selections') || !deleted) return undefined;
-    return (calls.at(-1)!.body as { requestId: string }).requestId === deleted
-      ? Response.json({ error: { code: 'RECORD_DELETED', message: 'deleted' } }, { status: 410 }) : undefined;
-  } });
-  render(<CandidatesPage accountId="a" onHome={vi.fn()} />);
-  await screen.findByRole('group', { name: '塔斯汀（美团）' });
-  const burgerRow = () => within(offerRow('塔斯汀（美团）')), noodleRow = () => within(offerRow('面面俱到（饿了么）'));
-  fireEvent.click(burgerRow().getByRole('button', { name: '选定' }));
-  await burgerRow().findByText('已选定');
-  deleted = (calls.at(-1)!.body as { requestId: string }).requestId;
-  fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
-  await noodleRow().findByRole('button', { name: '已选定' });
-  fireEvent.click(burgerRow().getByRole('button', { name: '选定' }));
-  await burgerRow().findByText('已选定');
-  const posts = calls.filter(call => call.method === 'POST').map(call => (call.body as { requestId: string }).requestId);
-  expect(posts).toHaveLength(4);
-  expect(posts[2]).toBe(deleted);
-  expect(posts[3]).not.toBe(deleted);
+  // 记录已不存在时也能取消，不会卡在已选定。
+  localStorage.setItem('wte.candidatePick.a', JSON.stringify({ ...JSON.parse(localStorage.getItem('wte.candidatePick.a')!), recordId: 'gone' }));
+  view = open();
+  fireEvent.click(await screen.findByRole('button', { name: '取消选定' }));
+  await screen.findByRole('button', { name: '选定' });
   expect(screen.queryByRole('alert')).toBeNull();
+  view.unmount();
+
+  fireEvent.click((open(), await screen.findByRole('button', { name: '选定' })));
+  await screen.findByText('已选定');
+  cleanup();
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 60 * 1000);
+  try {
+    open();
+    expect(await screen.findByRole('button', { name: '选定' })).toBeEnabled();
+    expect(screen.queryByText('已选定')).toBeNull();
+  } finally { now.mockRestore(); }
+  expect(new Set(posted(calls).map(body => body.requestId)).size).toBe(posted(calls).length);
 });
 
 it('cancels a selection with its record, stays selected on failure, and records a new choice afterwards', async () => {
@@ -424,9 +438,7 @@ it('cancels a selection with its record, stays selected on failure, and records 
   expect(screen.queryByText('已选定')).toBeNull();
   expect(screen.queryByRole('link')).toBeNull();
   const posts = () => calls.filter(call => call.method === 'POST').map(call => call.body as { requestId: string });
-  const deletes = calls.filter(call => call.method === 'DELETE');
-  expect(deletes).toHaveLength(2);
-  expect(deletes.every(call => call.url.endsWith(`/records/record-${posts()[0]!.requestId}`))).toBe(true);
+  expect(deletedRecords(calls)).toEqual([`record-${posts()[0]!.requestId}`, `record-${posts()[0]!.requestId}`]);
   expect(window.history.state).toEqual({ other: 'preserved', wteTab: { accountId: 'a', tab: 'candidates' } });
   back.unmount();
 

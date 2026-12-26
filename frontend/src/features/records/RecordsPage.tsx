@@ -23,7 +23,7 @@ function Pagination({ page, total, size, change }: { page: number; total: number
   </nav>;
 }
 
-function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: () => void; saved: (deleted: boolean) => void }) {
+function RecordEditor({ record, accountId, close, saved }: { record: MemoryRecord; accountId?: string; close: () => void; saved: (deleted: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState(record.reason ?? '');
   const [use, setUse] = useState(record.useForRecommendation);
@@ -41,7 +41,7 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
     if (busy) return;
     setBusy(true); setError('');
     try {
-      if (deleting) { await request(`/records/${record.id}`, { method: 'DELETE' }); forgetPickedRecord(record.id); }
+      if (deleting) { await request(`/records/${record.id}`, { method: 'DELETE' }); forgetPickedRecord(accountId, record.id); }
       else await request(`/records/${record.id}`, { method: 'PATCH', body: { reason: reason || null, useForRecommendation: use } });
       saved(deleting); close();
     } catch (e) { setError((e as Error).message); }
@@ -67,8 +67,8 @@ function RecordEditor({ record, close, saved }: { record: MemoryRecord; close: (
   </dialog>;
 }
 
-function ShopDetails({ shop, changed, revision }: {
-  shop: ShopHistory; changed: (deleted: boolean) => void; revision: number;
+function ShopDetails({ shop, accountId, changed, revision }: {
+  shop: ShopHistory; accountId?: string; changed: (deleted: boolean) => void; revision: number;
 }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<MemoryRecord | null>(null);
@@ -101,12 +101,12 @@ function ShopDetails({ shop, changed, revision }: {
       {!data.items.length && <p className="muted">暂无记录</p>}
       <Pagination page={page} total={data.total} size={10} change={setPage} />
     </>}
-    {editing && <RecordEditor record={editing} close={() => setEditing(null)} saved={changed} />}
+    {editing && <RecordEditor record={editing} accountId={accountId} close={() => setEditing(null)} saved={changed} />}
   </div>;
 }
 
-export function RecordsPage({ onChooseShop, hasAccount = false, refreshSurface }: {
-  onChooseShop?: (shopId: string) => void; hasAccount?: boolean; refreshSurface?: RefObject<HTMLElement>;
+export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refreshSurface }: {
+  onChooseShop?: (shopId: string) => void; hasAccount?: boolean; accountId?: string; refreshSurface?: RefObject<HTMLElement>;
 } = {}) {
   const [kind, setKind] = useState<RecordKind | ''>('');
   const [page, setPage] = useState(1);
@@ -162,7 +162,7 @@ export function RecordsPage({ onChooseShop, hasAccount = false, refreshSurface }
                 重新选择这家店<ChevronRight size={14} aria-hidden="true" />
               </button>}
             </div>
-            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} changed={refresh} revision={revision} /></div>}
+            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} accountId={accountId} changed={refresh} revision={revision} /></div>}
           </section>)}</div>
           <Pagination page={page} total={data.total} size={10} change={p => { setPage(p); setOpen(null); }} />
         </>}
