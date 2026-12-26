@@ -612,7 +612,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   function openRecordedShop(shopId: string) {
     const shop = visible.find(item => item.id === shopId);
     if (shop) openDetail(shop);
-    else notify('error', homeData.status === 'loading' ? '正在加载菜单，请稍后再试' : homeData.error || '暂未找到该店铺');
+    else notify('error', homeData.status === 'loading' ? '正在加载菜单，请稍后再试' : homeData.error || '该店铺已下架');
   }
   useEffect(() => {
     const url = new URL(window.location.href);

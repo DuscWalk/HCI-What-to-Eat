@@ -4,7 +4,8 @@ type CandidateReturn = {
   groupId: string;
   platform: PlatformFilter;
   sort: OfferSort;
-  picked: string[];
+  picked: string;
+  requestIds: [string, string][];
   drawnKey: string | null;
   scrollTop: number;
   dialogScrollTop: number;
@@ -17,7 +18,9 @@ export function readCandidateReturn(accountId?: string): CandidateReturn | undef
     const tab = window.history.state?.wteTab;
     if (!accountId || tab?.accountId !== accountId || tab.tab !== 'candidates') return;
     const view = tab.candidateReturn;
-    if (typeof view?.groupId === 'string' && Array.isArray(view.picked) && view.picked.every((key: unknown) => typeof key === 'string')
+    if (typeof view?.groupId === 'string' && typeof view.picked === 'string'
+      && Array.isArray(view.requestIds) && view.requestIds.every((entry: unknown) => Array.isArray(entry)
+        && entry.length === 2 && entry.every(value => typeof value === 'string'))
       && ['ALL', 'MEITUAN', 'ELEME'].includes(view.platform) && ['ETA', 'PRICE'].includes(view.sort)
       && (view.drawnKey === null || typeof view.drawnKey === 'string')
       && Number.isFinite(view.scrollTop) && Number.isFinite(view.dialogScrollTop)) return view;

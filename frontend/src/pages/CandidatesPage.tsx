@@ -107,13 +107,14 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
   const [returning, setReturning] = useState(() => readCandidateReturn(accountId));
   const [platform, setPlatform] = useState<PlatformFilter>(returning?.platform ?? 'ALL');
   const [sort, setSort] = useState<OfferSort>(returning?.sort ?? 'ETA');
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(returning?.picked));
+  // 只标出当前选定的一家；换选后，上一家恢复「选定」。
+  const [picked, setPicked] = useState<string | null>(returning?.picked ?? null);
   const [drawnKey, setDrawnKey] = useState<string | null>(returning?.drawnKey ?? null);
   const lastDrawn = useRef(drawnKey);
   const randomDialog = useRef<HTMLDivElement>(null);
   const pendingStore = useRef<string>();
-  // 同一项选定失败后重试沿用原来的 requestId，服务器据此不重复记。
-  const requestIds = useRef(new Map<string, string>());
+  // 重试或换店后再选回同一项，沿用原来的 requestId，服务器据此不重复记。
+  const requestIds = useRef(new Map<string, string>(returning?.requestIds));
   const [quantities] = useState(() => createQuantityQueue(
     (key, quantity) => { const [group, dish] = key.split('|'); return setCandidateQuantity(dish!, quantity, group); },
     async (e) => { setError(requestMessage(e)); await refresh().catch(() => undefined); },
@@ -239,9 +240,9 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
     });
   }
   function rememberView() {
-    if (!current || !picked.size) return;
+    if (!current || !picked) return;
     rememberCandidateReturn(accountId, {
-      groupId: current.id, platform, sort, picked: [...picked], drawnKey,
+      groupId: current.id, platform, sort, picked, requestIds: [...requestIds.current], drawnKey,
       scrollTop: document.documentElement.scrollTop, dialogScrollTop: randomDialog.current?.scrollTop ?? 0,
     });
   }
@@ -256,7 +257,7 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
   }, [picked, current?.id, platform, sort, drawnKey]);
   function choose(offer: ShopOffer) {
     const key = pickKey(offer);
-    if (lock.current || picked.has(key)) return;
+    if (lock.current || picked === key) return;
     const requestId = requestIds.current.get(key) ?? newRequestId();
     requestIds.current.set(key, requestId);
     void action(async () => {
@@ -271,7 +272,7 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
           items: offer.items.map(({ dish, quantity }) => ({ name: dish.name, quantity })) };
         pendingStore.current = new URL('/cart-transfer.html#' + encodeURIComponent(JSON.stringify(job)), location.origin).href;
       } else pendingStore.current = url;
-      setPicked(previous => new Set(previous).add(key));
+      setPicked(key);
     });
   }
   const pool = useMemo(() => groups ? randomOptions(groups, items, platform, sort) : [], [groups, items, platform, sort]);
@@ -289,7 +290,7 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
     const savings = platformSavings(offers);
     return <div className="b-shop-offers">
       {offers.length ? offers.map(offer => {
-        const label = platformLabels[offer.listing.platformCode], done = picked.has(pickKey(offer));
+        const label = platformLabels[offer.listing.platformCode], done = picked === pickKey(offer);
         const selectedStoreUrl = done ? storefrontUrl(offer.listing) : undefined;
         const saving = savings.get(offer.key);
         const feeNote = offerFeeNote(offer);

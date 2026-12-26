@@ -298,6 +298,47 @@ it('restores the same candidate view on browser Back without redirecting or reco
   expect(screen.queryByRole('link')).toBeNull();
 });
 
+it('marks only the latest shop, keeps it when a switch fails, and never records a switch back twice', async () => {
+  window.history.replaceState({ wteTab: { accountId: 'a', tab: 'candidates' } }, '');
+  let failNext = false;
+  const { calls } = server({ items: [{ groupId: 'g1', dish: burger }, { groupId: 'g1', dish: noodle }],
+    fail: method => {
+      if (method !== 'POST' || !failNext) return undefined;
+      failNext = false;
+      return Response.json({ error: { code: 'DATABASE_BUSY', message: 'busy' } }, { status: 503 });
+    } });
+  const page = <CandidatesPage accountId="a" onHome={vi.fn()} />;
+  const burgerRow = () => within(offerRow('塔斯汀（美团）')), noodleRow = () => within(offerRow('面面俱到（饿了么）'));
+  const first = render(page);
+  await screen.findByRole('group', { name: '塔斯汀（美团）' });
+  fireEvent.click(burgerRow().getByRole('button', { name: '选定' }));
+  await burgerRow().findByRole('link', { name: '前往店铺' });
+
+  failNext = true;
+  fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
+  await screen.findByText('服务正忙，请稍后重试。');
+  expect(burgerRow().getByText('已选定')).toBeVisible();
+  fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
+  await noodleRow().findByRole('button', { name: '已选定' });
+  expect(screen.getAllByText('已选定')).toHaveLength(1);
+  expect(burgerRow().getByRole('button', { name: '选定' })).toBeEnabled();
+  first.unmount();
+
+  // 页面重建后仍只标出最后一家，换回时沿用第一次的 requestId。
+  render(page);
+  await screen.findByRole('button', { name: '已选定' });
+  expect(screen.getAllByText('已选定')).toHaveLength(1);
+  fireEvent.click(burgerRow().getByRole('button', { name: '选定' }));
+  await burgerRow().findByRole('link', { name: '前往店铺' });
+  expect(screen.getAllByText('已选定')).toHaveLength(1);
+  expect(noodleRow().getByRole('button', { name: '选定' })).toBeEnabled();
+  const posts = calls.filter(call => call.method === 'POST').map(call => call.body);
+  expect(posts).toHaveLength(4);
+  expect(posts[2]).toEqual(posts[1]);
+  expect(posts[3]).toEqual(posts[0]);
+  expect(navigateToStorefront).toHaveBeenCalledTimes(2);
+});
+
 it('restores the same cross-group random result on Back and shares one selection with its shop card', async () => {
   window.history.replaceState({ wteTab: { accountId: 'a', tab: 'candidates' } }, '');
   const { calls } = server({
