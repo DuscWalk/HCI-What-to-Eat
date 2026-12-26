@@ -78,12 +78,10 @@ const MENU_STICKY_TOP = 44;
 const MENU_HEADING_HEIGHT = 36;
 const MENU_BOTTOM_CLEARANCE = 96;
 
-function ReasonTag({ reason }: { reason?: RecommendationReason }) {
+function ReasonTag({ reason, placeholder = false }: { reason?: RecommendationReason; placeholder?: boolean }) {
   if (!reason) return null;
-  if (reason.kind === 'FREQUENT') return <span className="reason-tag">常点</span>;
-  const label = `根据${reason.tag}偏好推荐`;
-  return <span className="reason-tag" title={label} aria-label={label}>
-    {Array.from(reason.tag).length <= 3 ? `偏好·${reason.tag}` : '偏好推荐'}
+  return <span className={placeholder ? 'reason-space' : 'reason-tag'} aria-hidden={placeholder}>
+    {reason.kind === 'FREQUENT' ? '常点' : reason.tag}
   </span>;
 }
 
@@ -696,10 +694,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
                 <div className="merchant-heading">
                   <h3>{shop.name}<ChevronRight size={16} /></h3>
                   <div className="merchant-tags">
-                    {homeData.status === 'ready' ? <ReasonTag reason={shop.reason} />
-                      : shop.reason && <span aria-hidden="true" className="reason-space">
-                        {shop.reason.kind === 'FREQUENT' ? '常点' : '偏好推荐'}
-                      </span>}
+                    <ReasonTag reason={shop.reason} placeholder={homeData.status !== 'ready'} />
                     {shop.tags.map(tag => <span key={tag}>{tag}</span>)}
                   </div>
                 </div>

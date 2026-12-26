@@ -996,18 +996,21 @@ it('uses saved and learned filters without changing settings, and clears them af
   expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
 });
 
-it('keeps reasons compact on home and in the drawer, including long custom tastes', async () => {
+it('shows the matched word itself on home and in the drawer, including long custom tastes', async () => {
   const shop = { ...shops[0]!, reason: { kind: 'TASTE' as const, tag: '海鲜' } };
-  vi.mocked(fetchDiscovery).mockResolvedValueOnce([shop]);
+  vi.mocked(fetchDiscovery).mockResolvedValueOnce([shop,
+    { ...shops[1]!, reason: { kind: 'TASTE', tag: '芝士焗饭' } },
+  ]);
   vi.mocked(fetchDishRecommendations).mockResolvedValueOnce({ items: [
     { shop, dish: shop.dishes[0]!, reason: { kind: 'FREQUENT' } },
     { shop, dish: shop.dishes[1]!, reason: { kind: 'TASTE', tag: '香香脆脆的煎饺' } },
   ], total: 2, offset: 0, pageSize: 3 });
   render(<DiscoveryPreview />);
-  expect(await screen.findByText('偏好·海鲜')).toBeVisible();
+  expect(await screen.findByText('海鲜', { selector: '.merchant-card .reason-tag' })).toBeVisible();
+  expect(screen.getByText('芝士焗饭', { selector: '.merchant-card .reason-tag' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '打开帮我选' }));
   expect(await screen.findByText('常点')).toBeVisible();
-  expect(screen.getByText('偏好推荐')).toHaveAttribute('title', '根据香香脆脆的煎饺偏好推荐');
+  expect(screen.getByText('香香脆脆的煎饺', { selector: '.recommend-shop .reason-tag' })).toBeVisible();
 });
 
 it('distinguishes a failed settings request from empty preferences and retries without losing input', async () => {

@@ -319,7 +319,10 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
 .recommend-shop .recommend-match {
   max-width: min(100%, 14em); overflow: hidden; text-overflow: ellipsis; color: #805000;
 }
-.merchant-heading .reason-tag, .merchant-heading .reason-space { flex-shrink: 0; }
+.merchant-heading .merchant-tags > :is(.reason-tag, .reason-space),
+.recommend-shop > .reason-tag:not(.recommend-match) {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
 .merchant-heading .reason-space { visibility: hidden; }
 .recommend-item small { display: inline-flex; align-items: center; gap: 3px; }
 .recommend-item-copy > span { width: 100%; }
