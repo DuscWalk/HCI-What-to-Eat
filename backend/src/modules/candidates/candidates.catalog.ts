@@ -16,7 +16,7 @@ export function createCandidateCatalog(diagnose?: CatalogDiagnostics): Candidate
     },
     async getOfferDishId(tx, offerId) {
       // Identity-only read: prices/availability are always resolved by A.
-      const listing = await tx.dishListing.findUnique({ where: { id: offerId }, select: { dishId: true } });
+      const listing = await tx.dishListing.findUnique({ where: { id: offerId, dish: { shop: { archived: false } } }, select: { dishId: true } });
       return listing?.dishId ?? null;
     },
   };

@@ -59,7 +59,8 @@ export function newRequestId(): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 export type SelectionInput = { requestId: string; shopId: string; shopListingId: string | null; dishIds: string[] };
-export const confirmSelection = (input: SelectionInput) => apiRequest<unknown>('/selections', { method: 'POST', body: input });
+export const confirmSelection = (input: SelectionInput) => apiRequest<{ id: string }>('/selections', { method: 'POST', body: input });
+export const cancelSelection = (recordId: string) => apiRequest<void>(`/records/${encodeURIComponent(recordId)}`, { method: 'DELETE' });
 
 /**
  * 份数先在界面上改好，再按 key 逐个写回服务器；连点时只发最后的份数。

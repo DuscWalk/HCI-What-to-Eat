@@ -14,7 +14,7 @@ export function createSelectionCatalog(): SelectionCatalog {
     },
     async getShopListing(tx, listingId) {
       // Resolve the identity in the same transaction, then use A's validated DTO.
-      const listing = await tx.shopListing.findUnique({ where: { id: listingId }, select: { shopId: true } });
+      const listing = await tx.shopListing.findUnique({ where: { id: listingId, shop: { archived: false } }, select: { shopId: true } });
       if (!listing) return null;
       const shop = await getShop(tx, listing.shopId);
       return shop.platformListings.find((item) => item.id === listingId) ?? null;

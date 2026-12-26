@@ -188,14 +188,19 @@ try {
   const choose = `${sameShop}?.querySelector('.b-offer-action button:not(:disabled)')`;
   await screenshot('unified-desktop-selection.png');
   await click(choose);
-  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked button')?.textContent === '已选定'`);
+  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
   assert.equal(await db.record.count(), 1); assert.equal(await db.recordDish.count(), 2); passed(current);
 
-  current = 'B05 同店再次选定，记录按店铺/次数分层';
+  current = 'B05 下一餐同店再次选定，记录按店铺/次数分层';
   await click(`${sameShop}.querySelector('.qty-button--minus')`);
   await waitFor(`${sameShop}?.querySelectorAll('.b-shop-dish').length === 1`);
+  // 上一次选定已过一餐（超过 4 小时），这次是新的一次用餐，不撤销上一条。
+  await evaluate(`(() => { const key = Object.keys(localStorage).find(k => k.startsWith('wte.candidatePick.'));
+    const pick = JSON.parse(localStorage.getItem(key)); pick.at -= 5 * 3600 * 1000; localStorage.setItem(key, JSON.stringify(pick)); })()`);
+  await nav('记录'); await nav('候选');
+  await waitFor(`${choose} != null`);
   await click(choose);
-  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked button')?.textContent === '已选定'`);
+  await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
   assert.equal(await db.record.count(), 2);
   await nav('记录');
   await waitFor("document.querySelector('.shop-summary') !== null");
@@ -478,12 +483,67 @@ try {
   assert.equal(withdrawn.preferences.tasteWeights[dishName], 80);
   assert.equal(withdrawn.derived?.sources?.[dishName], undefined);
   passed(current);
+
+  current = 'B19 选定后按浏览器返回可再次前往且只记一次，取消选定同时撤掉记录';
+  const shop = await db.shop.create({ data: { name: '塔斯汀' } });
+  const listing = await db.shopListing.create({ data: {
+    id: '33d73d6a-dbd8-570f-a8c1-a8c3b9369775', shopId: shop.id, platformCode: 'MEITUAN',
+    availability: 'AVAILABLE', etaMinutes: 30, deliveryFeeCents: 0,
+  } });
+  const dish = await db.dish.create({ data: { shopId: shop.id, name: '中国汉堡' } });
+  await db.dishListing.create({ data: { shopId: shop.id, dishId: dish.id, shopListingId: listing.id,
+    availability: 'AVAILABLE', priceCents: 1800, packagingFeeCents: 0, discountCents: 0 } });
+  const dinner = await db.candidateGroup.create({ data: { userId: accountA.id, name: '晚餐', position: 1 } });
+  await db.candidate.create({ data: { userId: accountA.id, groupId: dinner.id, dishId: dish.id } });
+  // 只替换第三方门店的响应；实际点击、跨站导航、浏览器后退和选定写入都走真实流程。
+  ws.addEventListener('message', event => {
+    const { method, params } = JSON.parse(String(event.data));
+    if (method === 'Fetch.requestPaused') void cdp('Fetch.fulfillRequest', {
+      requestId: params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }],
+      body: Buffer.from('<!doctype html><title>Store</title><link rel="icon" href="data:,">').toString('base64'),
+    });
+  });
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*://dpurl.cn/*' }] });
+  await nav('候选');
+  await click("document.querySelector('.b-group-bar [aria-label^=晚餐]')");
+  await click(button('.b-filters', '价格'));
+  const backLink = "document.querySelector('.b-group-panel .b-offer-row--picked a')";
+  const before = await db.record.count();
+  for (const action of [button('.b-group-panel', '选定'), backLink]) {
+    await click(action);
+    await waitFor("document.title === 'Store'");
+    // 部分 Chromium 版本会自动将短链升级到 HTTPS。
+    assert.equal(await evaluate('location.host + location.pathname'), 'dpurl.cn/ywAO9dFz');
+    const { entries, currentIndex } = await cdp('Page.getNavigationHistory');
+    assert.equal(entries[currentIndex - 1].url, `${appOrigin}/preview`);
+    await cdp('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id });
+    await waitFor(`${backLink}?.textContent === '前往店铺'`);
+    assert.equal(await evaluate("document.querySelector('.b-group-bar [aria-pressed=true]')?.getAttribute('aria-label')"), '晚餐，1道菜');
+    assert.equal(await evaluate(`${button('.b-filters', '价格')}?.getAttribute('aria-pressed')`), 'true');
+    assert.equal(await evaluate("document.querySelector('.b-offer-selected')?.textContent"), '已选定');
+    assert.equal(await db.record.count(), before + 1);
+  }
+  await nav('记录');
+  await waitFor("document.querySelector('.shop-summary') !== null");
+  await nav('候选');
+  await waitFor(`${backLink}?.textContent === '前往店铺'`);
+  // 之前的步骤可能留有本餐的选定，选定时已被撤掉；以选定后的有效记录数为准。
+  const activeBefore = await db.record.count({ where: { deletedAt: null } }) - 1;
+  await click(button('.b-group-panel', '取消选定'));
+  await waitFor(`${button('.b-group-panel', '选定')} != null && !document.querySelector('.b-offer-selected')`);
+  assert.equal(await db.record.count({ where: { deletedAt: null } }), activeBefore);
+  // 取消后再选，是新的一条，不会撞上已删除的记录。
+  await click(button('.b-group-panel', '选定'));
+  await waitFor("document.title === 'Store'");
+  assert.equal(await db.record.count({ where: { deletedAt: null } }), activeBefore + 1);
+  await cdp('Fetch.disable');
+  passed(current);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   results.push({ name: current, passed: false, error: message });
   console.error(`FAIL ${current}: ${message}`); process.exitCode = 1;
 } finally {
-  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 18, results }, null, 2));
+  await writeFile(join(output, 'results.json'), JSON.stringify({ generatedAt: new Date().toISOString(), transport: 'real browser + pointer events + HTTP + SQLite', passed: results.filter(r => r.passed).length, totalPlanned: 19, results }, null, 2));
   if (ws?.readyState === WebSocket.OPEN) ws.close();
   chrome?.kill();
   await vite.close(); await app.close(); await database.close();

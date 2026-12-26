@@ -55,7 +55,11 @@ test('upgrades an existing profile database without losing settings, sessions, o
       '20261201000100_candidates_catalog_contract',
       '20261201010000_records',
       '20261215140000_candidate_quantity',
-      '20261216120000_candidate_groups', '20261217120000_user_accounts', '20261218160000_diet_semantics', '20261218163000_semantic_budget',
+      '20261216120000_candidate_groups', '20261217120000_user_accounts',
+      '20261218160000_diet_semantics', '20261218163000_semantic_budget',
+      '20261225123000_dish_random_eligibility', '20261226110000_backfill_menu_taste_tags',
+      '20261226120000_complete_dish_tags', '20261226130000_refine_dish_tags',
+      '20261226140000_archive_legacy_catalog',
     ]);
     await expect(prisma.$executeRaw`
       INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at)
