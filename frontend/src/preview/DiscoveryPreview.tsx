@@ -756,13 +756,15 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
               {shop.image && <MenuImage className="food-photo" src={shop.image} alt={shop.name} priority={index === 0} />}
               <div>
                 <div className="merchant-heading">
-                  <h3>{shop.name}<ChevronRight size={16} /></h3>
+                  <h3><span>{shop.name}</span><ChevronRight size={16} /></h3>
+                </div>
+                <div className="merchant-meta-row">
+                  <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</span></div>
                   <div className="merchant-tags">
                     <ReasonTag reason={shop.reason} placeholder={homeData.status !== 'ready'} />
                     {shop.tags.map(tag => <span key={tag}>{tag}</span>)}
                   </div>
                 </div>
-                <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</span></div>
               </div>
             </button>
           </div>

@@ -82,17 +82,19 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
 .merchant-identity > div { flex: 1; min-width: 0; }
 .food-photo { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--surface-soft); }
 .merchant-identity > .food-photo { width: 68px; height: 68px; flex-shrink: 0; border-radius: var(--radius-md); }
-.merchant-identity h3 { display: flex; align-items: center; gap: 6px; font-size: 18px; line-height: 1.5; font-weight: 700; }
+.merchant-identity h3 { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 18px; line-height: 1.4; font-weight: 700; }
+.merchant-identity h3 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .merchant-identity h3 svg { flex-shrink: 0; color: var(--ink-muted); }
-.merchant-metrics, .detail-metrics { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; color: var(--ink-muted); font-size: 12px; }
+.merchant-metrics, .detail-metrics { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; color: var(--ink-muted); font-size: 12px; }
 .merchant-metrics b, .detail-metrics b { display: inline-flex; align-items: center; gap: 4px; color: var(--brand-strong); }
 .merchant-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 16px; }
 .merchant-tags > span, .dish-label { padding: 3px 8px; border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink-muted); font-size: 12px; }
 .merchant-top { margin-bottom: 16px; }
-.merchant-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.merchant-heading h3 { overflow-wrap: anywhere; }
-.merchant-heading .merchant-tags { justify-content: flex-end; margin: 0; max-width: 50%; }
-.merchant-heading .merchant-tags > span { white-space: nowrap; }
+.merchant-heading { display: flex; align-items: center; min-width: 0; }
+.merchant-meta-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-top: 5px; }
+.merchant-meta-row .merchant-metrics { margin-top: 0; }
+.merchant-meta-row .merchant-tags { margin: 0; gap: 5px; }
+.merchant-meta-row .merchant-tags > span { padding: 2px 6px; font-size: 11px; line-height: 1.35; white-space: nowrap; }
 .merchant-dishes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .mini-dish { min-width: 0; }
 .mini-dish-open { display: block; width: 100%; text-align: left; }
@@ -406,10 +408,12 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
   .shop-sort-trigger { padding-inline: 4px; background: transparent; border: 0; font-size: 13px; }
   .shops-section { padding-inline: 0; }
   .merchant-top { margin-bottom: 12px; }
-  .merchant-heading .merchant-tags { gap: 4px; }
-  .merchant-heading .merchant-tags > span { padding: 2px 5px; font-size: 11px; }
+  .merchant-meta-row { gap: 4px 8px; margin-top: 4px; }
+  .merchant-meta-row .merchant-metrics { gap: 2px 7px; font-size: 11.5px; }
+  .merchant-meta-row .merchant-tags { gap: 4px; }
+  .merchant-meta-row .merchant-tags > span { padding: 1px 5px; font-size: 10.5px; }
   .merchant-tags { margin-block: 10px; }
-  .merchant-identity h3 { font-size: 17px; }
+  .merchant-identity h3 { font-size: 16.5px; }
   .shops-heading h2 { font-size: 20px; }
   .detail-toolbar, .detail-shop-header { padding-inline: 12px; }
   .detail-shop-header { gap: 10px; padding-bottom: 10px; }
