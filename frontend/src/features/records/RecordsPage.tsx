@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { dateLabel, labels, request, type MemoryRecord, type Page, type RecordKind, type ShopHistory } from './records.api';
+import { dateLabel, labels, request, type MemoryRecord, type Page, type ShopHistory } from './records.api';
 import { PullRefresh } from '../../components/PullRefresh';
 import { useRemoteData } from '../../useRemoteData';
 import { forgetPickedRecord } from '../../candidatePick';
@@ -9,10 +9,14 @@ import { Toast, useToast } from '../../components/Toast';
 import { useTransientError } from '../../components/useTransientError';
 import { MenuImage } from '../../components/MenuImage';
 import { PageHeader } from '../../components/PageHeader';
-import { SettingToggle } from '../../components/controls';
+import { SegmentedControl, SettingToggle } from '../../components/controls';
 import './records.css';
 
 const recordDate = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+const visibleKinds = ['', 'SELECTED', 'CANDIDATE_NOT_SELECTED'] as const;
+type RecordFilter = (typeof visibleKinds)[number];
+const filterOptions = visibleKinds.map(value => ({ value, label: value ? labels[value] : '全部记录' }));
+const historyFilter = (kind: RecordFilter) => kind ? `&kind=${kind}&source=USER_ACTION` : '&source=USER_ACTION';
 
 function Pagination({ page, total, size, change }: { page: number; total: number; size: number; change: (page: number) => void }) {
   if (total <= size) return null;
@@ -67,12 +71,12 @@ function RecordEditor({ record, accountId, close, saved }: { record: MemoryRecor
   </dialog>;
 }
 
-function ShopDetails({ shop, accountId, changed, revision }: {
-  shop: ShopHistory; accountId?: string; changed: (deleted: boolean) => void; revision: number;
+function ShopDetails({ shop, kind, accountId, changed, revision }: {
+  shop: ShopHistory; kind: RecordFilter; accountId?: string; changed: (deleted: boolean) => void; revision: number;
 }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<MemoryRecord | null>(null);
-  const path = `/records?shopId=${shop.shopId}&page=${page}&pageSize=10`;
+  const path = `/records?shopId=${shop.shopId}&page=${page}&pageSize=10${historyFilter(kind)}`;
   const { data, error, retry } = useRemoteData(path, true, signal => apiRequest<Page<MemoryRecord>>(path, { signal }), revision);
   useEffect(() => {
     if (data && !data.items.length && page > 1) setPage(page - 1);
@@ -108,11 +112,11 @@ function ShopDetails({ shop, accountId, changed, revision }: {
 export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refreshSurface }: {
   onChooseShop?: (shopId: string) => void; hasAccount?: boolean; accountId?: string; refreshSurface?: RefObject<HTMLElement>;
 } = {}) {
-  const [kind, setKind] = useState<RecordKind | ''>('');
+  const [kind, setKind] = useState<RecordFilter>('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const path = `/records/shops?page=${page}&pageSize=10${kind ? `&kind=${kind}` : ''}`;
+  const path = `/records/shops?page=${page}&pageSize=10${historyFilter(kind)}`;
   const { data, status, error, retry } = useRemoteData(path, true, async signal => {
     if (!hasAccount) await ensureSession();
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -134,7 +138,14 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
       <PageHeader title="我的记录" summary={data ? `${data.total} 家店` : undefined} />
       <section className="records-section" aria-labelledby="records-heading">
         <h2 id="records-heading" className="sr-only">历史店铺</h2>
-        <div className="filters" role="group" aria-label="按记录类型筛选">{(['', 'SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED'] as const).map(value => <button className="filter-chip" key={value} aria-pressed={kind === value} onClick={() => { setKind(value); setPage(1); setOpen(null); }}>{value ? labels[value] : '全部记录'}</button>)}</div>
+        <div className="filters">
+          <SegmentedControl
+            label="按记录类型筛选"
+            value={kind}
+            options={filterOptions}
+            onChange={value => { setKind(value); setPage(1); setOpen(null); }}
+          />
+        </div>
         {error && !data ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={retry}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
           <div className="shop-list">{data.items.map(shop => <section className="shop-card" key={shop.shopId}>
             <div className="shop-row">
@@ -153,7 +164,6 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
                   <span className="shop-counts">
                     {shop.counts.selected > 0 && <span>选定 {shop.counts.selected} 次</span>}
                     {shop.counts.candidateNotSelected > 0 && <span>候选未选 {shop.counts.candidateNotSelected} 次</span>}
-                    {shop.counts.previouslyOrdered > 0 && <span>曾点过 {shop.counts.previouslyOrdered} 次（模拟）</span>}
                   </span>
                 </span>
                 <ChevronDown className="expand-symbol" size={16} aria-hidden="true" />
@@ -162,7 +172,7 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
                 重新选择这家店<ChevronRight size={14} aria-hidden="true" />
               </button>}
             </div>
-            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} accountId={accountId} changed={refresh} revision={revision} /></div>}
+            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} kind={kind} accountId={accountId} changed={refresh} revision={revision} /></div>}
           </section>)}</div>
           <Pagination page={page} total={data.total} size={10} change={p => { setPage(p); setOpen(null); }} />
         </>}

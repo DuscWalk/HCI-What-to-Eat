@@ -1,4 +1,5 @@
 import { invalidateDiet, scheduleDiet } from '../semantics/queue.js';
+import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
@@ -95,6 +96,42 @@ export const selectionRecords: SelectionRecords = {
       shopListingId: input.shopListing?.id ?? null, dishIds: input.dishIds,
     }, input.now)).record;
   },
+  async captureAlternatives(tx, userId, selectedDishIds, now, parentRequestId) {
+    const candidates = await tx.candidate.findMany({
+      where: {
+        userId, status: 'ACTIVE', dishId: { notIn: selectedDishIds },
+        dish: { shop: { archived: false } },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      select: { dish: { select: { id: true, name: true, shopId: true, shop: { select: { name: true } } } } },
+    });
+    const shops = new Map<string, { name: string; dishes: Map<string, string> }>();
+    for (const { dish } of candidates) {
+      let shop = shops.get(dish.shopId);
+      if (!shop) {
+        shop = { name: dish.shop.name, dishes: new Map() };
+        shops.set(dish.shopId, shop);
+      }
+      shop.dishes.set(dish.id, dish.name);
+    }
+    if (!shops.size) return;
+    const records: Prisma.RecordCreateManyInput[] = [];
+    const dishes: Prisma.RecordDishCreateManyInput[] = [];
+    for (const [shopId, shop] of shops) {
+      const id = randomUUID();
+      records.push({
+        id,
+        requestId: parentRequestId ? `${parentRequestId}:alt:${shopId}` : id,
+        userId, shopId, shopNameSnapshot: shop.name,
+        kind: 'CANDIDATE_NOT_SELECTED', source: 'USER_ACTION', occurredAt: now, createdAt: now, updatedAt: now,
+      });
+      for (const [dishId, dishNameSnapshot] of shop.dishes) {
+        dishes.push({ recordId: id, shopId, dishId, dishNameSnapshot });
+      }
+    }
+    await tx.record.createMany({ data: records });
+    await tx.recordDish.createMany({ data: dishes });
+  },
 };
 
 export const loadRecommendationHistory: RecommendationHistoryLoader = async ({ tx, userId, now }) => {
@@ -110,8 +147,8 @@ export const loadRecommendationHistory: RecommendationHistoryLoader = async ({ t
 export function createRecordsService(db: PrismaClient) {
   return {
     async list(userId: string, query: RecordQuery = {}) {
-      const { page = 1, pageSize = 20, kind, shopId } = query;
-      const where = { userId, deletedAt: null, ...(kind ? { kind } : {}), ...(shopId ? { shopId } : {}) };
+      const { page = 1, pageSize = 20, kind, shopId, source } = query;
+      const where = { userId, deletedAt: null, kind, shopId, source };
       const [total, rows] = await db.$transaction([
         db.record.count({ where }),
         db.record.findMany({
@@ -128,9 +165,9 @@ export function createRecordsService(db: PrismaClient) {
     },
 
     async shops(userId: string, query: RecordQuery = {}) {
-      const { page = 1, pageSize = 20, kind } = query;
+      const { page = 1, pageSize = 20, kind, source } = query;
       // ponytail: aggregate one user's history in memory; use SQL aggregation when histories grow large.
-      const rows = await db.record.findMany({ where: { userId, deletedAt: null }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] });
+      const rows = await db.record.findMany({ where: { userId, deletedAt: null, source }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] });
       type ShopHistory = { shopId: string; shopName: string; kinds: RecordKind[]; counts: { selected: number; candidateNotSelected: number; previouslyOrdered: number }; lastOccurredAt: string };
       const groups = new Map<string, ShopHistory>();
       const countKey = { SELECTED: 'selected', CANDIDATE_NOT_SELECTED: 'candidateNotSelected', PREVIOUSLY_ORDERED: 'previouslyOrdered' } as const;
@@ -175,9 +212,21 @@ export function createRecordsService(db: PrismaClient) {
         const row = await tx.record.findFirst({ where: { id, userId } });
         if (!row) throw new AppError('NOT_FOUND');
         if (!row.deletedAt) {
-          await tx.record.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: new Date() } });
+          const now = new Date();
+          await tx.record.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: now } });
+          if (row.kind === 'SELECTED') {
+            await tx.record.updateMany({
+              where: {
+                userId,
+                kind: 'CANDIDATE_NOT_SELECTED',
+                requestId: { startsWith: `${row.requestId}:alt:` },
+                deletedAt: null,
+              },
+              data: { deletedAt: now },
+            });
+          }
           await invalidateDiet(tx, userId);
-          await scheduleDiet(tx, userId, new Date(), true);
+          await scheduleDiet(tx, userId, now, true);
         }
       });
     },

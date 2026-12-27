@@ -80,6 +80,10 @@ test('real recommendation history counts occasions, handles multiple dishes and 
     return response.json().data.items.find((item: { shop: { id: string } }) => item.shop.id === shopId)?.category;
   }
   const first = await history(dishIds.slice(0, 2));
+  for (const path of ['/records', '/records/shops']) {
+    expect((await app.inject({ url: `/api/v1${path}`, headers })).json().data.total).toBe(1);
+    expect((await app.inject({ url: `/api/v1${path}?source=USER_ACTION`, headers })).json().data.total).toBe(0);
+  }
   expect(await category()).toBe('GENERAL'); // Two dishes are still only one prior occasion.
   const second = await history(dishIds.slice(0, 2));
   expect(await category()).toBe('FAMILIAR_SHOP_NEW_DISH');
@@ -104,4 +108,70 @@ test('confirmation validates dish membership, requires at least one dish and rej
   const dish = await database.prisma.dish.create({ data: { shopId: other.id, name: '别家的菜' } });
   expect((await app.inject({ method: 'POST', url: '/api/v1/selections', headers, payload: { ...base, dishIds: [dish.id] } })).statusCode).toBe(400);
   expect((await app.inject({ method: 'POST', url: '/api/v1/selections', headers, payload: { ...base, dishIds: [randomUUID()] } })).statusCode).toBe(404);
+});
+
+test('candidate confirmation snapshots unchosen dishes across groups and cascades delete/switch cleanly', async () => {
+  const { headers } = await session();
+  const db = database.prisma;
+  const other = await db.shop.create({ data: { name: '候选面馆' } });
+  const dish = await db.dish.create({ data: { shopId: other.id, name: '刀削面' } });
+  const group = (await app.inject({ method: 'POST', url: '/api/v1/candidate-groups', headers, payload: {} })).json().data;
+  async function add(id: string, groupId?: string) {
+    const url = `/api/v1/candidates/${id}${groupId ? `?groupId=${groupId}` : ''}`;
+    expect((await app.inject({ method: 'PUT', url, headers, payload: {} })).statusCode).toBe(200);
+  }
+  const second = (await app.inject({ method: 'POST', url: '/api/v1/candidate-groups', headers, payload: {} })).json().data;
+  await add(dishIds[0]!, group.id);
+  await add(dish.id, group.id);
+  await add(dishIds[0]!, second.id);
+  await add(dishIds[1]!, second.id);
+  await add(dishIds[2]!, second.id);
+  await add(dish.id, second.id);
+
+  // First selection: dishIds[0] selected; remaining dishes across groups captured once per shop.
+  const payload = { requestId: randomUUID(), shopId, dishIds: [dishIds[0]], recordAlternatives: true };
+  const confirm = () => app.inject({ method: 'POST', url: '/api/v1/selections', headers, payload });
+  const firstRes = await confirm();
+  expect(firstRes.statusCode).toBe(201);
+  expect((await confirm()).statusCode).toBe(200); // Idempotent retry does not duplicate alternatives.
+  const firstId = firstRes.json().data.id as string;
+
+  let unchosen = (await app.inject({ url: '/api/v1/records?kind=CANDIDATE_NOT_SELECTED', headers })).json().data.items;
+  expect(unchosen).toHaveLength(2);
+  expect(unchosen.find((row: { shopId: string }) => row.shopId === shopId).dishes.map((row: { dishId: string }) => row.dishId).sort())
+    .toEqual(dishIds.slice(1).sort());
+  expect(unchosen.find((row: { shopId: string }) => row.shopId === other.id).dishes)
+    .toEqual([expect.objectContaining({ dishId: dish.id, dishNameSnapshot: '刀削面' })]);
+
+  // Canceling/switching the selection removes BOTH the SELECTED record and its linked CANDIDATE_NOT_SELECTED records.
+  expect((await app.inject({ method: 'DELETE', url: `/api/v1/records/${firstId}`, headers })).statusCode).toBe(204);
+  expect((await app.inject({ url: '/api/v1/records?source=USER_ACTION', headers })).json().data.total).toBe(0);
+
+  // Second selection (switching to the other shop) creates one clean SELECTED + one clean CANDIDATE_NOT_SELECTED with no leftovers.
+  const secondRes = await app.inject({
+    method: 'POST', url: '/api/v1/selections', headers,
+    payload: { requestId: randomUUID(), shopId: other.id, dishIds: [dish.id], recordAlternatives: true },
+  });
+  expect(secondRes.statusCode).toBe(201);
+  expect((await app.inject({ url: '/api/v1/records?kind=SELECTED', headers })).json().data.total).toBe(1);
+  unchosen = (await app.inject({ url: '/api/v1/records?kind=CANDIDATE_NOT_SELECTED', headers })).json().data.items;
+  expect(unchosen).toHaveLength(1);
+  expect(unchosen[0].shopId).toBe(shopId);
+  expect(unchosen[0].dishes.map((row: { dishId: string }) => row.dishId).sort()).toEqual([...dishIds].sort());
+
+  // Deleting an individual CANDIDATE_NOT_SELECTED record does not delete the SELECTED record.
+  expect((await app.inject({ method: 'DELETE', url: `/api/v1/records/${unchosen[0].id}`, headers })).statusCode).toBe(204);
+  expect((await app.inject({ url: '/api/v1/records?kind=SELECTED', headers })).json().data.total).toBe(1);
+  expect((await app.inject({ url: '/api/v1/records?kind=CANDIDATE_NOT_SELECTED', headers })).json().data.total).toBe(0);
+
+  // Batch selection excludes all dishes selected across the batch.
+  const batch = await app.inject({ method: 'POST', url: '/api/v1/selections/batch', headers, payload: {
+    recordAlternatives: true,
+    items: [
+      { requestId: randomUUID(), shopId, dishIds },
+      { requestId: randomUUID(), shopId: other.id, dishIds: [dish.id] },
+    ],
+  } });
+  expect(batch.statusCode).toBe(201);
+  expect((await app.inject({ url: '/api/v1/records?kind=CANDIDATE_NOT_SELECTED', headers })).json().data.total).toBe(0);
 });

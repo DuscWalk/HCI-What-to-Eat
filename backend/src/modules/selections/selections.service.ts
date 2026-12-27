@@ -15,7 +15,7 @@ export class SelectionsService {
     if (deletedAt) throw new AppError('RECORD_DELETED');
     return { created: false, record };
   }
-  private async selectIn(tx: Prisma.TransactionClient, userId: string, input: SelectionInput): Promise<SelectionResult> {
+  private async selectIn(tx: Prisma.TransactionClient, userId: string, input: SelectionInput, now: Date): Promise<SelectionResult> {
     const existing = await this.records.findByRequestId(tx, userId, input.requestId);
     if (existing) return this.retry(existing, input);
     const shop = await this.catalog.getShop(tx, input.shopId);
@@ -24,7 +24,7 @@ export class SelectionsService {
     if (input.shopListingId && !shopListing) throw new AppError('NOT_FOUND');
     if (shopListing && shopListing.shopId !== shop.id) throw new AppError('VALIDATION_ERROR');
     if (shopListing && shopListing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
-    const record = await this.records.createSelected(tx, { userId, requestId: input.requestId, shop, shopListing, dishIds: input.dishIds, now: this.now() });
+    const record = await this.records.createSelected(tx, { userId, requestId: input.requestId, shop, shopListing, dishIds: input.dishIds, now });
     return { created: true, record };
   }
   private async run<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -36,14 +36,19 @@ export class SelectionsService {
       return runSqliteWriteTransaction(this.db, work);
     }
   }
-  async select(userId: string, input: SelectionInput): Promise<SelectionResult> {
-    return this.run((tx) => this.selectIn(tx, userId, input));
+  async select(userId: string, input: SelectionInput, recordAlternatives = false): Promise<SelectionResult> {
+    const [result] = await this.selectMany(userId, [input], recordAlternatives);
+    return result!;
   }
-  /** 整组选定：组里每家店一条记录，全部写成或全部不写。 */
-  async selectMany(userId: string, inputs: SelectionInput[]): Promise<SelectionResult[]> {
+  /** 选定和同批候选未选一起提交。 */
+  async selectMany(userId: string, inputs: SelectionInput[], recordAlternatives = false): Promise<SelectionResult[]> {
     return this.run(async (tx) => {
+      const now = this.now();
       const results: SelectionResult[] = [];
-      for (const input of inputs) results.push(await this.selectIn(tx, userId, input));
+      for (const input of inputs) results.push(await this.selectIn(tx, userId, input, now));
+      if (recordAlternatives && results.some(result => result.created)) {
+        await this.records.captureAlternatives(tx, userId, inputs.flatMap(input => input.dishIds), now, inputs[0]?.requestId);
+      }
       return results;
     });
   }

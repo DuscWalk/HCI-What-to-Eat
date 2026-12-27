@@ -181,7 +181,7 @@ try {
   assert.equal(await db.record.count(), 0);
   await click("document.querySelector('.b-dialog button[aria-label=关闭]')"); passed(current);
 
-  current = 'B04 同店多菜按平台选定，一次只写一条记忆';
+  current = 'B04 同店多菜按平台选定，同时保存其余候选';
   const bundle = `Array.from(document.querySelectorAll('.b-group-panel .b-shop-card')).find(c => c.querySelectorAll('.b-shop-dish').length === 2)`;
   const shopName = await evaluate(`${bundle}.querySelector('h3').textContent`);
   const sameShop = `Array.from(document.querySelectorAll('.b-group-panel .b-shop-card')).find(c => c.querySelector('h3').textContent === ${JSON.stringify(shopName)})`;
@@ -189,7 +189,9 @@ try {
   await screenshot('unified-desktop-selection.png');
   await click(choose);
   await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
-  assert.equal(await db.record.count(), 1); assert.equal(await db.recordDish.count(), 2); passed(current);
+  assert.equal(await db.record.count({ where: { kind: 'SELECTED' } }), 1);
+  assert.equal(await db.record.count({ where: { kind: 'CANDIDATE_NOT_SELECTED' } }), 1);
+  assert.equal(await db.recordDish.count(), 3); passed(current);
 
   current = 'B05 下一餐同店再次选定，记录按店铺/次数分层';
   await click(`${sameShop}.querySelector('.qty-button--minus')`);
@@ -201,10 +203,11 @@ try {
   await waitFor(`${choose} != null`);
   await click(choose);
   await waitFor(`${sameShop}?.querySelector('.b-offer-row--picked .b-offer-action button')?.textContent === '已选定'`);
-  assert.equal(await db.record.count(), 2);
+  assert.equal(await db.record.count({ where: { kind: 'SELECTED' } }), 2);
   await nav('记录');
-  await waitFor("document.querySelector('.shop-summary') !== null");
-  await click("document.querySelector('.shop-summary')");
+  const recordShop = `Array.from(document.querySelectorAll('.shop-summary')).find(b => b.querySelector('.shop-title strong').textContent === ${JSON.stringify(shopName)})`;
+  await waitFor(`${recordShop} != null`);
+  await click(recordShop);
   await waitFor("document.querySelectorAll('.memory').length === 2");
   assert.equal(await evaluate("Array.from(document.querySelectorAll('.memory h3')).flatMap(h => h.textContent.split('、')).length"), 3); passed(current);
   const record = (await db.record.findMany({ include: { dishes: true } })).find(row => row.dishes.length === 2)!;
@@ -237,24 +240,29 @@ try {
   const edited = await db.record.findUniqueOrThrow({ where: { id: record.id } });
   assert.equal(edited.reason, '赶时间'); assert.equal(edited.useForRecommendation, false);
   await reloadOnTab('记录');
-  await waitFor("document.querySelector('.shop-summary') !== null");
-  await click("document.querySelector('.shop-summary')"); await waitFor("document.querySelectorAll('.memory').length === 2");
+  await waitFor(`${recordShop} != null`);
+  await click(recordShop); await waitFor("document.querySelectorAll('.memory').length === 2");
   assert.equal(await evaluate("document.body.innerText.includes('赶时间') && document.body.innerText.includes('不参与推荐')"), true); passed(current);
 
-  current = 'B09 整次删除只移除本次多菜，其他次和候选保留';
+  current = 'B09 整次删除同步移除本次选定及关联未选，其他次和候选保留';
   await click(edit); await waitFor("document.querySelector('dialog[open]') !== null");
   await click("document.querySelector('dialog .danger-text')");
   await waitFor("document.querySelector('dialog button[type=submit]').textContent.includes('确认删除')");
   await click("document.querySelector('dialog button[type=submit]')");
   await waitFor("!document.querySelector('dialog') && document.body.innerText.includes('选定 1 次') && document.querySelectorAll('.memory').length === 1");
   assert.ok((await db.record.findUniqueOrThrow({ where: { id: record.id } })).deletedAt);
-  assert.equal(await db.record.count({ where: { deletedAt: null } }), 1);
+  assert.equal(await db.record.count({ where: { kind: 'SELECTED', deletedAt: null } }), 1);
+  assert.equal(await db.record.count({ where: { kind: 'CANDIDATE_NOT_SELECTED', deletedAt: null } }), 1);
   assert.equal(await db.candidate.count({ where: { status: 'ACTIVE' } }), 2); passed(current);
 
-  current = 'B10 类型筛选空状态、切回及重新进入正确店铺';
-  await click(button('.filters', '候选未选')); await waitFor("document.body.innerText.includes('暂无此类记录')");
-  await click(button('.filters', '全部记录')); await waitFor("document.querySelector('.shop-summary') !== null");
+  current = 'B10 展开候选未选明细、切回及重新进入正确店铺';
+  await click(button('.filters', '候选未选'));
+  await waitFor("document.querySelector('.shop-summary') !== null");
   await click("document.querySelector('.shop-summary')");
+  await waitFor("document.querySelectorAll('.memory .candidate_not_selected').length === 1");
+  await click(button('.filters', '全部记录'));
+  await waitFor(`${recordShop} != null`);
+  await click(recordShop);
   await click(button('.shop-row', '重新选择这家店'));
   await waitFor("document.querySelector('.shop-detail-page') !== null");
   assert.equal(await evaluate("document.querySelector('.detail-shop-header h1').textContent"), record.shopNameSnapshot); passed(current);

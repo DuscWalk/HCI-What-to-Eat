@@ -58,6 +58,7 @@ test('a competing record unique conflict is reread, while unrelated unique error
   let reads = 0;
   const conflict = Object.assign(new Error('simulated unique race'), { code: 'P2002' });
   const racing: SelectionRecords = {
+    ...records,
     async findByRequestId(tx, user, request) { return reads++ === 0 ? null : records.findByRequestId(tx, user, request); },
     async createSelected() { throw conflict; },
   };
