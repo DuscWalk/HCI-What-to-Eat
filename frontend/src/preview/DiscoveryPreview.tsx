@@ -22,6 +22,7 @@ import { MenuImage } from '../components/MenuImage';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
 import { GroupDropOverlay, useDishGroupDrag, type DropTarget } from './DishGroupDropZone';
+import { BlindBoxDialog, BlindBoxRunner, useShowBlindBox } from './BlindBox';
 import { requestMessage } from '../requestMessage';
 import { CandidateDialog, CandidatesPage, GroupActionDialog } from '../pages/CandidatesPage';
 import { RecordsPage } from '../features/records/RecordsPage';
@@ -240,6 +241,8 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('综合推荐');
   const [sortOpen, setSortOpen] = useState(false);
+  const [blindBoxOpen, setBlindBoxOpen] = useState(false);
+  const showBlindBox = useShowBlindBox(accountId);
   const initialDish = useRef<string>();
   const [detail, setDetail] = useState<PreviewShop | null>(null);
   // 候选按分组放：picks 是所有分组的菜，首页的加减只作用于当前分组。
@@ -735,10 +738,12 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
       </section>
 
         <div className="shops-heading"><div><h2>{query ? '搜索结果' : category === '全部美食' ? '附近商家' : category}{(homeData.status === 'ready' || visible.length > 0) && <small>{visible.length} 家</small>}</h2></div>
-          {homeData.status === 'error' && visible.length > 0 && (
+          {homeData.status === 'error' && visible.length > 0 ? (
             <button type="button" className="home-refresh-retry" aria-label="刷新失败，重试" onClick={homeData.retry}>
               <span>刷新失败，</span>重试
             </button>
+          ) : showBlindBox && visible.length > 0 && (
+            <BlindBoxRunner onOpen={() => setBlindBoxOpen(true)} />
           )}
           <div className="shop-sort" ref={sortControl} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSortOpen(false); }} onKeyDown={(event) => { if (event.key === 'Escape') { setSortOpen(false); sortButton.current?.focus(); } }}>
             <button type="button" className="shop-sort-trigger" ref={sortButton} aria-label={`商家排序：${sort}`} aria-expanded={sortOpen} aria-controls="shop-sort-options" onClick={() => setSortOpen((open) => !open)}><span>{sort}</span><ChevronDown size={18} aria-hidden="true" /></button>
@@ -746,7 +751,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
           </div>
         </div>
     </div>
-    {activeTab === 'home' && !detail && !helpVisible && !cartVisible && !sortOpen && !groupAction && !replacement && (
+    {activeTab === 'home' && !detail && !helpVisible && !cartVisible && !sortOpen && !blindBoxOpen && !groupAction && !replacement && (
       <PullRefresh key={browseKey} surface={homeSurface} loading={homeData.status === 'loading'} onRefresh={refreshHome} />
     )}
     </div>
@@ -896,6 +901,13 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     {groupAction && <GroupActionDialog action={groupAction.action} name={groupAction.group.name} busy={candidateBusy}
       onCancel={() => setGroupAction(null)} onConfirm={() => void confirmGroupAction()} />}
     {replacement && <CandidateDialog title={`${currentGroup?.name ?? '当前分组'}已满`} onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>请选择一道菜品，替换为「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend className="sr-only">选择要移除的菜品</legend>{candidateRows.filter(row => row.groupId === currentGroup?.id).map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id, currentGroup?.id); setReplacement(null); })}>确认替换</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>取消</button></CandidateDialog>}
+    {blindBoxOpen && (
+      <BlindBoxDialog
+        shops={allShops}
+        onClose={() => setBlindBoxOpen(false)}
+        onInspect={(shop, dishId) => openDetail(shop, dishId)}
+      />
+    )}
     <GroupDropOverlay
       drag={dishDrag.drag}
       hovered={dishDrag.hovered}

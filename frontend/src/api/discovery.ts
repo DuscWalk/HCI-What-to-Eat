@@ -1,4 +1,5 @@
 import { apiRequest, ensureSession } from './http';
+import { storefrontUrl as resolveStorefrontUrl } from '../pages/storefronts';
 
 type ListingDTO = { snapshotDate?: string; isSample?: boolean; videoSample?: boolean; branchUnverified?: boolean; id: string; availability: string; etaMinutes: number | null; ratingTenths: number | null;
   salesCount: number | null; negativeReviewRatePermille: number | null };
@@ -14,7 +15,7 @@ export type DisplayDish = { salesLowerBound?: boolean; snapshotNote?: string | n
 export type RecommendationReason = { kind: 'TASTE'; tag: string } | { kind: 'FREQUENT' };
 export type DisplayShop = { snapshotDate?: string; isSample?: boolean; videoSample?: boolean; branchUnverified?: boolean; reason?: RecommendationReason; id: string; name: string; category: string; image: string; tags: string[];
   distance: number | null; eta: number | null; rating: number | null; sales: number | null;
-  negativeReviewRatePermille: number | null; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
+  negativeReviewRatePermille: number | null; storefrontUrl?: string; dishes: DisplayDish[]; matchedDishIds?: string[]; nameMatchedDishIds?: string[];
   relatedDishLabels?: Record<string, string> };
 export type LiveConditions = { budget: number; eta: number; tasteTags: string[] };
 type Novelty = 'FAMILIAR_SHOP_NEW_DISH' | 'LOW_RISK_NEW_SHOP' | 'HIGH_RATED_NEW_SHOP' | 'HIGH_RATED_PICK';
@@ -23,11 +24,12 @@ export type RecommendationPage = { items: { shop: DisplayShop; dish: DisplayDish
 function displayShop(shop: ShopDTO, listing?: ListingDTO): DisplayShop {
   const chosen = listing ?? shop.platformListings.find((item) => item.availability === 'AVAILABLE') ?? shop.platformListings[0];
   const category = shop.category?.trim();
+  const storeUrl = shop.platformListings.map(item => resolveStorefrontUrl({ id: item.id, platformCode: 'MEITUAN' })).find(Boolean);
   return { id: shop.id, name: shop.name, category: category || '其他', image: shop.imageUrl ?? (chosen?.videoSample ? '' : '/food/fallback.svg'),
     videoSample: chosen?.videoSample, isSample: chosen?.isSample, branchUnverified: chosen?.branchUnverified,
     snapshotDate: chosen?.snapshotDate, tags: category ? [category] : [], distance: shop.distanceMeters, eta: chosen?.etaMinutes ?? null,
     rating: chosen?.ratingTenths == null ? null : chosen.ratingTenths / 10, sales: chosen?.salesCount ?? null,
-    negativeReviewRatePermille: chosen?.negativeReviewRatePermille ?? null, dishes: [] };
+    negativeReviewRatePermille: chosen?.negativeReviewRatePermille ?? null, storefrontUrl: storeUrl, dishes: [] };
 }
 function displayDish(dish: DishDTO, offerId = dish.lowestComparableOfferId) {
   const offer = dish.offers.find((item) => item.id === offerId && item.availability === 'AVAILABLE' && item.priceStatus === 'COMPLETE');

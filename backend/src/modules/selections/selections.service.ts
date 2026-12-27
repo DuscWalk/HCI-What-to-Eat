@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
+import { canRecordPlatformSelection } from '../catalog/catalog.types.js';
 import type { SelectionCatalog, SelectionInput, SelectionRecords, SelectionResult, StoredSelection } from './selections.types.js';
 
 export class SelectionsService {
@@ -23,7 +24,7 @@ export class SelectionsService {
     const shopListing = input.shopListingId ? await this.catalog.getShopListing(tx, input.shopListingId) : null;
     if (input.shopListingId && !shopListing) throw new AppError('NOT_FOUND');
     if (shopListing && shopListing.shopId !== shop.id) throw new AppError('VALIDATION_ERROR');
-    if (shopListing && shopListing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
+    if (shopListing && !canRecordPlatformSelection(shopListing)) throw new AppError('OFFER_NOT_SELECTABLE');
     const record = await this.records.createSelected(tx, { userId, requestId: input.requestId, shop, shopListing, dishIds: input.dishIds, now });
     return { created: true, record };
   }

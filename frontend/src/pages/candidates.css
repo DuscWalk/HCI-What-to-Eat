@@ -92,15 +92,14 @@
 .b-offer-row--picked { background: var(--brand-soft); }
 .b-offer-info { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 46px; }
 .b-offer-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
-.b-offer-selected { color: var(--ink-strong); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.b-offer-meta { display: flex; align-items: center; flex-wrap: wrap; column-gap: 10px; }
-.b-offer-cancel { min-height: 32px; margin: -8px 0; padding: 0; border: 0; background: none; color: var(--ink-muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
-.b-offer-cancel:disabled { opacity: .55; cursor: default; }
+.b-offer-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.b-offer-cta { display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; }
+.b-offer-cancel { padding: 2px 6px; border: 0; background: none; color: var(--ink-muted); font: inherit; font-size: 11px; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: color 140ms var(--ease); }
+.b-offer-cancel:hover:not(:disabled) { color: var(--ink-strong); }
+.b-offer-cancel:disabled { opacity: .45; cursor: default; }
 .b-offer-info p { color: var(--ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-/* 优先为平台和“已选定”留出一行；窄屏让费用说明换行，保留完整金额与操作入口。 */
+/* 窄屏让费用说明换行，保留完整金额与操作入口。 */
 .b-offer-action { display: flex; align-items: center; gap: 10px; min-width: min-content; max-width: calc(100% - 90px); }
-/* 让“取消选定”与送达时间同排，选定前后行高不变。 */
-.b-offer-row--picked .b-offer-action { max-width: calc(100% - 114px); }
 .b-offer-price { display: grid; justify-items: end; gap: 1px; line-height: 1.2; text-align: right; }
 .b-offer-price strong { color: var(--price); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .b-offer-price small { color: var(--ink-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; text-wrap: balance; }
@@ -115,19 +114,19 @@
 .b-empty h2 { margin: 10px 0 4px; color: var(--ink-soft); font-size: 17px; font-weight: 600; }
 .b-empty p { margin-bottom: 16px; font-size: 13px; }
 
-/* 悬浮骰子：与首页“帮我选”浮标保持一致的位置和黑底，配白色骰子图标。 */
+/* 悬浮骰子：与首页“帮我选”浮标保持一致的位置和黑底，配明黄骰子图标。 */
 .b-random-fab {
   position: fixed; z-index: 40; left: 12px; bottom: calc(84px + env(safe-area-inset-bottom));
-  display: grid; place-items: center; width: 48px; height: 48px;
+  display: grid; place-items: center; width: 52px; height: 52px;
   border-radius: 50%; background: var(--ink); color: #ffffff;
-  box-shadow: 0 4px 8px rgb(0 0 0 / 17%);
+  box-shadow: 0 4px 10px rgb(0 0 0 / 20%);
   touch-action: manipulation; user-select: none; -webkit-touch-callout: none;
   transition: background-color 140ms var(--ease), transform 140ms var(--ease);
 }
 .b-random-fab:hover:not(:disabled) { background: var(--brand-strong); }
 .b-random-fab:focus-visible { outline-color: var(--brand); }
 .b-random-fab:active:not(:disabled) { transform: scale(.94); }
-.b-random-fab > svg { pointer-events: none; }
+.b-random-fab > svg { color: var(--brand); pointer-events: none; }
 
 .b-random-card { animation: b-random-pop 180ms var(--ease); }
 @keyframes b-random-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }

@@ -1,8 +1,9 @@
 import { storefrontUrl } from './storefronts';
+import { shopCoupons, type CouponTier } from './shopCoupons';
 import type { Candidate, CandidateGroup, PlatformCode, ShopListing } from '../api/candidates';
 
 /** 预设通用满减/神券档位（门槛按菜品小计 + 打包费计算，不含配送费）。 */
-export type CouponTier = { thresholdCents: number; discountCents: number };
+export type { CouponTier } from './shopCoupons';
 export const DEFAULT_PLATFORM_COUPONS: Readonly<Record<PlatformCode, readonly CouponTier[]>> = {
   MEITUAN: [
     { thresholdCents: 2000, discountCents: 500 },
@@ -30,6 +31,7 @@ export type ShopOffer = {
   coupon: CouponTier | null;
   etaMinutes: number | null;
   selectable: boolean;
+  usesCouponDifference?: boolean;
 };
 /** 候选页里的一张店铺卡：先看这家店的菜，下面直接对比当前筛选出的各平台报价。 */
 export type ShopCard = {
@@ -117,14 +119,51 @@ function estimate(
   };
 }
 
+function estimateEleme(
+  baseline: ShopOffer,
+  listing: ShopListing,
+  subtotal: number,
+  meituanTiers: readonly CouponTier[],
+  elemeTiers: readonly CouponTier[],
+): ShopOffer {
+  const meituanDiscount = bestCoupon(subtotal, meituanTiers)?.discountCents ?? 0;
+  const coupon = bestCoupon(subtotal, elemeTiers);
+  const discountCents = coupon?.discountCents ?? 0;
+  const dishSubtotalCents = subtotal + meituanDiscount;
+  const deliveryCents = listing.deliveryFeeAtMinimumCents ?? listing.deliveryFeeCents ?? null;
+  return {
+    key: `${baseline.shop.id}|${listing.id}`, shop: baseline.shop, listing, items: baseline.items,
+    dishSubtotalCents, deliveryCents, packagingCents: null, discountCents, coupon,
+    totalCents: deliveryCents === null ? null : Math.max(0, dishSubtotalCents - discountCents) + deliveryCents,
+    etaMinutes: listing.etaMinutes ?? null,
+    selectable: listing.etaMinutes != null && deliveryCents !== null,
+    usesCouponDifference: true,
+  };
+}
+
 /** 组里的菜按店分开，每家店在每个能点的平台上各算一项。 */
 export function shopOffers(
   items: Candidate[],
   coupons: Readonly<Record<PlatformCode, readonly CouponTier[]>> = DEFAULT_PLATFORM_COUPONS,
 ): ShopOffer[] {
-  return groupByShop(items).flatMap(({ shop, items: shopItems }) => shop.platformListings
-    .filter(listing => listing.availability === 'AVAILABLE')
-    .map(listing => estimate(shop, shopItems, listing, coupons)));
+  return groupByShop(items).flatMap(({ shop, items: shopItems }) => {
+    const tiers = shopCoupons[shop.id];
+    const meituan = shop.platformListings.find(listing => listing.platformCode === 'MEITUAN' && listing.availability === 'AVAILABLE');
+    const baseline = meituan && estimate(shop, shopItems, meituan, tiers ? { ...coupons, MEITUAN: [] } : coupons);
+    return shop.platformListings
+      .filter(listing => listing.availability === 'AVAILABLE'
+        || (listing.availability === 'UNKNOWN' && listing.platformCode === 'ELEME'
+          && (listing.distanceMeters != null || (tiers?.ELEME !== undefined && listing.etaMinutes != null))))
+      .map(listing => {
+        if (baseline?.listing.id === listing.id) return baseline;
+        if (listing.platformCode === 'ELEME' && listing.availability === 'UNKNOWN' && tiers?.ELEME
+          && baseline?.selectable && baseline.dishSubtotalCents !== null && baseline.discountCents !== null) {
+          const subtotal = Math.max(0, baseline.dishSubtotalCents - baseline.discountCents);
+          return estimateEleme(baseline, listing, subtotal, tiers.MEITUAN, tiers.ELEME);
+        }
+        return estimate(shop, shopItems, listing, coupons);
+      });
+  });
 }
 
 export function groupByShop(items: Candidate[]) {
@@ -138,9 +177,10 @@ export function groupByShop(items: Candidate[]) {
 }
 
 const ascending = (a: number | null, b: number | null) => (a ?? Infinity) - (b ?? Infinity);
+const comparable = (offer: ShopOffer) => offer.selectable || offer.usesCouponDifference === true;
 
 function compareOffers(a: ShopOffer, b: ShopOffer, sort: OfferSort): number {
-  return Number(b.selectable) - Number(a.selectable)
+  return Number(comparable(b)) - Number(comparable(a))
     || (sort === 'ETA' ? ascending(a.etaMinutes, b.etaMinutes) || ascending(a.totalCents, b.totalCents)
       : ascending(a.totalCents, b.totalCents) || ascending(a.etaMinutes, b.etaMinutes))
     || platformOrder.indexOf(a.listing.platformCode) - platformOrder.indexOf(b.listing.platformCode)
@@ -205,9 +245,9 @@ export function dishUnitPrice(item: Candidate, offers: ShopOffer[]): string | nu
 
 /** 跨店比较：在当前有可选报价的店铺里，标出送达最快的店（并列都标；只有一家或全一样时不标）。 */
 export function fastestShopIds(cards: ShopCard[]): Set<string> {
-  const open = cards.filter(card => card.offers.some(offer => offer.selectable));
+  const open = cards.filter(card => card.offers.some(comparable));
   const bestEta = (card: ShopCard) => {
-    const etas = card.offers.filter(offer => offer.selectable && offer.etaMinutes !== null).map(offer => offer.etaMinutes!);
+    const etas = card.offers.filter(offer => comparable(offer) && offer.etaMinutes !== null).map(offer => offer.etaMinutes!);
     return etas.length ? Math.min(...etas) : null;
   };
   const known = open.map(card => ({ id: card.shop.id, eta: bestEta(card) })).filter((entry): entry is { id: string; eta: number } => entry.eta !== null);
@@ -220,7 +260,7 @@ export function fastestShopIds(cards: ShopCard[]): Set<string> {
 
 /** 同店跨平台比较：找出最便宜的平台相对同店最高价省了多少分；平台不足两个或价格全一样时不标。 */
 export function platformSavings(offers: ShopOffer[]): Map<string, number> {
-  const open = offers.filter((offer): offer is ShopOffer & { totalCents: number } => offer.selectable && offer.totalCents !== null);
+  const open = offers.filter((offer): offer is ShopOffer & { totalCents: number } => comparable(offer) && offer.totalCents !== null);
   const savings = new Map<string, number>();
   if (open.length < 2) return savings;
   const min = Math.min(...open.map(offer => offer.totalCents));
@@ -257,4 +297,4 @@ export function randomOptions(
   return result;
 }
 
-export const yuan = (cents: number | null) => cents === null ? '金额未知' : `¥${(cents / 100).toFixed(2)}`;
+export const yuan = (cents: number) => `¥${(cents / 100).toFixed(2)}`;

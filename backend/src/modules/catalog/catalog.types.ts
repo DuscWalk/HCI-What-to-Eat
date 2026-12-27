@@ -11,12 +11,39 @@ export type PriceIssueCode = 'DISCOUNT_EXCEEDS_SUBTOTAL' | 'PRICE_OUT_OF_RANGE';
 
 export type ShopListingDTO = Pick<ShopListing,
   'id' | 'shopId' | 'etaMinutes' | 'deliveryFeeCents' | 'ratingTenths' | 'salesCount' | 'negativeReviewRatePermille'
-> & { platformCode: PlatformCode; availability: Availability; snapshotDate?: string; isSample?: boolean; videoSample?: boolean; branchUnverified?: boolean };
+> & {
+  platformCode: PlatformCode;
+  availability: Availability;
+  snapshotDate?: string;
+  isSample?: boolean;
+  videoSample?: boolean;
+  branchUnverified?: boolean;
+  distanceMeters?: number;
+  deliveryFeeMinimumCents?: number;
+  deliveryFeeAtMinimumCents?: number;
+  deliveryFeeApproximate?: boolean;
+};
 
 export type ShopDTO = Pick<Shop, 'id' | 'name' | 'imageUrl' | 'category' | 'distanceMeters'> & {
   platformListings: ShopListingDTO[];
   source: 'MOCK' | 'MEITUAN_SNAPSHOT';
 };
+
+/** A delivery listing can be chosen as a platform without a platform-specific menu. */
+export function canRecordPlatformSelection(listing: {
+  platformCode: string;
+  availability: string;
+  etaMinutes: number | null;
+  deliveryFeeCents: number | null;
+  deliveryFeeMinimumCents?: number | null;
+  deliveryFeeAtMinimumCents?: number | null;
+}): boolean {
+  return listing.availability === 'AVAILABLE'
+    || (listing.platformCode === 'ELEME' && listing.availability === 'UNKNOWN'
+      && listing.etaMinutes != null
+      && (listing.deliveryFeeCents != null
+        || (listing.deliveryFeeMinimumCents != null && listing.deliveryFeeAtMinimumCents != null)));
+}
 
 export type PriceComponents = {
   dishCents: number | null;

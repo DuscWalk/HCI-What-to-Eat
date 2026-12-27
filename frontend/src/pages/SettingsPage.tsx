@@ -23,6 +23,7 @@ import { useRemoteData } from '../useRemoteData';
 import { requestMessage } from '../requestMessage';
 import { SettingsCard } from '../components/SettingsCard';
 import { SegmentedControl, SettingToggle, Stepper } from '../components/controls';
+import { readShowBlindBox, saveShowBlindBox } from '../preview/BlindBox';
 import { useTransientError } from '../components/useTransientError';
 import { TagInput } from '../components/TagInput';
 import { strengthLabel, TasteCloud } from '../components/TasteCloud';
@@ -357,14 +358,17 @@ function ConsentCard({ data, save, onOpenRecords }: { data: SettingsDTO; save: S
   );
 }
 
-function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
+function MoreSettingsCard({ data, accountId, save, onDurationSaved, dismiss }: {
   data: SettingsDTO;
+  accountId?: string;
   save: Save;
   onDurationSaved: () => void;
   dismiss: () => void;
 }) {
   const { settings } = data;
   const [open, setOpen] = useState(false);
+  const [showBlindBox, setShowBlindBox] = useState(() => readShowBlindBox(accountId));
+  useEffect(() => { setShowBlindBox(readShowBlindBox(accountId)); }, [accountId]);
   const [editingCustom, setEditingCustom] = useState(false);
   const [secondsDraft, setSecondsDraft] = useState<string | null>(null);
   const [secondsError, setSecondsError] = useTransientError();
@@ -516,6 +520,17 @@ function MoreSettingsCard({ data, save, onDurationSaved, dismiss }: {
             />
           </div>
 
+          <div className="control-block">
+            <SettingToggle
+              title="显示首页“随机盲盒”小人"
+              checked={showBlindBox}
+              onChange={(next) => {
+                setShowBlindBox(next);
+                saveShowBlindBox(accountId, next);
+              }}
+            />
+          </div>
+
         </div>
       )}
     </section>
@@ -619,6 +634,7 @@ function SettingsPanel({
       <ConsentCard data={data} save={save} onOpenRecords={onOpenRecords} />
       <MoreSettingsCard
         data={data}
+        accountId={accountId}
         save={save}
         onDurationSaved={() => notify('success', '保存成功')}
         dismiss={dismiss}

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { AppError } from '../../common/errors.js';
 import { runSqliteWriteTransaction } from '../../common/sqliteLock.js';
+import { canRecordPlatformSelection } from '../catalog/catalog.types.js';
 import type { SelectionRecords } from '../selections/selections.types.js';
 import type { RecommendationHistoryLoader } from '../recommendation/recommendation.types.js';
 import { kinds, type RecordKind, type RecordQuery } from './records.schemas.js';
@@ -65,7 +66,7 @@ export async function writeSelection(tx: Prisma.TransactionClient, userId: strin
     const listing = await tx.shopListing.findUnique({ where: { id: input.shopListingId, shop: { archived: false } } });
     if (!listing) throw new AppError('NOT_FOUND');
     if (listing.shopId !== shop.id) throw new AppError('VALIDATION_ERROR');
-    if (listing.availability !== 'AVAILABLE') throw new AppError('OFFER_NOT_SELECTABLE');
+    if (!canRecordPlatformSelection(listing)) throw new AppError('OFFER_NOT_SELECTABLE');
   }
   const dishes = await tx.dish.findMany({ where: { id: { in: input.dishIds }, shop: { archived: false } } });
   if (dishes.length !== input.dishIds.length) throw new AppError('NOT_FOUND');
