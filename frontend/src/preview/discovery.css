@@ -612,3 +612,235 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
   .group-drop-backdrop, .group-drop-panel { animation: none; }
   .group-drop-zone, .dish-drag-ghost { transition: none; }
 }
+
+/* 首页盲盒小人：一手扶额低头思考、一手拿筷子慢踱步 */
+.blindbox-runner {
+  flex: 1 1 96px;
+  min-width: 84px;
+  max-width: 220px;
+  height: 40px;
+  margin-inline: auto;
+  padding: 0 6px;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 10px;
+  color: var(--ink-strong);
+  transition: background .15s var(--ease);
+}
+.blindbox-runner:hover { background: rgba(255, 212, 59, 0.16); }
+.blindbox-runner:hover .blindbox-actor,
+.blindbox-runner:hover .blindbox-runner-body,
+.blindbox-runner:hover .blindbox-head-group,
+.blindbox-runner:hover .blindbox-arm-phone,
+.blindbox-runner:hover .blindbox-leg-f,
+.blindbox-runner:hover .blindbox-leg-b { animation-play-state: paused; }
+.blindbox-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 34px;
+  border-bottom: 1.5px dashed var(--line-strong);
+  overflow: visible;
+}
+.blindbox-actor {
+  position: absolute;
+  left: calc(0% + 2px);
+  bottom: -1px;
+  display: inline-flex;
+  align-items: flex-end;
+  /* 22秒舒缓循环：慢踱步2.6秒 → 安静歇8.4秒 → 转身慢踱2.6秒 → 安静歇8.4秒 */
+  animation: blindbox-patrol 22s ease-in-out infinite;
+  animation-duration: 22s !important;
+  animation-iteration-count: infinite !important;
+}
+.blindbox-runner-body {
+  display: inline-flex;
+  animation: blindbox-face 22s steps(1, end) infinite;
+  animation-duration: 22s !important;
+  animation-iteration-count: infinite !important;
+}
+.blindbox-figure {
+  display: block;
+  overflow: visible;
+}
+.blindbox-head-group {
+  transform-box: view-box;
+  transform-origin: 15.8px 11.8px;
+  animation: blindbox-head-ponder 22s ease-in-out infinite;
+  animation-duration: 22s !important;
+  animation-iteration-count: infinite !important;
+}
+.blindbox-arm-phone {
+  transform-box: view-box;
+  transform-origin: 15.2px 14.4px;
+  animation: blindbox-phone-sway 22s ease-in-out infinite;
+  animation-duration: 22s !important;
+  animation-iteration-count: infinite !important;
+}
+.blindbox-leg-f, .blindbox-leg-b {
+  transform-box: view-box;
+  transform-origin: 14.5px 20.6px;
+}
+.blindbox-leg-f {
+  animation: blindbox-leg-f-pace 22s ease-in-out infinite;
+  animation-duration: 22s !important;
+  animation-iteration-count: infinite !important;
+}
+.blindbox-leg-b {
+  animation: blindbox-leg-b-pace 22s ease-in-out infinite;
+  animation-duration: 22s !important;
+  animation-iteration-count: infinite !important;
+}
+.blindbox-bubble {
+  position: absolute;
+  top: -11px;
+  left: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 7px;
+  border: 1.4px solid var(--ink-strong);
+  border-radius: 10px 10px 10px 2px;
+  background: var(--surface);
+  color: var(--ink-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(18, 18, 20, 0.12);
+  animation: blindbox-bubble-pop .32s var(--ease);
+  animation-duration: .32s !important;
+  animation-iteration-count: 1 !important;
+}
+@keyframes blindbox-patrol {
+  0%   { left: calc(0% + 4px); }
+  12%  { left: calc(100% - 76px); }
+  50%  { left: calc(100% - 76px); }
+  62%  { left: calc(0% + 4px); }
+  100% { left: calc(0% + 4px); }
+}
+@keyframes blindbox-face {
+  0%, 49.9% { transform: scaleX(1); }
+  50%, 100% { transform: scaleX(-1); }
+}
+/* 停下后轻轻低头看一眼手机，随后保持安静 */
+@keyframes blindbox-head-ponder {
+  0%, 12%, 26%, 50%, 62%, 76%, 100% { transform: rotate(3deg); }
+  17%, 22%, 67%, 72% { transform: rotate(10deg) translateY(0.6px); }
+}
+/* 停下时轻抬一下手机看屏，其余时间静止不打扰 */
+@keyframes blindbox-phone-sway {
+  0%, 12%, 26%, 50%, 62%, 76%, 100% { transform: rotate(0deg); }
+  17%, 22%, 67%, 72% { transform: rotate(-7deg); }
+}
+/* 仅在 0–12% 和 50–62% 慢踱步，其余 76% 时间安静站定 */
+@keyframes blindbox-leg-f-pace {
+  0%, 12%, 50%, 62%, 100% { transform: rotate(0deg); }
+  2%, 6%, 10%, 52%, 56%, 60% { transform: rotate(9deg); }
+  4%, 8%, 54%, 58% { transform: rotate(-8deg); }
+}
+@keyframes blindbox-leg-b-pace {
+  0%, 12%, 50%, 62%, 100% { transform: rotate(0deg); }
+  2%, 6%, 10%, 52%, 56%, 60% { transform: rotate(-8deg); }
+  4%, 8%, 54%, 58% { transform: rotate(9deg); }
+}
+@keyframes blindbox-bubble-pop {
+  from { opacity: 0; transform: translateY(4px) scale(.86); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (max-width: 720px) {
+  .blindbox-runner { max-width: 152px; height: 36px; padding: 0 2px; }
+  .blindbox-track { height: 31px; }
+  .blindbox-figure { width: 26px; height: 26px; }
+  .blindbox-bubble { top: -10px; left: 22px; height: 17px; padding: 0 5px; font-size: 9.5px; }
+}
+@media (max-width: 350px) {
+  .blindbox-runner { min-width: 70px; max-width: 100px; }
+}
+
+/* 盲盒弹窗 */
+.blindbox-dialog { width: min(calc(100vw - 32px), 380px); }
+.blindbox-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-block: 14px 20px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+.blindbox-card.is-rolling {
+  animation: blindbox-wiggle .14s ease-in-out infinite alternate;
+  animation-duration: .14s !important;
+  animation-iteration-count: infinite !important;
+}
+.blindbox-photo {
+  width: 76px;
+  height: 76px;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.blindbox-info { flex: 1; min-width: 0; }
+.blindbox-info h3 {
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--ink-strong);
+  overflow-wrap: anywhere;
+}
+.blindbox-shop {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.blindbox-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 8px;
+}
+.blindbox-meta strong {
+  color: var(--price);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.blindbox-meta span {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.blindbox-empty {
+  margin-block: 18px;
+  color: var(--ink-muted);
+  text-align: center;
+}
+.blindbox-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.blindbox-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 12px;
+  font-size: 13px;
+  text-decoration: none;
+}
+.blindbox-actions .button.is-disabled {
+  opacity: .55;
+  pointer-events: none;
+}
+@keyframes blindbox-wiggle {
+  from { transform: rotate(-1.2deg) scale(.99); }
+  to   { transform: rotate(1.2deg) scale(1.01); }
+}
