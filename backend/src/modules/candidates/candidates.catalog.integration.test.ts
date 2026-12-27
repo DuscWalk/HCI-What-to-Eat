@@ -147,6 +147,24 @@ test('selection real adapter rejects missing, wrong-shop and unavailable listing
   } finally { await instance.close(); }
 });
 
+test('records an Ele.me choice when its listing has delivery details and no menu offer', async () => {
+  const db = database.prisma;
+  await db.dishListing.delete({ where: { id: EL_OFFER } });
+  await db.shopListing.update({ where: { id: ELEME }, data: {
+    availability: 'UNKNOWN', deliveryFeeCents: null, deliveryFeeMinimumCents: 2500, deliveryFeeAtMinimumCents: 0,
+  } });
+  const input = { requestId: randomUUID(), shopId: SHOP, shopListingId: ELEME, dishIds: [DISH] };
+  const saved = await app.inject({ method: 'POST', url: '/api/v1/selections', headers, payload: input });
+  expect(saved.statusCode).toBe(201);
+  expect(saved.json().data).toMatchObject({ shopListingId: ELEME, platformCode: 'ELEME', kind: 'SELECTED' });
+
+  await db.shopListing.update({ where: { id: ELEME }, data: { availability: 'UNAVAILABLE' } });
+  const unavailable = await app.inject({ method: 'POST', url: '/api/v1/selections', headers,
+    payload: { ...input, requestId: randomUUID() } });
+  expect(unavailable.json().error.code).toBe('OFFER_NOT_SELECTABLE');
+  expect(await db.record.count()).toBe(1);
+});
+
 test('default app installs C real persistence, not the test sink', async () => {
   const result = await app.inject({ method: 'POST', url: '/api/v1/selections', headers, payload: { requestId: randomUUID(), shopId: SHOP, dishIds: [DISH, SECOND_DISH] } });
   expect(result.statusCode).toBe(201);

@@ -44,6 +44,12 @@ export function toShopDTO(row: ShopRow): ShopDTO {
       availability: availabilitySchema.parse(listing.availability),
       etaMinutes: nonnegativeIntSchema.nullable().parse(listing.etaMinutes),
       deliveryFeeCents: listing.deliveryFeeCents,
+      ...(listing.distanceMeters != null && { distanceMeters: listing.distanceMeters }),
+      ...(listing.deliveryFeeMinimumCents != null && listing.deliveryFeeAtMinimumCents != null && {
+        deliveryFeeMinimumCents: listing.deliveryFeeMinimumCents,
+        deliveryFeeAtMinimumCents: listing.deliveryFeeAtMinimumCents,
+      }),
+      ...(listing.deliveryFeeApproximate && { deliveryFeeApproximate: true }),
       ratingTenths: nonnegativeIntSchema.max(50).nullable().parse(listing.ratingTenths),
       salesCount: nonnegativeIntSchema.nullable().parse(listing.salesCount),
       negativeReviewRatePermille: nonnegativeIntSchema.max(1000).nullable().parse(listing.negativeReviewRatePermille),

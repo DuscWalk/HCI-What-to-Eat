@@ -1,0 +1,22 @@
+[
+  {"shopId": "4dcc7f6a-e015-58cb-bd49-300808452a18", "shopName": "南京大牌档（1912总统府店）", "etaMinutes": 21, "distanceMeters": 2100, "deliveryFeeCents": 0},
+  {"shopId": "3115ad8c-a221-5425-ac72-0064cd7e8ef4", "shopName": "袁记云饺(上海路店)", "etaMinutes": 15, "distanceMeters": 875, "deliveryFeeCents": 0},
+  {"shopId": "965e0158-66b4-5784-a41b-c8cf230edfa2", "shopName": "蜜雪冰城·现磨咖啡(南京大学广州路店)", "etaMinutes": 15, "distanceMeters": 555, "deliveryFeeCents": 0},
+  {"shopId": "184e30a2-a141-5cdb-b89a-aa00b7e69057", "shopName": "麦当劳＆麦咖啡（南京广州路店）", "etaMinutes": 27, "distanceMeters": 555, "deliveryFeeCents": 600},
+  {"shopId": "47c52dc0-e25c-5be3-8487-b8dd6ef9c347", "shopName": "喜茶(南京金鹰珠江路店)", "etaMinutes": 20, "distanceMeters": 561, "deliveryFeeCents": null, "deliveryFeeMinimumCents": 2500, "deliveryFeeAtMinimumCents": 0},
+  {"shopId": "e7cbaff3-0b3d-5956-bf09-6bcd0a496d47", "shopName": "拌将麻辣拌·麻辣烫(新街口店)", "etaMinutes": 24, "distanceMeters": 2700, "deliveryFeeCents": 0},
+  {"shopId": "30b6a11e-0ca5-5878-aec0-5757b13c01d7", "shopName": "瑞幸咖啡(鼓楼大润发店)", "etaMinutes": 25, "distanceMeters": 430, "deliveryFeeCents": null, "deliveryFeeMinimumCents": 2500, "deliveryFeeAtMinimumCents": 20, "deliveryFeeApproximate": true},
+  {"shopId": "f2739395-ea27-4aba-8502-94e3a16def48", "shopName": "必胜客（环亚凯瑟琳店）", "etaMinutes": 30, "distanceMeters": 1000, "deliveryFeeCents": null, "deliveryFeeMinimumCents": 3900, "deliveryFeeAtMinimumCents": 0},
+  {"shopId": "113c40fb-4493-591b-a951-997b85ee8c3d", "shopName": "达美乐披萨（珠江路店）", "etaMinutes": 30, "distanceMeters": 822, "deliveryFeeCents": 450, "deliveryFeeApproximate": true},
+  {"shopId": "3c143694-73d2-5adc-a3c2-93c165d1c4d9", "shopName": "肯德基宅急送（广州路店）", "etaMinutes": 30, "distanceMeters": 762, "deliveryFeeCents": null, "deliveryFeeMinimumCents": 3000, "deliveryFeeAtMinimumCents": 100, "deliveryFeeApproximate": true},
+  {"shopId": "274af939-1d8a-52e8-9159-9182658bda52", "shopName": "乡村基·川菜小炒（南京新街口店）", "etaMinutes": 20, "distanceMeters": 1600, "deliveryFeeCents": 0},
+  {"shopId": "451487d1-9ce5-58e2-9334-77fdfaf6973f", "shopName": "膳当家黄焖鸡(汉口店)", "etaMinutes": 15, "distanceMeters": 349, "deliveryFeeCents": 0},
+  {"shopId": "98a215d4-10cc-5c34-8d05-a1009a315ff5", "shopName": "沙拉拉轻食(中式拌饭·张府园店)", "etaMinutes": 26, "distanceMeters": 3300, "deliveryFeeCents": 0},
+  {"shopId": "85b07939-7546-5576-a368-f797e46b7517", "shopName": "沙县小吃(中山路店)", "etaMinutes": 15, "distanceMeters": 339, "deliveryFeeCents": 0},
+  {"shopId": "dd774bf5-b20c-5692-8811-cda9abcd84b8", "shopName": "大米先生新鲜现炒(儿童医院店)", "etaMinutes": 15, "distanceMeters": 873, "deliveryFeeCents": 0},
+  {"shopId": "12032ae7-d4e0-5d24-a49c-c25066342396", "shopName": "塔斯汀中国汉堡（云南北路店）", "etaMinutes": 20, "distanceMeters": 1500, "deliveryFeeCents": 0},
+  {"shopId": "1507e171-07e9-56b3-a88a-190faa6586a6", "shopName": "杨国福麻辣烫·麻辣拌(丹凤街店)", "etaMinutes": 15, "distanceMeters": 520, "deliveryFeeCents": 0},
+  {"shopId": "c746cd24-d961-5560-be0f-b7d7ebbc9241", "shopName": "老乡鸡（南京珠江路金鹰国际店）", "etaMinutes": 15, "distanceMeters": 555, "deliveryFeeCents": null, "deliveryFeeMinimumCents": 2500, "deliveryFeeAtMinimumCents": 20, "deliveryFeeApproximate": true},
+  {"shopId": "fc7eed4f-600f-5cff-b1dc-dc73bf7f869f", "shopName": "Super Model超模厨房（南京新街口店）", "etaMinutes": 21, "distanceMeters": 2400, "deliveryFeeCents": 0},
+  {"shopId": "930919c7-b2fb-50a9-81a7-4fc52a39a922", "shopName": "米村拌饭(金鹰珠江路店)", "etaMinutes": 20, "distanceMeters": null, "deliveryFeeCents": 0, "deliveryFeeMinimumCents": 2500, "deliveryFeeAtMinimumCents": 0}
+]

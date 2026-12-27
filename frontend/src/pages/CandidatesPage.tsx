@@ -1,8 +1,8 @@
-import { navigateToStorefront, storefrontUrl } from './storefronts';
+import { navigateToStorefront, selectionUrl } from './storefronts';
 import { forgetCandidateReturn, readCandidateReturn, rememberCandidateReturn } from './candidateReturn';
 import { isCurrentPick, readPick, savePick, type PickedOffer } from '../candidatePick';
 import { ApiError } from '../api/http';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Dices, GripHorizontal, Soup, Trash2, X } from 'lucide-react';
 import {
   CANDIDATE_GROUP_NAME_MAX, cancelSelection, clearCandidateGroup, confirmSelection, createCandidateGroup, createQuantityQueue,
@@ -73,6 +73,13 @@ const sortOptions = [{ value: 'ETA', label: '送达时间' }, { value: 'PRICE', 
 const dishIdsOf = (offer: ShopOffer) => offer.items.map(item => item.dishId).sort();
 const pickKey = (offer: ShopOffer) => `${offer.key}|${dishIdsOf(offer).join(',')}`;
 const offerFeeNote = (offer: ShopOffer) => {
+  const { deliveryFeeAtMinimumCents, deliveryFeeApproximate, deliveryFeeCents } = offer.listing;
+  const approx = deliveryFeeApproximate ? '约' : '';
+  const listedFee = deliveryFeeAtMinimumCents ?? deliveryFeeCents;
+  const fee = offer.usesCouponDifference ? offer.deliveryCents : listedFee;
+  if (fee != null && (offer.usesCouponDifference || (!offer.selectable && offer.listing.distanceMeters != null))) {
+    return fee === 0 ? '免配送' : `配送${approx}${yuan(fee)}`;
+  }
   if (!offer.selectable) return null;
   if (offer.listing.videoSample) return '录屏参考价，未计配送和打包费';
   const parts: string[] = [];
@@ -116,7 +123,7 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
   const [drawnKey, setDrawnKey] = useState<string | null>(returning?.drawnKey ?? null);
   const lastDrawn = useRef(drawnKey);
   const randomDialog = useRef<HTMLDivElement>(null);
-  const pendingStore = useRef<string>();
+  const pendingCartRecord = useRef<string>();
   // 同一项选定失败后重试沿用原来的 requestId，服务器据此不重复记；成功后即清掉。
   const requestIds = useRef(new Map<string, string>());
   const [quantities] = useState(() => createQuantityQueue(
@@ -252,18 +259,12 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
     });
   }
   useLayoutEffect(() => {
-    // 先提交“已选定”界面并同步写入当前历史项，再跳转。后退只恢复状态，不重放跳转。
     rememberView();
     savePick(accountId, picked);
-    const url = pendingStore.current;
-    if (url) {
-      pendingStore.current = undefined;
-      navigateToStorefront(url);
-    }
   }, [picked?.recordId, picked?.key, picked?.at, current?.id, platform, sort, drawnKey]);
   function choose(offer: ShopOffer) {
     const key = pickKey(offer);
-    if (lock.current || picked?.key === key) return;
+    if (!offer.selectable || lock.current || picked?.key === key) return;
     const requestId = requestIds.current.get(key) ?? newRequestId();
     requestIds.current.set(key, requestId);
     void action(async () => {
@@ -272,19 +273,34 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
         await removeRecord(picked.recordId);
         setPicked(null);
       }
-      // 同页跳转会中断尚未写完的份数更新。
       const [record] = await Promise.all([
         confirmSelection({ requestId, shopId: offer.shop.id, shopListingId: offer.listing.id, dishIds: dishIdsOf(offer) }),
         quantities.flush(),
       ]);
       requestIds.current.delete(key);
-      const url = storefrontUrl(offer.listing);
-      if (url && document.documentElement.dataset.wteCart === '1' && offer.listing.id === '44999d17-716d-4191-868d-bcb3c2b7a45b') {
+      pendingCartRecord.current = record.id;
+      setPicked({ key, recordId: record.id, at: Date.now() });
+    });
+  }
+  function openStore(event: MouseEvent<HTMLAnchorElement>, offer: ShopOffer, url: string) {
+    if (!picked || lock.current) { event.preventDefault(); return; }
+    rememberView();
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void action(async () => {
+      // 同页跳转会中断尚未写完的份数更新。
+      await quantities.flush();
+      const transferCart = pendingCartRecord.current === picked.recordId
+        && document.documentElement.dataset.wteCart === '1'
+        && offer.listing.id === '44999d17-716d-4191-868d-bcb3c2b7a45b';
+      pendingCartRecord.current = undefined;
+      if (transferCart) {
         const job = { listing: offer.listing.id, time: Date.now(),
           items: offer.items.map(({ dish, quantity }) => ({ name: dish.name, quantity })) };
-        pendingStore.current = new URL('/cart-transfer.html#' + encodeURIComponent(JSON.stringify(job)), location.origin).href;
-      } else pendingStore.current = url;
-      setPicked({ key, recordId: record.id, at: Date.now() });
+        navigateToStorefront(new URL('/cart-transfer.html#' + encodeURIComponent(JSON.stringify(job)), location.origin).href);
+      } else {
+        navigateToStorefront(url);
+      }
     });
   }
   async function removeRecord(recordId: string) {
@@ -315,9 +331,15 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
     return <div className="b-shop-offers">
       {offers.length ? offers.map(offer => {
         const label = platformLabels[offer.listing.platformCode], done = picked?.key === pickKey(offer);
-        const selectedStoreUrl = done ? storefrontUrl(offer.listing) : undefined;
+        const selectedStoreUrl = done ? selectionUrl(offer.listing) : undefined;
         const saving = savings.get(offer.key);
         const feeNote = offerFeeNote(offer);
+        const price = offer.usesCouponDifference && offer.totalCents === null
+          && offer.dishSubtotalCents !== null && offer.discountCents !== null
+          ? `${yuan(Math.max(0, offer.dishSubtotalCents - offer.discountCents))} + 配送费`
+          : offer.selectable || offer.usesCouponDifference
+            ? offer.totalCents === null ? '暂无报价' : yuan(offer.totalCents)
+            : '暂不可选';
         return <div key={offer.key} role="group" className={`b-offer-row${done ? ' b-offer-row--picked' : ''}`} aria-label={`${shopName}（${label}）`}>
           <div className="b-offer-info">
             <div className="b-offer-tags">
@@ -332,12 +354,12 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
           </div>
           <div className="b-offer-action">
             <div className="b-offer-price">
-              <strong>{offer.selectable ? yuan(offer.totalCents) : '暂不可选'}</strong>
+              <strong>{price}</strong>
               {feeNote && <small>{feeNote}</small>}
             </div>
             {selectedStoreUrl
               ? <a className="button button-primary" href={busy ? undefined : selectedStoreUrl} rel="noreferrer"
-                  aria-disabled={busy || undefined} onClick={rememberView}>前往店铺</a>
+                  aria-disabled={busy || undefined} onClick={event => openStore(event, offer, selectedStoreUrl)}>前往店铺</a>
               : <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>}
           </div>
         </div>;

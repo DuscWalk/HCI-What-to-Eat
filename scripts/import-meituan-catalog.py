@@ -40,6 +40,8 @@ with con:
         if con.execute(f'SELECT 1 FROM {table} WHERE id IN ({placeholders}) LIMIT 1', ids).fetchone():
             raise SystemExit(f'{table} already contains snapshot IDs; import cancelled')
         columns = {row[1] for row in con.execute(f'PRAGMA table_info({table})')} - {'archived'}
+        if table == 'shop_listings':
+            columns -= {'distance_meters', 'delivery_fee_minimum_cents', 'delivery_fee_at_minimum_cents', 'delivery_fee_approximate'}
         if any(set(row) != columns for row in rows):
             raise ValueError(f'invalid columns in {table}')
 

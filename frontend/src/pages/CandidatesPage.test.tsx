@@ -93,6 +93,46 @@ const savingOf = (name: string) => offerRow(name).querySelector('.b-saving')?.te
 const shopNames = () => within(screen.getByRole('list', { name: '可选店铺' })).getAllByRole('article').map(card => card.getAttribute('aria-label'));
 const offerNamesIn = (shop: string) => [...screen.getByRole('article', { name: shop }).querySelectorAll('.b-offer-row')].map(row => row.getAttribute('aria-label'));
 
+it('compares a delivery-only listing using its fee at the threshold regardless of order size', async () => {
+  const dish = { ...rice, shop: {
+    id: 'c746cd24-d961-5560-be0f-b7d7ebbc9241', name: '老乡鸡', platformListings: [
+      guxiang.platformListings[0]!,
+      { ...guxiang.platformListings[1]!, availability: 'UNKNOWN', distanceMeters: 555,
+        deliveryFeeCents: null, deliveryFeeMinimumCents: 2500, deliveryFeeAtMinimumCents: 20 },
+    ],
+  }, offers: [offer('o1m', 'shop-1-m', 'MEITUAN', 1760, 360)] };
+  const { calls } = server({ items: [{ groupId: 'g1', dish }] });
+  render(<CandidatesPage onHome={() => {}} />);
+
+  const eleme = within(await screen.findByRole('group', { name: '老乡鸡（饿了么）' }));
+  expect(eleme.getByText('¥14.20')).toBeVisible();
+  expect(eleme.getByText('配送¥0.20')).toBeVisible();
+  expect(eleme.queryByText(/满¥25/)).not.toBeInTheDocument();
+  expect(savingOf('老乡鸡（饿了么）')).toBe('省¥3.40');
+  expect(savingOf('老乡鸡（美团）')).toBeNull();
+
+  const quantity = within(screen.getByRole('group', { name: '鸡腿饭的份数' }));
+  fireEvent.click(quantity.getByRole('button', { name: /增加/ }));
+  expect(await eleme.findByText('¥32.20')).toBeVisible();
+  expect(eleme.getByText('配送¥0.20')).toBeVisible();
+  expect(within(offerRow('老乡鸡（美团）')).getByText('¥31.60')).toBeVisible();
+  expect(savingOf('老乡鸡（美团）')).toBe('省¥0.60');
+
+  fireEvent.click(eleme.getByRole('button', { name: '选定' }));
+  const link = await eleme.findByRole('link', { name: '前往店铺' });
+  expect(link).toHaveAttribute('href', 'https://h5.ele.me/');
+  expect(eleme.getByText('已选定')).toBeVisible();
+  expect(calls.find(call => call.method === 'POST' && call.url.endsWith('/selections'))?.body)
+    .toMatchObject({ shopId: dish.shop.id, shopListingId: 'shop-1-e', dishIds: ['dish-1'] });
+  expect(navigateToStorefront).not.toHaveBeenCalled();
+  fireEvent.click(link);
+  await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith('https://h5.ele.me/'));
+  expect(navigateToStorefront).toHaveBeenCalledOnce();
+
+  fireEvent.click(eleme.getByRole('button', { name: '取消选定' }));
+  expect(await eleme.findByRole('button', { name: '选定' })).toBeEnabled();
+});
+
 it('resolves only the exact Meituan catalog listings for the supplied store links', () => {
   const links = [
     ['a3a796c8-56d6-5f87-86d5-1bfc31605948', 'http://dpurl.cn/OFLzydLz'], // Super Model超模厨房（南京新街口店）
@@ -220,7 +260,7 @@ it('sums packaging fee per portion, shows breakdown, and applies the better of c
   expect(row.getByText('配送¥2.00 / 打包¥6.00')).toBeVisible();
 });
 
-it('navigates only after a successful selection, reusing the failed request ID and skipping simulated coupons', async () => {
+it('opens the shop only when its link is clicked after selection and reuses a failed request ID', async () => {
   const open = vi.fn();
   vi.stubGlobal('open', open);
   const id = '44999d17-716d-4191-868d-bcb3c2b7a45b';
@@ -238,11 +278,13 @@ it('navigates only after a successful selection, reusing the failed request ID a
   expect(navigateToStorefront).not.toHaveBeenCalled();
   expect(row.queryByRole('link')).toBeNull();
   fireEvent.click(row.getByRole('button', { name: '选定' }));
+  const link = await row.findByRole('link', { name: '前往店铺' });
+  expect(navigateToStorefront).not.toHaveBeenCalled();
+  fireEvent.click(link);
   await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith('https://dpurl.cn/hXHjBhrz'));
   expect(open).not.toHaveBeenCalled();
   expect(navigateToStorefront).toHaveBeenCalledTimes(1);
   expect(row.getByText('已选定')).toBeVisible();
-  const link = row.getByRole('link', { name: '前往店铺' });
   expect(link).toHaveAttribute('href', 'https://dpurl.cn/hXHjBhrz');
   expect(link).not.toHaveAttribute('target');
   const selectionPosts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'));
@@ -265,6 +307,7 @@ it('restores the same candidate view on browser Back without redirecting or reco
   fireEvent.click(screen.getByRole('button', { name: '价格' }));
   document.documentElement.scrollTop = 320;
   fireEvent.click(screen.getByRole('button', { name: '选定' }));
+  fireEvent.click(await screen.findByRole('link', { name: '前往店铺' }));
   await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith(storeUrl));
   expect(window.history.length).toBe(length);
   expect(window.history.state.other).toBe('preserved');
@@ -331,7 +374,7 @@ it('keeps one final choice: switching removes the previous record first, and a f
   expect(posted(calls)).toHaveLength(1);
 
   fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
-  await noodleRow().findByRole('button', { name: '已选定' });
+  await noodleRow().findByRole('link', { name: '前往店铺' });
   expect(screen.getAllByText('已选定')).toHaveLength(1);
   expect(deletedRecords(calls)).toEqual([`record-${first}`, `record-${first}`]);
 
@@ -343,7 +386,7 @@ it('keeps one final choice: switching removes the previous record first, and a f
   expect(new Set(ids).size).toBe(3);
   expect(deletedRecords(calls).at(-1)).toBe(`record-${ids[1]}`);
   expect(noodleRow().getByRole('button', { name: '选定' })).toBeEnabled();
-  expect(navigateToStorefront).toHaveBeenCalledTimes(2);
+  expect(navigateToStorefront).not.toHaveBeenCalled();
 });
 
 it('replaces the record when dishes of the chosen shop change and it is chosen again', async () => {
@@ -464,6 +507,7 @@ it('restores the same cross-group random result on Back and shares one selection
   const dialog = screen.getByRole('dialog');
   dialog.scrollTop = 190;
   fireEvent.click(within(dialog).getByRole('button', { name: '选定' }));
+  fireEvent.click(await within(dialog).findByRole('link', { name: '前往店铺' }));
   await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith(storeUrl));
   first.unmount();
 
@@ -494,6 +538,9 @@ it('hands the chosen dish and quantity to the installed cart helper once and lin
     const page = <CandidatesPage accountId="a" onHome={vi.fn()} />;
     const first = render(page);
     fireEvent.click(await screen.findByRole('button', { name: '选定' }));
+    const link = await screen.findByRole('link', { name: '前往店铺' });
+    expect(navigateToStorefront).not.toHaveBeenCalled();
+    fireEvent.click(link);
     await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledTimes(1));
     const url = new URL(vi.mocked(navigateToStorefront).mock.calls[0]![0]);
     expect(url.pathname).toBe('/cart-transfer.html');
@@ -514,10 +561,12 @@ it('waits for queued quantity updates before navigating away from candidates', a
     method === 'PATCH' ? delayed.then(() => Response.json({ data: {} })) : undefined });
   render(<CandidatesPage onHome={vi.fn()} />);
   const plus = await screen.findByRole('button', { name: '增加一份：中国汉堡' });
-  fireEvent.click(plus);
-  fireEvent.click(plus);
   fireEvent.click(screen.getByRole('button', { name: '选定' }));
-  await waitFor(() => expect(calls.some(call => call.method === 'POST')).toBe(true));
+  const link = await screen.findByRole('link', { name: '前往店铺' });
+  fireEvent.click(plus);
+  fireEvent.click(plus);
+  fireEvent.click(link);
+  await waitFor(() => expect(calls.some(call => call.method === 'PATCH')).toBe(true));
   expect(navigateToStorefront).not.toHaveBeenCalled();
   await act(async () => finish());
   await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith(storeUrl));
