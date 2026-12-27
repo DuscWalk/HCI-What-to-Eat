@@ -13,4 +13,6 @@ export const selectionBatchSchema = z.object({
   items: z.array(selectionSchema).min(1).max(10)
     .refine(items => new Set(items.map(item => item.requestId)).size === items.length, 'Duplicate request IDs.')
     .refine(items => new Set(items.map(item => item.shopId)).size === items.length, 'Duplicate shops.'),
+  recordAlternatives: z.boolean().optional(),
 }).strict();
+export const candidateSelectionSchema = selectionSchema.extend({ recordAlternatives: z.boolean().optional() });

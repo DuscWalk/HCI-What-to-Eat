@@ -1,18 +1,49 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { dateLabel, labels, request, type MemoryRecord, type Page, type RecordKind, type ShopHistory } from './records.api';
+import { dateLabel, labels, request, type MemoryRecord, type Page, type ShopHistory } from './records.api';
 import { PullRefresh } from '../../components/PullRefresh';
 import { useRemoteData } from '../../useRemoteData';
 import { forgetPickedRecord } from '../../candidatePick';
 import { apiRequest, ensureSession } from '../../api/http';
-import { ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronRight, Utensils, Store, X } from 'lucide-react';
 import { Toast, useToast } from '../../components/Toast';
 import { useTransientError } from '../../components/useTransientError';
 import { MenuImage } from '../../components/MenuImage';
 import { PageHeader } from '../../components/PageHeader';
-import { SettingToggle } from '../../components/controls';
+import { SegmentedControl, SettingToggle } from '../../components/controls';
 import './records.css';
 
 const recordDate = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+const visibleKinds = ['', 'SELECTED', 'CANDIDATE_NOT_SELECTED'] as const;
+type RecordFilter = (typeof visibleKinds)[number];
+const filterOptions = visibleKinds.map(value => ({ value, label: value ? labels[value] : '全部记录' }));
+const timeRanges = [
+  { value: 'ALL', label: '全部' },
+  { value: 'TODAY', label: '今天' },
+  { value: '3D', label: '近3天' },
+  { value: '7D', label: '近7天' },
+] as const;
+type TimeRange = (typeof timeRanges)[number]['value'] | 'CUSTOM';
+function rangeStartIso(range: Exclude<TimeRange, 'CUSTOM'>): string {
+  if (range === 'ALL') return '';
+  const now = new Date();
+  if (range === 'TODAY') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  const days = range === '3D' ? 3 : 7;
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+function localDateBounds(startDate: string, endDate: string): { from: string; to: string } {
+  const [a, b] = startDate && endDate && startDate > endDate ? [endDate, startDate] : [startDate, endDate];
+  const parse = (ymd: string, endOfDay: boolean) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    if (!y || !m || !d) return '';
+    return (endOfDay ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d, 0, 0, 0, 0)).toISOString();
+  };
+  return { from: a ? parse(a, false) : '', to: b ? parse(b, true) : '' };
+}
+function shortDate(ymd: string) {
+  return ymd.slice(5).replace('-', '/');
+}
+const historyFilter = (kind: RecordFilter, from: string, to: string) =>
+  `${kind ? `&kind=${kind}` : ''}&source=USER_ACTION${from ? `&from=${encodeURIComponent(from)}` : ''}${to ? `&to=${encodeURIComponent(to)}` : ''}`;
 
 function Pagination({ page, total, size, change }: { page: number; total: number; size: number; change: (page: number) => void }) {
   if (total <= size) return null;
@@ -42,7 +73,12 @@ function RecordEditor({ record, accountId, close, saved }: { record: MemoryRecor
     setBusy(true); setError('');
     try {
       if (deleting) { await request(`/records/${record.id}`, { method: 'DELETE' }); forgetPickedRecord(accountId, record.id); }
-      else await request(`/records/${record.id}`, { method: 'PATCH', body: { reason: reason || null, useForRecommendation: use } });
+      else {
+        const body = record.kind === 'CANDIDATE_NOT_SELECTED'
+          ? { reason: reason || null }
+          : { reason: reason || null, useForRecommendation: use };
+        await request(`/records/${record.id}`, { method: 'PATCH', body });
+      }
       saved(deleting); close();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -52,11 +88,22 @@ function RecordEditor({ record, accountId, close, saved }: { record: MemoryRecor
       <div className="app-dialog-heading"><h2 id="editor-title">{deleting ? '删除本次记录？' : '编辑记录'}</h2><button type="button" className="app-dialog-close" aria-label="关闭编辑" disabled={busy} onClick={close}><X size={20} /></button></div>
       <p className="muted">{record.shopNameSnapshot} · {dateLabel(record.occurredAt)}</p>
       <p className="dish-summary">{record.dishes.map(d => d.dishNameSnapshot).join('、') || '暂无菜品明细'}</p>
-      {!deleting && <>
+      {deleting ? (
+        record.kind === 'SELECTED' && <p className="delete-note">删除后将同步移除本次决策关联的候选未选记录。</p>
+      ) : <>
         <label className="field-label" htmlFor="memory-reason">备注选择原因<span>选填</span></label>
         <textarea id="memory-reason" rows={4} maxLength={200} value={reason} disabled={busy} onChange={e => { setError(''); setReason(e.target.value); }} placeholder="例如：配送快、价格合适" />
         <div className="character-count">{reason.length} / 200</div>
-        <div className="consent-row"><SettingToggle title="用于个性化推荐" checked={use} disabled={busy} onChange={value => { setError(''); setUse(value); }} /></div>
+        {record.kind !== 'CANDIDATE_NOT_SELECTED' && (
+          <div className="consent-row">
+            <SettingToggle
+              title="用于个性化推荐"
+              checked={use}
+              disabled={busy}
+              onChange={value => { setError(''); setUse(value); }}
+            />
+          </div>
+        )}
       </>}
       {error && <p role="alert" className="error">{error}</p>}
       <div className="dialog-actions app-dialog-actions">
@@ -67,12 +114,12 @@ function RecordEditor({ record, accountId, close, saved }: { record: MemoryRecor
   </dialog>;
 }
 
-function ShopDetails({ shop, accountId, changed, revision }: {
-  shop: ShopHistory; accountId?: string; changed: (deleted: boolean) => void; revision: number;
+function ShopDetails({ shop, kind, from, to, accountId, changed, revision }: {
+  shop: ShopHistory; kind: RecordFilter; from: string; to: string; accountId?: string; changed: (deleted: boolean) => void; revision: number;
 }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<MemoryRecord | null>(null);
-  const path = `/records?shopId=${shop.shopId}&page=${page}&pageSize=10`;
+  const path = `/records?shopId=${shop.shopId}&page=${page}&pageSize=10${historyFilter(kind, from, to)}`;
   const { data, error, retry } = useRemoteData(path, true, signal => apiRequest<Page<MemoryRecord>>(path, { signal }), revision);
   useEffect(() => {
     if (data && !data.items.length && page > 1) setPage(page - 1);
@@ -108,11 +155,17 @@ function ShopDetails({ shop, accountId, changed, revision }: {
 export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refreshSurface }: {
   onChooseShop?: (shopId: string) => void; hasAccount?: boolean; accountId?: string; refreshSurface?: RefObject<HTMLElement>;
 } = {}) {
-  const [kind, setKind] = useState<RecordKind | ''>('');
+  const [kind, setKind] = useState<RecordFilter>('');
+  const [timeRange, setTimeRange] = useState<TimeRange>('ALL');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [startDraft, setStartDraft] = useState('');
+  const [endDraft, setEndDraft] = useState('');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const path = `/records/shops?page=${page}&pageSize=10${kind ? `&kind=${kind}` : ''}`;
+  const path = `/records/shops?page=${page}&pageSize=10${historyFilter(kind, from, to)}`;
   const { data, status, error, retry } = useRemoteData(path, true, async signal => {
     if (!hasAccount) await ensureSession();
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -124,9 +177,32 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
   const { toast, notify, dismiss } = useToast();
   function refresh(deleted: boolean) {
     setRevision(r => r + 1);
-    if (deleted) dismiss();
-    else notify('success', '保存成功');
+    notify('success', deleted ? '已删除记录' : '保存成功');
   }
+  function selectTimeRange(next: Exclude<TimeRange, 'CUSTOM'>) {
+    setTimeRange(next);
+    setFrom(rangeStartIso(next));
+    setTo('');
+    setDatePickerOpen(false);
+    setPage(1);
+    setOpen(null);
+  }
+  function applyCustomDate(event: FormEvent) {
+    event.preventDefault();
+    if (!startDraft && !endDraft) { selectTimeRange('ALL'); return; }
+    const bounds = localDateBounds(startDraft, endDraft);
+    setTimeRange('CUSTOM');
+    setFrom(bounds.from);
+    setTo(bounds.to);
+    setDatePickerOpen(false);
+    setPage(1);
+    setOpen(null);
+  }
+  const customDateLabel = timeRange === 'CUSTOM'
+    ? (startDraft && endDraft
+      ? (startDraft === endDraft ? shortDate(startDraft) : `${shortDate(startDraft)}–${shortDate(endDraft)}`)
+      : startDraft ? `${shortDate(startDraft)}起` : `至${shortDate(endDraft)}`)
+    : '自选日期';
   return <div className="records-view">
     <PullRefresh surface={refreshSurface} loading={status === 'loading'} failed={Boolean(data && error)}
       onRefresh={() => setRevision(r => r + 1)} />
@@ -134,10 +210,59 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
       <PageHeader title="我的记录" summary={data ? `${data.total} 家店` : undefined} />
       <section className="records-section" aria-labelledby="records-heading">
         <h2 id="records-heading" className="sr-only">历史店铺</h2>
-        <div className="filters" role="group" aria-label="按记录类型筛选">{(['', 'SELECTED', 'CANDIDATE_NOT_SELECTED', 'PREVIOUSLY_ORDERED'] as const).map(value => <button className="filter-chip" key={value} aria-pressed={kind === value} onClick={() => { setKind(value); setPage(1); setOpen(null); }}>{value ? labels[value] : '全部记录'}</button>)}</div>
-        {error && !data ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={retry}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
+        <div className="filters">
+          <SegmentedControl
+            label="按记录类型筛选"
+            value={kind}
+            options={filterOptions}
+            onChange={value => { setKind(value); setPage(1); setOpen(null); }}
+          />
+          <div className="time-filters" role="group" aria-label="按时间筛选">
+            {timeRanges.map(option => (
+              <button
+                key={option.value}
+                type="button"
+                className="time-chip"
+                aria-pressed={timeRange === option.value}
+                onClick={() => selectTimeRange(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="time-chip time-chip--custom"
+              aria-expanded={datePickerOpen}
+              aria-pressed={timeRange === 'CUSTOM'}
+              onClick={() => setDatePickerOpen(prev => !prev)}
+            >
+              <Calendar size={13} aria-hidden="true" />
+              <span>{customDateLabel}</span>
+            </button>
+          </div>
+          {datePickerOpen && (
+            <form className="custom-date-panel" onSubmit={applyCustomDate}>
+              <div className="custom-date-inputs">
+                <label className="date-field" onClick={e => { const input = e.currentTarget.querySelector('input'); try { input?.showPicker?.(); } catch { /* ignore */ } }}>
+                  <span className={startDraft ? 'date-field-value' : 'date-field-placeholder'}>{startDraft || '开始日期'}</span>
+                  <input type="date" aria-label="开始日期" value={startDraft} onChange={e => setStartDraft(e.target.value)} />
+                </label>
+                <span className="custom-date-sep" aria-hidden="true">至</span>
+                <label className="date-field" onClick={e => { const input = e.currentTarget.querySelector('input'); try { input?.showPicker?.(); } catch { /* ignore */ } }}>
+                  <span className={endDraft ? 'date-field-value' : 'date-field-placeholder'}>{endDraft || '结束日期'}</span>
+                  <input type="date" aria-label="结束日期" value={endDraft} onChange={e => setEndDraft(e.target.value)} />
+                </label>
+              </div>
+              <div className="custom-date-actions">
+                <button type="button" className="button button-ghost" onClick={() => { setStartDraft(''); setEndDraft(''); selectTimeRange('ALL'); }}>清空</button>
+                <button type="submit" className="button button-primary">确定</button>
+              </div>
+            </form>
+          )}
+        </div>
+        {error && !data ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={retry}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{timeRange !== 'ALL' ? '该时间段暂无记录' : kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
           <div className="shop-list">{data.items.map(shop => <section className="shop-card" key={shop.shopId}>
-            <div className="shop-row">
+            <div className={`shop-row${open === shop.shopId ? ' shop-row--open' : ''}`}>
               <button className="shop-summary" aria-expanded={open === shop.shopId} aria-controls={`details-${shop.shopId}`} onClick={() => setOpen(open === shop.shopId ? null : shop.shopId)}>
                 <span className="shop-photo" aria-hidden="true">
                   <Store size={20} />
@@ -153,7 +278,6 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
                   <span className="shop-counts">
                     {shop.counts.selected > 0 && <span>选定 {shop.counts.selected} 次</span>}
                     {shop.counts.candidateNotSelected > 0 && <span>候选未选 {shop.counts.candidateNotSelected} 次</span>}
-                    {shop.counts.previouslyOrdered > 0 && <span>曾点过 {shop.counts.previouslyOrdered} 次（模拟）</span>}
                   </span>
                 </span>
                 <ChevronDown className="expand-symbol" size={16} aria-hidden="true" />
@@ -162,7 +286,7 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
                 重新选择这家店<ChevronRight size={14} aria-hidden="true" />
               </button>}
             </div>
-            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} accountId={accountId} changed={refresh} revision={revision} /></div>}
+            {open === shop.shopId && <div id={`details-${shop.shopId}`}><ShopDetails shop={shop} kind={kind} from={from} to={to} accountId={accountId} changed={refresh} revision={revision} /></div>}
           </section>)}</div>
           <Pagination page={page} total={data.total} size={10} change={p => { setPage(p); setOpen(null); }} />
         </>}

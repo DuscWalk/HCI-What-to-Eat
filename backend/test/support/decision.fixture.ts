@@ -57,6 +57,7 @@ export const records: SelectionRecords = {
     if (recordFailure.enabled) throw new Error('simulated C failure after insert');
     return record;
   },
+  async captureAlternatives() { throw new Error('Use the real records service to test candidate snapshots'); },
 };
 
 // Each test file explicitly opts in to its own isolated database lifecycle.

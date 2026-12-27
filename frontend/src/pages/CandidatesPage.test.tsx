@@ -554,7 +554,7 @@ it('records the chosen shop and platform right away without a notice, and reuses
   const posts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'));
   expect(posts).toHaveLength(2);
   expect(posts[0]!.body).toEqual(posts[1]!.body);
-  expect(posts[0]!.body).toEqual({ requestId: expect.any(String), shopId: 'shop-1', shopListingId: 'shop-1-m', dishIds: ['dish-1'] });
+  expect(posts[0]!.body).toEqual({ requestId: expect.any(String), shopId: 'shop-1', shopListingId: 'shop-1-m', dishIds: ['dish-1'], recordAlternatives: true });
   // 选定后这组还在，别的店、别的平台照样能选。
   expect(screen.getByRole('heading', { name: '鸡腿饭' })).toBeVisible();
   expect(within(offerRow('谷香小馆（饿了么）')).getByRole('button', { name: '选定' })).toBeEnabled();
@@ -892,7 +892,7 @@ it('treats the same shop in different groups as distinct random options and lets
     fireEvent.click(within(dialog).getByRole('button', { name: '选定' }));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: '已选定' })).toBeDisabled());
     expect(calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'))[0]?.body).toEqual({
-      requestId: expect.any(String), shopId: 'shop-1', shopListingId: 'shop-1-m', dishIds: ['dish-2'],
+      requestId: expect.any(String), shopId: 'shop-1', shopListingId: 'shop-1-m', dishIds: ['dish-2'], recordAlternatives: true,
     });
     fireEvent.click(within(dialog).getByRole('button', { name: '查看该分组' }));
     expect(onGroupChange).toHaveBeenLastCalledWith('g2');

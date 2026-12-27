@@ -21,6 +21,7 @@ import { candidateFlight } from '../components/candidateFlight';
 import { MenuImage } from '../components/MenuImage';
 import { QuantityStepper } from '../components/QuantityStepper';
 import { GroupTabs } from '../components/GroupTabs';
+import { GroupDropOverlay, useDishGroupDrag, type DropTarget } from './DishGroupDropZone';
 import { requestMessage } from '../requestMessage';
 import { CandidateDialog, CandidatesPage, GroupActionDialog } from '../pages/CandidatesPage';
 import { RecordsPage } from '../features/records/RecordsPage';
@@ -89,7 +90,7 @@ function ReasonTag({ reason, placeholder = false }: { reason?: RecommendationRea
   </span>;
 }
 
-function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initialDish, renderAction, renderNote }: {
+function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initialDish, renderAction, renderNote, dragProps, draggingDishId }: {
   dishes: PreviewDish[];
   searchMatchIds?: string[];
   relatedDishLabels?: Record<string, string>;
@@ -97,6 +98,8 @@ function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initi
   initialDish?: string;
   renderAction: (dish: PreviewDish) => React.ReactNode;
   renderNote?: (dish: PreviewDish) => React.ReactNode;
+  dragProps?: (dish: PreviewDish) => Record<string, unknown>;
+  draggingDishId?: string;
 }) {
   const groups = useMemo(() => {
     const remaining = new Map(dishes.map(dish => [dish.id, dish]));
@@ -181,13 +184,14 @@ function ShopMenu({ dishes, searchMatchIds, relatedDishLabels, searchTerm, initi
         onClick={() => jump(index)}>{name}</button>)}
     </nav>}
     <div className="menu-scroll" ref={list} role="region" aria-label="店内菜单">
+      {groups.length > 0 }
       {groups.map(({ id, name, items }) => <section key={id}>
         <h2>
           {grouped || id === 'search' ? name : '菜单'}
           {id === 'search' && <span className="menu-search-term">{searchTerm}</span>}
           <small>{items.length} 道</small>
         </h2>
-        {items.map(dish => <article key={dish.id} className="detail-dish" data-selected-dish={initialDish === dish.id || undefined}>
+        {items.map(dish => <article key={dish.id} className={`detail-dish${draggingDishId === dish.id ? ' is-drag-source' : ''}`} data-selected-dish={initialDish === dish.id || undefined} {...dragProps?.(dish)}>
           <MenuImage className="food-photo" src={dish.image} alt={dish.name} />
           <div className="detail-dish-copy">
             <h3>{dish.name}</h3>
@@ -312,9 +316,11 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     pageSize: DEFAULT_RECOMMENDATION_COUNT,
   });
   const drawer = useRef<HTMLElement>(null);
+  const dishDragging = useRef(false);
   const panelGestures = usePanelGestures({
     drawer, helpOpen, cartOpen, openCart, closeCart: () => setCartOpen(false),
     closeHelp() {
+      if (dishDragging.current) return;
       // 触摸划回时不把抽屉的键盘焦点环传给入口。键盘收起仍恢复焦点。
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && drawer.current?.contains(focused)) focused.blur();
@@ -487,6 +493,63 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     setPicks(previous => [...previous, { groupId: group.id, shop, dish, quantity: 1 }]);
     fly?.();
   }
+  function addToGroup(shop: PreviewShop, dish: PreviewDish, target: DropTarget) {
+    if (guest) { access?.openAccount('login', 'home'); return; }
+    if (target === 'NEW') {
+      if (groups.length >= groupLimit) { notify('error', `最多创建 ${groupLimit} 个分组`); return; }
+      if (connectedCandidates) {
+        void mutateCandidates(async () => {
+          const created = await createCandidateGroup();
+          await addCandidate(dish.id, created.id);
+          notify('success', `已新建「${created.name}」并加入`);
+        });
+        return;
+      }
+      let n = groups.length + 1;
+      while (groups.some(group => group.name === `分组${n}`)) n++;
+      const created = { id: `local-${Date.now()}`, name: `分组${n}` };
+      setGroups(previous => [...previous, created]);
+      setPicks(previous => [...previous, { groupId: created.id, shop, dish, quantity: 1 }]);
+      notify('success', `已新建「${created.name}」并加入`);
+      return;
+    }
+    const group = groups.find(item => item.id === target);
+    if (!group) return;
+    if (picks.some(item => item.groupId === group.id && item.dish.id === dish.id)) {
+      notify('success', `已在「${group.name}」中`);
+      return;
+    }
+    if (connectedCandidates) {
+      void mutateCandidates(async () => {
+        try {
+          await addCandidate(dish.id, group.id);
+          notify('success', `已加入「${group.name}」`);
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'CANDIDATE_LIMIT_REACHED') {
+            chooseGroup(group.id);
+            await syncCandidates();
+            setReplacement({ shop, dish });
+            setReplaceFrom('');
+          } else throw e;
+        }
+      });
+      return;
+    }
+    setPicks(previous => [...previous, { groupId: group.id, shop, dish, quantity: 1 }]);
+    notify('success', `已加入「${group.name}」`);
+  }
+  const dishDrag = useDishGroupDrag({
+    enabled: !candidateBusy && !cartOpen && !groupAction && !replacement,
+    onStart: () => {
+      if (guest) { access?.openAccount('login', 'home'); return false; }
+    },
+    onDrop: addToGroup,
+  });
+  dishDragging.current = Boolean(dishDrag.drag);
+  const draggedDishGroups = useMemo(() => {
+    if (!dishDrag.drag) return new Set<string>();
+    return new Set(picks.filter(item => item.dish.id === dishDrag.drag!.dish.id).map(item => item.groupId));
+  }, [dishDrag.drag, picks]);
   async function confirmGroupAction() {
     if (!groupAction) return;
     const { action, group } = groupAction;
@@ -690,23 +753,25 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
 
     <main className="discovery-main" aria-label="美食首页">
       <section className="shops-section" ref={merchantList} tabIndex={0} aria-label="商家列表">
-        <div className="shop-grid">{visible.map((shop, index) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button')) openDetail(shop); }}>
+        <div className="shop-grid">{visible.map((shop, index) => <article className="merchant-card" key={shop.id} onClick={(event) => { if (dishDrag.suppressClick.current) return; if (!(event.target as HTMLElement).closest('button')) openDetail(shop); }}>
           <div className="merchant-top">
             <button className="merchant-identity" aria-label={`进入${shop.name}`} onClick={() => openDetail(shop)}>
               {shop.image && <MenuImage className="food-photo" src={shop.image} alt={shop.name} priority={index === 0} />}
               <div>
                 <div className="merchant-heading">
-                  <h3>{shop.name}<ChevronRight size={16} /></h3>
+                  <h3><span>{shop.name}</span><ChevronRight size={16} /></h3>
+                </div>
+                <div className="merchant-meta-row">
+                  <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</span></div>
                   <div className="merchant-tags">
                     <ReasonTag reason={shop.reason} placeholder={homeData.status !== 'ready'} />
                     {shop.tags.map(tag => <span key={tag}>{tag}</span>)}
                   </div>
                 </div>
-                <div className="merchant-metrics"><b><Star size={13} fill="currentColor" />{shop.rating?.toFixed(1) ?? '暂无评分'}</b><span>月售 {(shop.sales?.toLocaleString() ?? '未知')}</span><span>{distanceLabel(shop.distance)}</span><span>{shop.eta === null ? '暂无配送时间' : `${shop.eta}分钟`}</span></div>
               </div>
             </button>
           </div>
-          <div className="merchant-dishes">{previewDishes(shop, query, category !== '全部美食').map((dish) => <div className="mini-dish" key={dish.id}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => openDetail(shop, dish.id)}><div className="mini-dish-image"><MenuImage wide priority={index === 0} className="food-photo" src={dish.image} alt={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dishSales(dish)}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
+          <div className="merchant-dishes">{previewDishes(shop, query, category !== '全部美食').map((dish) => <div className={`mini-dish${dishDrag.drag?.dish.id === dish.id ? ' is-drag-source' : ''}`} key={dish.id} {...dishDrag.bindDish(shop, dish)}><button className="mini-dish-open" aria-label={`查看${dish.name}`} onClick={() => { if (!dishDrag.suppressClick.current) openDetail(shop, dish.id); }}><div className="mini-dish-image"><MenuImage wide priority={index === 0} className="food-photo" src={dish.image} alt={dish.name} />{dish.tag && <span>{dish.tag}</span>}{groupNote(dish)}</div><h4>{dish.name}</h4><small className="mini-dish-sales">月售{dishSales(dish)}</small></button><div className="mini-dish-actions"><Price value={dish.price} />{addButton(shop, dish)}</div></div>)}</div>
         </article>)}</div>
         {homeData.status === 'loading' && !visible.length && <div className="discovery-empty" role="status">正在加载商家…</div>}
         {homeData.status === 'error' && !visible.length && <div className="discovery-empty"><h3>商家列表加载失败</h3><p role="alert">{homeData.error}</p><button className="discovery-primary" onClick={homeData.retry}>重新加载</button></div>}
@@ -735,7 +800,8 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
         <ShopMenu dishes={detail.dishes} searchTerm={query.trim()}
           searchMatchIds={activeTab === 'home' && query.trim() ? detail.nameMatchedDishIds : undefined}
           relatedDishLabels={activeTab === 'home' && query.trim() ? detail.relatedDishLabels : undefined}
-          initialDish={initialDish.current} renderAction={dish => addButton(detail, dish)} renderNote={groupNote} />
+          initialDish={initialDish.current} renderAction={dish => addButton(detail, dish)} renderNote={groupNote}
+          dragProps={dish => dishDrag.bindDish(detail, dish)} draggingDishId={dishDrag.drag?.dish.id} />
       </div>
     </div>}
 
@@ -796,7 +862,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>{tasteTags.length > 1 ? '试试减少偏好，或放宽其他条件' : '请尝试调整筛选条件'}</p></div>}
             {result.map(({ shop, dish, novelty, reason, matchedTasteTags }) => (
-              <article className="recommend-item" key={dish.id}>
+              <article className={`recommend-item${dishDrag.drag?.dish.id === dish.id ? ' is-drag-source' : ''}`} key={dish.id} {...dishDrag.bindDish(shop, dish)}>
                 <MenuImage className="food-photo" src={dish.image} alt={dish.name} />
                 <div className="recommend-item-copy">
                   <h4>{dish.name}</h4>
@@ -830,6 +896,16 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     {groupAction && <GroupActionDialog action={groupAction.action} name={groupAction.group.name} busy={candidateBusy}
       onCancel={() => setGroupAction(null)} onConfirm={() => void confirmGroupAction()} />}
     {replacement && <CandidateDialog title={`${currentGroup?.name ?? '当前分组'}已满`} onClose={() => { if (!candidateBusy) setReplacement(null); }}><p>请选择一道菜品，替换为「{replacement.dish.name}」</p><fieldset disabled={candidateBusy} className="b-offers"><legend className="sr-only">选择要移除的菜品</legend>{candidateRows.filter(row => row.groupId === currentGroup?.id).map(row => <label key={row.dishId}><input type="radio" name="replace-from" checked={replaceFrom === row.dishId} onChange={() => setReplaceFrom(row.dishId)} />{row.dish.name} · {row.dish.shop.name}</label>)}</fieldset><button className="b-primary" disabled={candidateBusy || !replaceFrom} onClick={() => void mutateCandidates(async () => { await replaceCandidate(replaceFrom, replacement.dish.id, currentGroup?.id); setReplacement(null); })}>确认替换</button><button className="b-secondary" disabled={candidateBusy} onClick={() => setReplacement(null)}>取消</button></CandidateDialog>}
+    <GroupDropOverlay
+      drag={dishDrag.drag}
+      hovered={dishDrag.hovered}
+      panelRef={dishDrag.panelRef}
+      groups={groups}
+      currentGroupId={currentGroup?.id}
+      counts={groupCounts}
+      dishGroupIds={draggedDishGroups}
+      canCreate={groups.length < groupLimit}
+    />
     <Toast key={toast?.id ?? 0} toast={toast} onDismiss={dismiss} className="discovery-toast" />
   </div>;
 }

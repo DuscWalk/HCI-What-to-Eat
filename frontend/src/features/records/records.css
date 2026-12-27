@@ -2,13 +2,30 @@
 .records-view .page-heading { margin: 0 0 6px; }
 .records-view .page-heading > div { display: flex; align-items: baseline; gap: 10px; }
 .records-view .page-summary { margin: 0; }
-.records-view .filters { display: flex; justify-content: space-between; margin-bottom: 10px; gap: 6px; }
-.records-view .filter-chip { padding: 0 4px; min-height: 44px; border: none; border-radius: 0; background: transparent; font-size: 14px; }
-.records-view .filter-chip[aria-pressed="true"] { background: transparent; box-shadow: inset 0 -3px var(--brand); }
+.records-view .filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.records-view .filters .segmented { margin-top: 0; background: var(--canvas-deep); border-color: var(--line); }
+.records-view .filters .segmented button { height: 38px; font-size: 13.5px; }
+.records-view .time-filters { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.records-view .time-filters::-webkit-scrollbar { display: none; }
+.records-view .time-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--ink-muted); font-size: 12px; font-weight: 500; white-space: nowrap; transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease); }
+.records-view .time-chip:hover { color: var(--ink); }
+.records-view .time-chip[aria-pressed="true"] { border-color: var(--line); background: var(--surface); color: var(--ink-strong); font-weight: 600; }
+.records-view .time-chip--custom { margin-left: auto; }
+.records-view .custom-date-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.records-view .custom-date-inputs { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.records-view .date-field { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; min-width: 104px; min-height: 34px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-soft); font-size: 12.5px; cursor: pointer; }
+.records-view .date-field:focus-within { border-color: var(--brand-strong); }
+.records-view .date-field-placeholder { color: var(--ink-muted); }
+.records-view .date-field-value { color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.records-view .date-field input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.records-view .custom-date-sep { color: var(--ink-muted); font-size: 12px; flex: none; }
+.records-view .custom-date-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.records-view .custom-date-actions .button { min-height: 32px; padding: 4px 12px; font-size: 12.5px; }
 .records-view .shop-list { border-radius: 12px; background: var(--surface); overflow: hidden; }
 .records-view .shop-card + .shop-card { border-top: 1px solid var(--line); }
-.records-view .shop-row { display: flex; align-items: center; }
+.records-view .shop-row { position: relative; display: flex; align-items: center; }
 .records-view .shop-summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; }
+.records-view .shop-row--open .shop-summary { align-items: flex-start; padding-bottom: 14px; }
 .records-view .shop-summary:focus-visible { outline-offset: -3px; }
 .records-view .shop-summary:hover { background: var(--surface-warm); }
 .records-view .shop-photo, .records-view .dish-thumb { position: relative; display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 8px; overflow: hidden; background: var(--surface-soft); color: var(--ink-muted); }
@@ -17,11 +34,13 @@
 .records-view .shop-title { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .records-view .shop-title strong { font-size: 16px; overflow-wrap: anywhere; }
 .records-view .shop-title time { white-space: nowrap; }
-.records-view .shop-counts { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; color: var(--ink-muted); font-size: 12px; }
+.records-view .shop-counts { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; color: var(--ink-muted); font-size: 12px; }
+.records-view .shop-row--open .shop-counts { padding-right: 112px; min-height: 22px; align-items: center; }
 .records-view .expand-symbol { flex: none; color: var(--ink-muted); }
+.records-view .shop-row--open .expand-symbol { margin-top: 4px; }
 .records-view [aria-expanded="true"] .expand-symbol { transform: rotate(180deg); }
 .records-view .shop-details { margin: 0 16px 14px 46px; padding-inline: 14px; border-radius: 10px; background: var(--surface-soft); }
-.records-view .shop-again { display: flex; flex-shrink: 0; align-items: center; margin-right: 12px; min-height: 44px; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.records-view .shop-again { position: absolute; right: 14px; bottom: 10px; display: inline-flex; flex-shrink: 0; align-items: center; gap: 1px; min-height: 30px; padding: 2px 6px; color: var(--ink-soft); font-size: 12.5px; font-weight: 600; }
 .records-view .shop-again:hover { color: var(--ink-strong); text-decoration: underline; }
 .records-view .memory { display: flex; gap: 12px; padding-block: 12px; align-items: flex-start; }
 .records-view .memory + .memory { border-top: 1px solid var(--line); }
@@ -46,11 +65,14 @@
 .records-view textarea::placeholder { color: var(--ink-muted); }
 .records-view .character-count { margin-top: 6px; text-align: right; font-variant-numeric: tabular-nums; }
 .records-view .consent-row { padding-block: 20px; }
+.records-view .delete-note { margin: 0 0 16px; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
 .records-view .error { margin-block: 12px; color: var(--danger-strong); font-size: 13px; }
 @media (max-width: 480px) {
   .records-view { padding: 14px 12px var(--nav-clearance); }
-  .records-view .filter-chip { padding: 0; font-size: 13px; }
+  .records-view .filters .segmented button { font-size: 13px; }
   .records-view .shop-summary { padding: 12px; gap: 8px; }
+  .records-view .shop-again { right: 10px; bottom: 8px; font-size: 12px; }
+  .records-view .shop-row--open .shop-counts { padding-right: 102px; }
   .records-view .shop-photo { width: 40px; height: 40px; }
   .records-view .shop-title strong { font-size: 15px; }
   .records-view .shop-counts { column-gap: 8px; }
@@ -60,6 +82,5 @@
   .records-view .memory-content h3 { font-size: 13px; }
 }
 @media (max-width: 360px) {
-  .records-view .filter-chip { font-size: 12px; }
-  .records-view .filters { flex-wrap: wrap; }
+  .records-view .filters .segmented button { font-size: 12px; }
 }

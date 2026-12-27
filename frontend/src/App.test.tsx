@@ -272,6 +272,6 @@ it('updates expanded record details in place and keeps the current shop open', a
   expect(await screen.findByText(name)).toBeVisible();
   expect(shopButton).toHaveAttribute('aria-expanded', 'true');
   expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([
-    '/api/v1/records/shops?page=1&pageSize=10', '/api/v1/records?shopId=s1&page=1&pageSize=10',
+    '/api/v1/records/shops?page=1&pageSize=10&source=USER_ACTION', '/api/v1/records?shopId=s1&page=1&pageSize=10&source=USER_ACTION',
   ]);
 });
