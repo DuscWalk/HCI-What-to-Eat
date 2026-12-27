@@ -5,22 +5,29 @@
 .records-view .filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .records-view .filters .segmented { margin-top: 0; background: var(--canvas-deep); border-color: var(--line); }
 .records-view .filters .segmented button { height: 38px; font-size: 13.5px; }
+.records-view .time-row { position: relative; }
 .records-view .time-filters { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .records-view .time-filters::-webkit-scrollbar { display: none; }
 .records-view .time-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--ink-muted); font-size: 12px; font-weight: 500; white-space: nowrap; transition: background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease); }
 .records-view .time-chip:hover { color: var(--ink); }
 .records-view .time-chip[aria-pressed="true"] { border-color: var(--line); background: var(--surface); color: var(--ink-strong); font-weight: 600; }
 .records-view .time-chip--custom { margin-left: auto; }
-.records-view .custom-date-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.records-view .custom-date-inputs { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.records-view .date-field { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; min-width: 104px; min-height: 34px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-soft); font-size: 12.5px; cursor: pointer; }
-.records-view .date-field:focus-within { border-color: var(--brand-strong); }
-.records-view .date-field-placeholder { color: var(--ink-muted); }
-.records-view .date-field-value { color: var(--ink-strong); font-variant-numeric: tabular-nums; }
-.records-view .date-field input[type="date"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.records-view .custom-date-sep { color: var(--ink-muted); font-size: 12px; flex: none; }
-.records-view .custom-date-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.records-view .custom-date-actions .button { min-height: 32px; padding: 4px 12px; font-size: 12.5px; }
+.records-view .cal-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; width: min(296px, calc(100vw - 24px)); padding: 10px 12px 8px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-float); }
+.records-view .cal-header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.records-view .cal-header strong { font-size: 13.5px; color: var(--ink-strong); font-variant-numeric: tabular-nums; }
+.records-view .cal-nav { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--ink-soft); }
+.records-view .cal-nav:hover:not(:disabled) { background: var(--surface-soft); color: var(--ink-strong); }
+.records-view .cal-clear { margin-left: auto; padding: 2px 8px; border-radius: 999px; color: var(--ink-muted); font-size: 12px; }
+.records-view .cal-clear:hover { background: var(--surface-soft); color: var(--ink-strong); }
+.records-view .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; text-align: center; color: var(--ink-muted); font-size: 11px; }
+.records-view .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 3px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.records-view .cal-day { position: relative; display: grid; place-items: center; height: 32px; color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; transition: background .1s var(--ease), color .1s var(--ease); }
+.records-view .cal-day:disabled { color: var(--line-strong); opacity: 1; }
+.records-view .cal-day.is-today > span { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.records-view .cal-day.is-in-range { background: var(--brand-soft); color: var(--ink-strong); }
+.records-view .cal-day.is-start { border-top-left-radius: 999px; border-bottom-left-radius: 999px; background: var(--brand); font-weight: 700; }
+.records-view .cal-day.is-end { border-top-right-radius: 999px; border-bottom-right-radius: 999px; background: var(--brand); font-weight: 700; }
+.records-view .cal-hint { margin: 6px 0 0; text-align: center; color: var(--ink-muted); font-size: 11px; }
 .records-view .shop-list { border-radius: 12px; background: var(--surface); overflow: hidden; }
 .records-view .shop-card + .shop-card { border-top: 1px solid var(--line); }
 .records-view .shop-row { position: relative; display: flex; align-items: center; }

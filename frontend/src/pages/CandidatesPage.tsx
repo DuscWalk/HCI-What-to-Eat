@@ -423,7 +423,7 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
           </>}
       </div>
       {showRandom && <button type="button" className="b-random-fab" aria-label="随机选一个" aria-haspopup="dialog" aria-expanded={Boolean(drawn)}
-        disabled={busy} onClick={rollRandom}><Dices size={22} aria-hidden="true" /></button>}
+        disabled={busy} onClick={rollRandom}><Dices size={24} aria-hidden="true" /></button>}
     </>}
     {drawn && current && <CandidateDialog dialogRef={randomDialog} title={groups && groups.length > 1 ? `随机结果 · ${drawn.group.name}` : '随机结果'}
       onClose={() => { if (!busy) { setError(''); setDrawnKey(null); } }}>

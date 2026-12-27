@@ -10,6 +10,7 @@ import { useTransientError } from '../../components/useTransientError';
 import { MenuImage } from '../../components/MenuImage';
 import { PageHeader } from '../../components/PageHeader';
 import { SegmentedControl, SettingToggle } from '../../components/controls';
+import { DateRangeCalendar } from './DateRangeCalendar';
 import './records.css';
 
 const recordDate = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -162,6 +163,22 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [startDraft, setStartDraft] = useState('');
   const [endDraft, setEndDraft] = useState('');
+  const datePopover = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!datePickerOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!datePopover.current?.contains(e.target as Node)) setDatePickerOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDatePickerOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [datePickerOpen]);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -183,21 +200,34 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
     setTimeRange(next);
     setFrom(rangeStartIso(next));
     setTo('');
+    setStartDraft('');
+    setEndDraft('');
     setDatePickerOpen(false);
     setPage(1);
     setOpen(null);
   }
-  function applyCustomDate(event: FormEvent) {
-    event.preventDefault();
-    if (!startDraft && !endDraft) { selectTimeRange('ALL'); return; }
-    const bounds = localDateBounds(startDraft, endDraft);
+  function selectCustomRange(startDate: string, endDate: string) {
+    const bounds = localDateBounds(startDate, endDate);
+    setStartDraft(startDate);
+    setEndDraft(endDate);
     setTimeRange('CUSTOM');
     setFrom(bounds.from);
     setTo(bounds.to);
+    setPage(1);
+    setOpen(null);
+  }
+  function resetFilters() {
+    setKind('');
+    setTimeRange('ALL');
+    setFrom('');
+    setTo('');
+    setStartDraft('');
+    setEndDraft('');
     setDatePickerOpen(false);
     setPage(1);
     setOpen(null);
   }
+  const hasActiveFilter = kind !== '' || timeRange !== 'ALL';
   const customDateLabel = timeRange === 'CUSTOM'
     ? (startDraft && endDraft
       ? (startDraft === endDraft ? shortDate(startDraft) : `${shortDate(startDraft)}–${shortDate(endDraft)}`)
@@ -217,50 +247,41 @@ export function RecordsPage({ onChooseShop, hasAccount = false, accountId, refre
             options={filterOptions}
             onChange={value => { setKind(value); setPage(1); setOpen(null); }}
           />
-          <div className="time-filters" role="group" aria-label="按时间筛选">
-            {timeRanges.map(option => (
+          <div className="time-row" ref={datePopover}>
+            <div className="time-filters" role="group" aria-label="按时间筛选">
+              {timeRanges.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className="time-chip"
+                  aria-pressed={timeRange === option.value}
+                  onClick={() => selectTimeRange(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
               <button
-                key={option.value}
                 type="button"
-                className="time-chip"
-                aria-pressed={timeRange === option.value}
-                onClick={() => selectTimeRange(option.value)}
+                className="time-chip time-chip--custom"
+                aria-expanded={datePickerOpen}
+                aria-pressed={timeRange === 'CUSTOM'}
+                onClick={() => setDatePickerOpen(prev => !prev)}
               >
-                {option.label}
+                <Calendar size={13} aria-hidden="true" />
+                <span>{customDateLabel}</span>
               </button>
-            ))}
-            <button
-              type="button"
-              className="time-chip time-chip--custom"
-              aria-expanded={datePickerOpen}
-              aria-pressed={timeRange === 'CUSTOM'}
-              onClick={() => setDatePickerOpen(prev => !prev)}
-            >
-              <Calendar size={13} aria-hidden="true" />
-              <span>{customDateLabel}</span>
-            </button>
+            </div>
+            {datePickerOpen && (
+              <DateRangeCalendar
+                start={startDraft}
+                end={endDraft}
+                onSelect={selectCustomRange}
+                onClear={() => selectTimeRange('ALL')}
+              />
+            )}
           </div>
-          {datePickerOpen && (
-            <form className="custom-date-panel" onSubmit={applyCustomDate}>
-              <div className="custom-date-inputs">
-                <label className="date-field" onClick={e => { const input = e.currentTarget.querySelector('input'); try { input?.showPicker?.(); } catch { /* ignore */ } }}>
-                  <span className={startDraft ? 'date-field-value' : 'date-field-placeholder'}>{startDraft || '开始日期'}</span>
-                  <input type="date" aria-label="开始日期" value={startDraft} onChange={e => setStartDraft(e.target.value)} />
-                </label>
-                <span className="custom-date-sep" aria-hidden="true">至</span>
-                <label className="date-field" onClick={e => { const input = e.currentTarget.querySelector('input'); try { input?.showPicker?.(); } catch { /* ignore */ } }}>
-                  <span className={endDraft ? 'date-field-value' : 'date-field-placeholder'}>{endDraft || '结束日期'}</span>
-                  <input type="date" aria-label="结束日期" value={endDraft} onChange={e => setEndDraft(e.target.value)} />
-                </label>
-              </div>
-              <div className="custom-date-actions">
-                <button type="button" className="button button-ghost" onClick={() => { setStartDraft(''); setEndDraft(''); selectTimeRange('ALL'); }}>清空</button>
-                <button type="submit" className="button button-primary">确定</button>
-              </div>
-            </form>
-          )}
         </div>
-        {error && !data ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={retry}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{timeRange !== 'ALL' ? '该时间段暂无记录' : kind ? '暂无此类记录' : '暂无记录'}</h3></div> : <>
+        {error && !data ? <div className="state-panel" role="alert"><h3>加载失败</h3><p>{error}</p><button className="button button-ghost" onClick={retry}>重试</button></div> : !data ? <div className="state-panel" role="status">加载中…</div> : !data.items.length ? <div className="state-panel empty"><h3>{timeRange !== 'ALL' ? '该时间段暂无记录' : kind ? '暂无此类记录' : '暂无记录'}</h3>{hasActiveFilter && <button type="button" className="button button-ghost" onClick={resetFilters}>查看全部记录</button>}</div> : <>
           <div className="shop-list">{data.items.map(shop => <section className="shop-card" key={shop.shopId}>
             <div className={`shop-row${open === shop.shopId ? ' shop-row--open' : ''}`}>
               <button className="shop-summary" aria-expanded={open === shop.shopId} aria-controls={`details-${shop.shopId}`} onClick={() => setOpen(open === shop.shopId ? null : shop.shopId)}>
