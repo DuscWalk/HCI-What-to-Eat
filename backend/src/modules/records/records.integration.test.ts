@@ -174,4 +174,9 @@ test('candidate confirmation snapshots unchosen dishes across groups and cascade
   } });
   expect(batch.statusCode).toBe(201);
   expect((await app.inject({ url: '/api/v1/records?kind=CANDIDATE_NOT_SELECTED', headers })).json().data.total).toBe(0);
+
+  // Time range filter (`from`) includes records at or after the cutoff and excludes earlier ones.
+  const future = new Date(now.getTime() + 60_000).toISOString();
+  expect((await app.inject({ url: `/api/v1/records/shops?from=${encodeURIComponent(now.toISOString())}`, headers })).json().data.total).toBe(2);
+  expect((await app.inject({ url: `/api/v1/records/shops?from=${encodeURIComponent(future)}`, headers })).json().data.total).toBe(0);
 });

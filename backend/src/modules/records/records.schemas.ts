@@ -9,6 +9,8 @@ const paging = {
   pageSize: pageNumber(20, 100),
   kind: z.enum(kinds).optional(),
   source: z.enum(['USER_ACTION', 'MOCK_HISTORY']).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
 };
 export const shopsQuery = z.object(paging).strict();
 export const recordsQuery = z.object({ ...paging, shopId: z.string().uuid().optional() }).strict();
@@ -18,4 +20,4 @@ export const patchBody = z.object({
   reason: z.string().max(200).nullable().optional(),
   useForRecommendation: z.boolean().optional(),
 }).strict().refine(body => Object.keys(body).length > 0);
-export type RecordQuery = { page?: number; pageSize?: number; kind?: RecordKind; shopId?: string; source?: 'USER_ACTION' | 'MOCK_HISTORY' };
+export type RecordQuery = { page?: number; pageSize?: number; kind?: RecordKind; shopId?: string; source?: 'USER_ACTION' | 'MOCK_HISTORY'; from?: string; to?: string };

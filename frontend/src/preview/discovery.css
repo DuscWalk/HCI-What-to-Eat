@@ -470,9 +470,9 @@ html.home-pull-enabled, html.home-pull-enabled body { overscroll-behavior-y: non
 .snapshot-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; margin: 0 0 14px; line-height: 1.6; }
 
 /* 长按拖动入分组（右侧极简竖向投放条） */
-.detail-dish, .mini-dish { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.detail-dish img, .mini-dish img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
-.detail-dish.is-drag-source, .mini-dish.is-drag-source { opacity: .45; }
+.detail-dish, .mini-dish, .recommend-item { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.detail-dish img, .mini-dish img, .recommend-item img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
+.detail-dish.is-drag-source, .mini-dish.is-drag-source, .recommend-item.is-drag-source { opacity: .45; }
 .menu-drag-hint { margin: 0 0 8px; color: var(--ink-muted); font-size: 12px; }
 .group-drop-backdrop {
   position: fixed;

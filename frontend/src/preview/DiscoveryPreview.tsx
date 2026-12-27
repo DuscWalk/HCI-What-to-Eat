@@ -316,9 +316,11 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     pageSize: DEFAULT_RECOMMENDATION_COUNT,
   });
   const drawer = useRef<HTMLElement>(null);
+  const dishDragging = useRef(false);
   const panelGestures = usePanelGestures({
     drawer, helpOpen, cartOpen, openCart, closeCart: () => setCartOpen(false),
     closeHelp() {
+      if (dishDragging.current) return;
       // 触摸划回时不把抽屉的键盘焦点环传给入口。键盘收起仍恢复焦点。
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && drawer.current?.contains(focused)) focused.blur();
@@ -537,12 +539,13 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
     notify('success', `已加入「${group.name}」`);
   }
   const dishDrag = useDishGroupDrag({
-    enabled: !candidateBusy && !cartOpen && !helpOpen && !groupAction && !replacement,
+    enabled: !candidateBusy && !cartOpen && !groupAction && !replacement,
     onStart: () => {
       if (guest) { access?.openAccount('login', 'home'); return false; }
     },
     onDrop: addToGroup,
   });
+  dishDragging.current = Boolean(dishDrag.drag);
   const draggedDishGroups = useMemo(() => {
     if (!dishDrag.drag) return new Set<string>();
     return new Set(picks.filter(item => item.dish.id === dishDrag.drag!.dish.id).map(item => item.groupId));
@@ -859,7 +862,7 @@ export function DiscoveryPreview({ connectedCandidates = false, initialTab = 'ho
             {recommendationData.status === 'error' && <div className="recommend-no-result"><p role="alert">{recommendationData.error}</p><button className="discovery-primary" onClick={recommendationData.retry}>重新加载</button></div>}
             {recommendationData.status === 'ready' && !result.length && <div className="recommend-no-result"><Soup size={30} /><p>{tasteTags.length > 1 ? '试试减少偏好，或放宽其他条件' : '请尝试调整筛选条件'}</p></div>}
             {result.map(({ shop, dish, novelty, reason, matchedTasteTags }) => (
-              <article className="recommend-item" key={dish.id}>
+              <article className={`recommend-item${dishDrag.drag?.dish.id === dish.id ? ' is-drag-source' : ''}`} key={dish.id} {...dishDrag.bindDish(shop, dish)}>
                 <MenuImage className="food-photo" src={dish.image} alt={dish.name} />
                 <div className="recommend-item-copy">
                   <h4>{dish.name}</h4>

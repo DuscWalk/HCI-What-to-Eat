@@ -147,8 +147,9 @@ export const loadRecommendationHistory: RecommendationHistoryLoader = async ({ t
 export function createRecordsService(db: PrismaClient) {
   return {
     async list(userId: string, query: RecordQuery = {}) {
-      const { page = 1, pageSize = 20, kind, shopId, source } = query;
-      const where = { userId, deletedAt: null, kind, shopId, source };
+      const { page = 1, pageSize = 20, kind, shopId, source, from, to } = query;
+      const occurredAt = from || to ? { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } : undefined;
+      const where = { userId, deletedAt: null, kind, shopId, source, occurredAt };
       const [total, rows] = await db.$transaction([
         db.record.count({ where }),
         db.record.findMany({
@@ -165,9 +166,10 @@ export function createRecordsService(db: PrismaClient) {
     },
 
     async shops(userId: string, query: RecordQuery = {}) {
-      const { page = 1, pageSize = 20, kind, source } = query;
+      const { page = 1, pageSize = 20, kind, source, from, to } = query;
+      const occurredAt = from || to ? { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } : undefined;
       // ponytail: aggregate one user's history in memory; use SQL aggregation when histories grow large.
-      const rows = await db.record.findMany({ where: { userId, deletedAt: null, source }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] });
+      const rows = await db.record.findMany({ where: { userId, deletedAt: null, source, occurredAt }, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }] });
       type ShopHistory = { shopId: string; shopName: string; kinds: RecordKind[]; counts: { selected: number; candidateNotSelected: number; previouslyOrdered: number }; lastOccurredAt: string };
       const groups = new Map<string, ShopHistory>();
       const countKey = { SELECTED: 'selected', CANDIDATE_NOT_SELECTED: 'candidateNotSelected', PREVIOUSLY_ORDERED: 'previouslyOrdered' } as const;
