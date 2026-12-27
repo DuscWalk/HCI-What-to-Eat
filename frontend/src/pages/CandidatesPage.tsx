@@ -344,12 +344,10 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
           <div className="b-offer-info">
             <div className="b-offer-tags">
               <span className={`b-platform b-platform--${offer.listing.platformCode}`}>{label}</span>
-              {selectedStoreUrl && <span className="b-offer-selected">已选定</span>}
               {saving != null && <span className="b-saving">省{yuan(saving)}</span>}
             </div>
             <div className="b-offer-meta">
               <p>{offer.etaMinutes == null ? '暂无配送时间' : `${offer.etaMinutes}分钟`}</p>
-              {done && <button type="button" className="b-offer-cancel" disabled={busy} onClick={cancelPick}>取消选定</button>}
             </div>
           </div>
           <div className="b-offer-action">
@@ -357,10 +355,13 @@ export function CandidatesPage({ onHome, accountId, groupId, onGroupChange, refr
               <strong>{price}</strong>
               {feeNote && <small>{feeNote}</small>}
             </div>
-            {selectedStoreUrl
-              ? <a className="button button-primary" href={busy ? undefined : selectedStoreUrl} rel="noreferrer"
-                  aria-disabled={busy || undefined} onClick={event => openStore(event, offer, selectedStoreUrl)}>前往店铺</a>
-              : <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>}
+            <div className="b-offer-cta">
+              {selectedStoreUrl
+                ? <a className="button button-primary" href={busy ? undefined : selectedStoreUrl} rel="noreferrer"
+                    aria-disabled={busy || undefined} onClick={event => openStore(event, offer, selectedStoreUrl)}>前往店铺</a>
+                : <button type="button" className="button button-primary" disabled={busy || done || !offer.selectable} onClick={() => choose(offer)}>{done ? '已选定' : '选定'}</button>}
+              {done && <button type="button" className="b-offer-cancel" aria-label="取消选定" disabled={busy} onClick={cancelPick}>取消</button>}
+            </div>
           </div>
         </div>;
       }) : <p className="b-offer-empty">暂无可选平台</p>}

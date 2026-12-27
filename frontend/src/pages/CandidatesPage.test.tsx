@@ -121,7 +121,8 @@ it('compares a delivery-only listing using its fee at the threshold regardless o
   fireEvent.click(eleme.getByRole('button', { name: '选定' }));
   const link = await eleme.findByRole('link', { name: '前往店铺' });
   expect(link).toHaveAttribute('href', 'https://h5.ele.me/');
-  expect(eleme.getByText('已选定')).toBeVisible();
+  expect(eleme.queryByText('已选定')).toBeNull();
+  expect(eleme.getByRole('button', { name: '取消选定' })).toBeVisible();
   expect(calls.find(call => call.method === 'POST' && call.url.endsWith('/selections'))?.body)
     .toMatchObject({ shopId: dish.shop.id, shopListingId: 'shop-1-e', dishIds: ['dish-1'] });
   expect(navigateToStorefront).not.toHaveBeenCalled();
@@ -284,7 +285,7 @@ it('opens the shop only when its link is clicked after selection and reuses a fa
   await waitFor(() => expect(navigateToStorefront).toHaveBeenCalledWith('https://dpurl.cn/hXHjBhrz'));
   expect(open).not.toHaveBeenCalled();
   expect(navigateToStorefront).toHaveBeenCalledTimes(1);
-  expect(row.getByText('已选定')).toBeVisible();
+  expect(row.getByRole('button', { name: '取消选定' })).toBeVisible();
   expect(link).toHaveAttribute('href', 'https://dpurl.cn/hXHjBhrz');
   expect(link).not.toHaveAttribute('target');
   const selectionPosts = calls.filter(call => call.method === 'POST' && call.url.endsWith('/selections'));
@@ -321,7 +322,7 @@ it('restores the same candidate view on browser Back without redirecting or reco
   const link = await screen.findByRole('link', { name: '前往店铺' });
   expect(link).toHaveAttribute('href', storeUrl);
   expect(link).not.toHaveAttribute('target');
-  expect(screen.getByText('已选定')).toBeVisible();
+  expect(screen.getByRole('button', { name: '取消选定' })).toBeVisible();
   expect(screen.getByRole('button', { name: '晚餐，2道菜', pressed: true })).toBeVisible();
   expect(onGroupChange).toHaveBeenCalledWith('g2');
   expect(screen.getByRole('button', { name: '美团', pressed: true })).toBeVisible();
@@ -342,7 +343,7 @@ it('restores the same candidate view on browser Back without redirecting or reco
 
   render(<CandidatesPage accountId="b" groupId="g2" onHome={vi.fn()} />);
   expect(await screen.findByRole('button', { name: '不限', pressed: true })).toBeVisible();
-  expect(screen.queryByText('已选定')).toBeNull();
+  expect(screen.queryByRole('button', { name: '取消选定' })).toBeNull();
   expect(screen.queryByRole('link')).toBeNull();
 });
 
@@ -370,12 +371,12 @@ it('keeps one final choice: switching removes the previous record first, and a f
   failDelete = true;
   fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
   await screen.findByText('服务正忙，请稍后重试。');
-  expect(burgerRow().getByText('已选定')).toBeVisible();
+  expect(burgerRow().getByRole('link', { name: '前往店铺' })).toBeVisible();
   expect(posted(calls)).toHaveLength(1);
 
   fireEvent.click(noodleRow().getByRole('button', { name: '选定' }));
   await noodleRow().findByRole('link', { name: '前往店铺' });
-  expect(screen.getAllByText('已选定')).toHaveLength(1);
+  expect(screen.getAllByRole('link', { name: '前往店铺' })).toHaveLength(1);
   expect(deletedRecords(calls)).toEqual([`record-${first}`, `record-${first}`]);
 
   // 换回塔斯汀：撤掉面面俱到，塔斯汀记新的一条。
@@ -422,15 +423,15 @@ it('keeps the pick per account across page switches, and drops it after deletion
   };
   let view = open();
   fireEvent.click(await screen.findByRole('button', { name: '选定' }));
-  await screen.findByText('已选定');
+  await screen.findByRole('link', { name: '前往店铺' });
   view.unmount();
   // 另一个账号在同一浏览器打开候选页，不影响 a 的选定。
   view = open('b');
   expect(await screen.findByRole('button', { name: '选定' })).toBeEnabled();
   view.unmount();
   view = open();
-  expect(await screen.findByText('已选定')).toBeVisible();
-  expect(screen.getByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
+  expect(await screen.findByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
+  expect(screen.getByRole('button', { name: '取消选定' })).toBeVisible();
   view.unmount();
 
   forgetPickedRecord('a', 'another-record');
@@ -439,7 +440,7 @@ it('keeps the pick per account across page switches, and drops it after deletion
   forgetPickedRecord('a', `record-${posted(calls)[0]!.requestId}`);
   view = open();
   fireEvent.click(await screen.findByRole('button', { name: '选定' }));
-  await screen.findByText('已选定');
+  await screen.findByRole('link', { name: '前往店铺' });
   view.unmount();
 
   // 记录已不存在时也能取消，不会卡在已选定。
@@ -451,13 +452,13 @@ it('keeps the pick per account across page switches, and drops it after deletion
   view.unmount();
 
   fireEvent.click((open(), await screen.findByRole('button', { name: '选定' })));
-  await screen.findByText('已选定');
+  await screen.findByRole('link', { name: '前往店铺' });
   cleanup();
   const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 60 * 1000);
   try {
     open();
     expect(await screen.findByRole('button', { name: '选定' })).toBeEnabled();
-    expect(screen.queryByText('已选定')).toBeNull();
+    expect(screen.queryByRole('button', { name: '取消选定' })).toBeNull();
   } finally { now.mockRestore(); }
   expect(new Set(posted(calls).map(body => body.requestId)).size).toBe(posted(calls).length);
 });
@@ -470,16 +471,16 @@ it('cancels a selection with its record, stays selected on failure, and records 
   const page = <CandidatesPage accountId="a" onHome={vi.fn()} />;
   const first = render(page);
   fireEvent.click(await screen.findByRole('button', { name: '选定' }));
-  await screen.findByText('已选定');
+  await screen.findByRole('link', { name: '前往店铺' });
   first.unmount();
   // 从店铺返回、页面重建后也能取消。
   const back = render(page);
   fireEvent.click(await screen.findByRole('button', { name: '取消选定' }));
   await screen.findByText('服务正忙，请稍后重试。');
-  expect(screen.getByText('已选定')).toBeVisible();
+  expect(screen.getByRole('link', { name: '前往店铺' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '取消选定' }));
   await screen.findByRole('button', { name: '选定' });
-  expect(screen.queryByText('已选定')).toBeNull();
+  expect(screen.queryByRole('button', { name: '取消选定' })).toBeNull();
   expect(screen.queryByRole('link')).toBeNull();
   const posts = () => calls.filter(call => call.method === 'POST').map(call => call.body as { requestId: string });
   expect(deletedRecords(calls)).toEqual([`record-${posts()[0]!.requestId}`, `record-${posts()[0]!.requestId}`]);
@@ -488,7 +489,7 @@ it('cancels a selection with its record, stays selected on failure, and records 
 
   render(page);
   fireEvent.click(await screen.findByRole('button', { name: '选定' }));
-  await screen.findByText('已选定');
+  await screen.findByRole('link', { name: '前往店铺' });
   expect(posts()).toHaveLength(2);
   expect(posts()[1]!.requestId).not.toBe(posts()[0]!.requestId);
 });
@@ -515,13 +516,13 @@ it('restores the same cross-group random result on Back and shares one selection
   const restored = await screen.findByRole('dialog', { name: '随机结果 · 晚餐' });
   expect(restored.scrollTop).toBe(190);
   const result = within(restored);
-  expect(result.getByText('已选定')).toBeVisible();
+  expect(result.getByRole('button', { name: '取消选定' })).toBeVisible();
   expect(result.getByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
   expect(screen.getByRole('button', { name: '午餐，1道菜', pressed: true })).toBeVisible();
   fireEvent.click(result.getByRole('button', { name: '查看该分组' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   const row = within(offerRow('塔斯汀（美团）'));
-  expect(row.getByText('已选定')).toBeVisible();
+  expect(row.getByRole('button', { name: '取消选定' })).toBeVisible();
   expect(row.getByRole('link', { name: '前往店铺' })).toHaveAttribute('href', storeUrl);
   expect(navigateToStorefront).toHaveBeenCalledOnce();
   expect(calls.filter(call => call.method === 'POST')).toHaveLength(1);
