@@ -1,3 +1,5 @@
+import { PHONE_DEMO_FRAME } from '../PhoneDemo';
+
 // 使用平台门店 ID，避免同名分店或其他平台误跳转。
 const links = new Map([
   ['44999d17-716d-4191-868d-bcb3c2b7a45b', 'https://dpurl.cn/hXHjBhrz'],
@@ -37,5 +39,6 @@ export function selectionUrl(listing: { id: string; platformCode: string }) {
 
 export function navigateToStorefront(url: string) {
   // 在当前标签页前往门店，保留候选页供浏览器后退。
-  window.location.assign(url);
+  const storefrontWindow = window.name === PHONE_DEMO_FRAME ? window.top ?? window : window;
+  storefrontWindow.location.assign(url);
 }

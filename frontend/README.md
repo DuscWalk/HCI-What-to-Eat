@@ -9,6 +9,8 @@ npm run dev
 
 打开 `http://localhost:5173/` 或 `http://localhost:5173/preview`。两个入口运行同一个应用。Vite 同源转发 `/api`，保留请求的 Origin。
 
+电脑投屏时可打开 `http://localhost:5173/?demo=phone`。宽窗口会居中显示手机边框，窄于 620 像素时会自动铺满窗口。调整窗口宽度时可以继续操作当前页面。仅供页面展示。
+
 若端口已被占用，可运行 `npm run dev -- --host 127.0.0.1 --port 5174`，同时将 `http://127.0.0.1:5174` 加入后端的 `ALLOWED_ORIGINS`。页面操作和图片来源见[首页联调说明](src/preview/README.md)。
 
 ```sh
